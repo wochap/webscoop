@@ -266,7 +266,7 @@ export interface Geometry {
 export interface InteractiveSession extends Session {
   /** Run the script in the current page now and in every page loaded afterwards. */
   inject(source: string): Promise<void>;
-  /** Run the script in the current document only, in the page's main world. */
+  /** Run the script in the current document only, in the session's isolated world. */
   evaluate(source: string): Promise<unknown>;
   /**
    * Expose `window[name](msg)` to the page and to its popups; the page receives

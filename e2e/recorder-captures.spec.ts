@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { loadRecipe } from '@webscoop/core';
 import { expect, hasDisplay, test } from './fixtures';
-import type { HookState } from './recorder-fixture';
+import { callTestHook, type HookState } from './recorder-fixture';
 import { ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the recorder needs WAYLAND_DISPLAY or DISPLAY');
@@ -49,13 +49,12 @@ test('a popup that fetches media: its compact network sheet hands the pick to th
   await r.until((s) => s.host);
   const [popup] = await Promise.all([r.page.context().waitForEvent('page'), r.click('#open-player')]);
   await popup.waitForLoadState();
-  type Hook = { state(): HookState; click(selector: string, index: number): void; query(selector: string, index: number): { text: string } | null };
-  const popupState = () => popup.evaluate(() => (window as unknown as { __webscoopTest: Hook }).__webscoopTest.state());
-  const popupClick = (selector: string) => popup.evaluate((sel) => (window as unknown as { __webscoopTest: Hook }).__webscoopTest.click(sel, 0), selector);
-  const popupText = (selector: string) => popup.evaluate((sel) => (window as unknown as { __webscoopTest: Hook }).__webscoopTest.query(sel, 0)?.text ?? null, selector);
+  const popupState = () => callTestHook<HookState>(popup, 'state');
+  const popupClick = (selector: string) => callTestHook<void>(popup, 'click', selector, 0);
+  const popupText = (selector: string) => callTestHook<{ text: string } | null>(popup, 'query', selector, 0).then((q) => q?.text ?? null);
   await expect.poll(async () => (await popupState().catch(() => null))?.host?.panelMode ?? null, { timeout: 15_000 }).toBe('owner');
   // A narrow popup shows the compact bar and its network sheet; a wide one, the Captures section's picker.
-  const narrow = await popup.evaluate((sel) => (window as unknown as { __webscoopTest: { count(s: string): number } }).__webscoopTest.count(sel), ws('bar-network'));
+  const narrow = await callTestHook<number>(popup, 'count', ws('bar-network'));
   await popupClick(narrow > 0 ? ws('bar-network') : ws('captures-pick'));
   await expect.poll(() => popupText(`${ws('network-row')} ${ws('network-popup')}`).catch(() => null), { timeout: 15_000 }).toBe('popup');
   await popupClick(ws('network-row'));

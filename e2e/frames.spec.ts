@@ -1,5 +1,6 @@
 import { dataset, FRAMED_COUNT, productDescription } from '@webscoop/playground';
 import { expect, FRAMED_RECIPE, hasDisplay, referenceRecipe, test } from './fixtures';
+import { callTestHook } from './recorder-fixture';
 import { ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the recorder and the CLI need WAYLAND_DISPLAY or DISPLAY');
@@ -27,7 +28,7 @@ test('record: a title picked inside the iframe shows its frame target, and the f
   expect(selection.framePath).not.toBeNull();
   expect((await r.query(ws('pick-frame')))!.attrs['data-frame']).toBe('iframe#frame-catalog');
   // The overlay outlines the title inside the iframe, offset by the iframe's position.
-  const boxes = await r.page.evaluate(() => (window as unknown as { __webscoopTest: { boxes(): { variant: string; rect: { x: number; y: number; w: number; h: number } }[] } }).__webscoopTest.boxes());
+  const boxes = await callTestHook<{ variant: string; rect: { x: number; y: number; w: number; h: number } }[]>(r.page, 'boxes');
   const title = (await r.page.locator(inCatalog('h2.product-title')).first().boundingBox())!;
   const box = boxes.find((b) => b.variant === 'selected')!;
   expect(Math.abs(box.rect.x - title.x)).toBeLessThan(2);

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, hasDisplay, test } from './fixtures';
-import type { HookState } from './recorder-fixture';
+import { callTestHook, type HookState } from './recorder-fixture';
 import { ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the CLI and the recorder need WAYLAND_DISPLAY or DISPLAY');
@@ -60,8 +60,7 @@ test('a popup step is re-picked in the open popup, which takes the panel', async
   await r.browse();
   const [popup] = await Promise.all([r.page.context().waitForEvent('page'), r.click('#spa-login')]);
   await popup.waitForLoadState();
-  const call = <T>(p: Page, name: string, ...params: unknown[]) =>
-    p.evaluate(([n, a]) => (window as unknown as Record<string, Record<string, (...x: unknown[]) => unknown>>).__webscoopTest![n as string]!(...(a as unknown[])), [name, params] as const) as Promise<T>;
+  const call = <T>(p: Page, name: string, ...params: unknown[]) => callTestHook<T>(p, name, ...params);
   const popupState = () => call<HookState>(popup, 'state');
   await expect.poll(async () => (await popupState().catch(() => null))?.host?.panelMode ?? null, { timeout: 15_000 }).toBe('owner');
   await popup.keyboard.press('b');

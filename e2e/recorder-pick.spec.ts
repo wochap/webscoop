@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { loadRecipe } from '@webscoop/core';
 import { dataset } from '@webscoop/playground';
 import { expect, hasDisplay, test, type Recording } from './fixtures';
+import { callTestHook, evalInTestWorld } from './recorder-fixture';
 import { sidebar, template, ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the recorder needs WAYLAND_DISPLAY or DISPLAY');
@@ -17,10 +18,7 @@ const STRICT_SELLER = 'p.product-note:nth-of-type(4) > span';
 
 /** The hover tag markup and the pick strip text, through the e2e hook. */
 async function overlayText(r: Recording): Promise<{ tag: string; strip: string }> {
-  return r.page.evaluate(() => {
-    const hook = (window as unknown as { __webscoopTest: { tag(): string; strip(): string } }).__webscoopTest;
-    return { tag: hook.tag(), strip: hook.strip() };
-  });
+  return evalInTestWorld<{ tag: string; strip: string }>(r.page, '({ tag: window.__webscoopTest.tag(), strip: window.__webscoopTest.strip() })');
 }
 
 test('walk up to the container: Left twice moves the selection to the grandparent and the short breadcrumb follows', async ({ scoop }) => {
@@ -39,7 +37,7 @@ test('walk up to the container: Left twice moves the selection to the grandparen
   const up = await r.until((s) => (s.host?.selected?.selection.path.length === path.length - 2 ? s.host.selected : undefined));
   expect(up.selection.path).toEqual(path.slice(0, -2));
   // The highlight surrounds the grandparent.
-  const box = await r.page.evaluate(() => (window as unknown as { __webscoopTest: { boxes(): { variant: string; rect: { x: number; y: number; w: number; h: number } }[] } }).__webscoopTest.boxes());
+  const box = await callTestHook<{ variant: string; rect: { x: number; y: number; w: number; h: number } }[]>(r.page, 'boxes');
   const price = (await r.page.locator('[data-testid="price"]').first().boundingBox())!;
   const selectedBox = box.find((b) => b.variant === 'selected')!;
   expect(selectedBox.rect.x).toBeLessThanOrEqual(price.x);
@@ -272,8 +270,7 @@ test('a page pick scrolls the panel body to the inspector without scrolling the 
   // Enough field rows below the Pick section that the body scrolls it out of view.
   const selectors = ['[data-testid="price"]', 'a.product-link', 'img.product-image', '[data-testid="rating"]'];
   for (let i = 0; i < 12; i++) await panel.addField(`f${i}`, { selector: selectors[i % 4]!, index: Math.floor(i / 4) });
-  type Hook = { scrollTo(selector: string, top: number): number; query(selector: string): { rect: { y: number; h: number } } | null };
-  const scrolled = await r.page.evaluate((body) => (window as unknown as { __webscoopTest: Hook }).__webscoopTest.scrollTo(body, 1e6), ws('panel-body'));
+  const scrolled = await callTestHook<number>(r.page, 'scrollTo', ws('panel-body'), 1e6);
   expect(scrolled).toBeGreaterThan(0);
   const scrollY = await r.page.evaluate(() => window.scrollY);
   await r.pick('[data-testid="price"]', 0);

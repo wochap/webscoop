@@ -483,18 +483,17 @@ export async function refuseCold(io: CliIo, prepared: Prepared, command: 'run' |
   return ExitCode.Paused;
 }
 
-/** The guard banner, unless the config turns it off; it and re-pick need the page's CSP out of the way. */
+/** The guard banner, unless the config turns it off, and interactive re-pick. */
 async function pageHelpers(
   io: CliIo,
   prepared: Prepared,
   opts: { interactive?: boolean; timeout: number; quiet?: boolean },
-): Promise<{ banner?: GuardBannerHandler; repick?: RepickHandler; bypassCSP: boolean }> {
+): Promise<{ banner?: GuardBannerHandler; repick?: RepickHandler }> {
   const showBanner = prepared.config.guards?.banner !== false;
-  if (!showBanner && !opts.interactive) return { bypassCSP: false };
+  if (!showBanner && !opts.interactive) return {};
   const bundle = await io.recorderBundle((await e2ePort(io)) !== undefined ? 'e2e' : 'default');
   const { storage, recipe, vars } = prepared;
   return {
-    bypassCSP: true,
     ...(showBanner ? { banner: guardBanner(io, { storage, bundle, recipe, vars, timeoutMs: opts.timeout }) } : {}),
     ...(opts.interactive ? { repick: interactiveRepick(io, { storage, bundle, vars, timeoutMs: opts.timeout, ...(opts.quiet !== undefined ? { quiet: opts.quiet } : {}) }) } : {}),
   };
@@ -636,7 +635,7 @@ export async function executeRun(io: CliIo, prepared: Prepared, opts: RunCommand
 
     const healing = { ...healingFromFlags(opts), resolvers: [modelRung(io, config, opts)] };
     const llmFor = agentLlm(io, config, opts);
-    const { banner, repick, bypassCSP } = await pageHelpers(io, prepared, opts);
+    const { banner, repick } = await pageHelpers(io, prepared, opts);
     const save = (promoted: Recipe) => storage.saveTo(prepared.recipePath, promoted);
 
     const runner = new Runner({
@@ -655,7 +654,7 @@ export async function executeRun(io: CliIo, prepared: Prepared, opts: RunCommand
       guards: guardsFromFlags(io, opts, DEFAULT_GUARD_TIMEOUT_MS, banner, prepared.config.notify),
       flows: flowsFromFlags(opts),
       saveRecipe: (promoted) => (job.saveRecipe ? job.saveRecipe(prepared.recipePath, () => save(promoted)) : save(promoted)),
-      openOptions: { ...(settings.humanize ? { humanize: true } : {}), ...(bypassCSP ? { bypassCSP: true } : {}), downloadDir: prepared.downloadDir },
+      openOptions: { ...(settings.humanize ? { humanize: true } : {}), downloadDir: prepared.downloadDir },
       ...(repick ? { repick } : {}),
       ...(job.attention ? { attention: job.attention } : {}),
       ...(handoffOf(job, banner) ? { handoff: handoffOf(job, banner)! } : {}),
@@ -820,7 +819,7 @@ export async function executeTest(io: CliIo, prepared: Prepared, opts: TestComma
     logRunEvents(io, emitter, profile, settings, false, false, opts.submit);
     hooks.attach(emitter, { run: true, browser: false });
     job.watch?.(emitter);
-    const { banner, bypassCSP } = await pageHelpers(io, prepared, opts);
+    const { banner } = await pageHelpers(io, prepared, opts);
     const llmFor = agentLlm(io, config, opts);
     const runner = new Runner({
       recipe,
@@ -837,7 +836,7 @@ export async function executeTest(io: CliIo, prepared: Prepared, opts: TestComma
       ...(opts.submit ? { submitPolicy: opts.submit } : {}),
       guards: guardsFromFlags(io, opts, 0, banner, config.notify),
       flows: flowsFromFlags(opts),
-      openOptions: { ...(settings.humanize ? { humanize: true } : {}), ...(bypassCSP ? { bypassCSP: true } : {}), downloadDir: prepared.downloadDir },
+      openOptions: { ...(settings.humanize ? { humanize: true } : {}), downloadDir: prepared.downloadDir },
       ...(job.attention ? { attention: job.attention } : {}),
       ...(handoffOf(job, banner) ? { handoff: handoffOf(job, banner)! } : {}),
     });

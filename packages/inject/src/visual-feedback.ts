@@ -94,9 +94,22 @@ export function setupVisualFeedback(win: Window & typeof globalThis = window): W
   const host = doc.createElement('webscoop-visuals');
   const shadow = host.attachShadow({ mode: 'closed' });
 
-  const style = doc.createElement('style');
-  style.textContent = VISUAL_FEEDBACK_STYLE;
-  shadow.appendChild(style);
+  const View = doc.defaultView as (Window & typeof globalThis) | null;
+  if (View && 'adoptedStyleSheets' in shadow && typeof View.CSSStyleSheet?.prototype.replaceSync === 'function') {
+    try {
+      const sheet = new View.CSSStyleSheet();
+      sheet.replaceSync(VISUAL_FEEDBACK_STYLE);
+      shadow.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = doc.createElement('style');
+      style.textContent = VISUAL_FEEDBACK_STYLE;
+      shadow.appendChild(style);
+    }
+  } else {
+    const style = doc.createElement('style');
+    style.textContent = VISUAL_FEEDBACK_STYLE;
+    shadow.appendChild(style);
+  }
 
   const container = doc.createElement('div');
   container.className = 'ws-visuals-container';

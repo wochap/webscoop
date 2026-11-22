@@ -1,5 +1,5 @@
 import { expect, hasDisplay, test } from './fixtures';
-import type { Recording } from './recorder-fixture';
+import { callTestHook, type Recording } from './recorder-fixture';
 import { ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the recorder needs WAYLAND_DISPLAY or DISPLAY');
@@ -27,7 +27,7 @@ test('focus-thief: panel typing, clicks, and shortcuts stay out of the page bubb
 
   // Typing into a panel input keeps focus and value in the panel.
   await r.mousePanel(ws('pick-form-name'));
-  await r.page.evaluate((sel) => (window as unknown as { __webscoopTest: { focus(s: string): void } }).__webscoopTest.focus(sel), ws('pick-form-name'));
+  await callTestHook(r.page, 'focus', ws('pick-form-name'));
   await r.page.keyboard.press('Control+a');
   await r.page.keyboard.press('Backspace');
   await r.page.keyboard.type('hello');
@@ -69,7 +69,7 @@ test('focus-thief capture mode: panel typing keeps focus in the panel, page clic
 
   // Typing into a panel input keeps the characters and focus in the panel.
   await r.mousePanel(ws('pick-form-name'));
-  await r.page.evaluate((sel) => (window as unknown as { __webscoopTest: { focus(s: string): void } }).__webscoopTest.focus(sel), ws('pick-form-name'));
+  await callTestHook(r.page, 'focus', ws('pick-form-name'));
   await r.page.keyboard.press('Control+a');
   await r.page.keyboard.press('Backspace');
   for (const ch of 'hello') {

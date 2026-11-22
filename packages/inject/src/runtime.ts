@@ -392,7 +392,7 @@ export class Runtime implements Actions {
     const candidates = selection.candidates.map((c) => ({ ...c, count: resolveLocal(c, undefined, doc).length }));
     // Typing, choosing an option, toggling, and choosing files are all a fill.
     const kind = action.kind === 'type' || action.kind === 'select' || action.kind === 'fill' ? 'fill' : action.kind;
-    const password = action.kind === 'type' && action.el instanceof HTMLInputElement && action.el.type === 'password';
+    const password = action.kind === 'type' && action.el.tagName.toLowerCase() === 'input' && (action.el as HTMLInputElement).type === 'password';
     const variable = action.kind === 'fill' ? action.variable : password ? { name: inputHint(action.el) || 'password', secret: true } : undefined;
     void this.send({
       kind: 'draft.addStep',

@@ -3,7 +3,7 @@ import type { Browser, Page } from '@playwright/test';
 import { loadRecipe, type RecipeInput } from '@webscoop/core';
 import { dataset } from '@webscoop/playground';
 import { expect, hasDisplay, test, type Scoop } from './fixtures';
-import type { HookState } from './recorder-fixture';
+import { callTestHook, type HookState } from './recorder-fixture';
 
 test.skip(!hasDisplay, 'the CLI and the recorder need WAYLAND_DISPLAY or DISPLAY');
 
@@ -126,7 +126,7 @@ test('recording: a login popup takes the panel, steps recorded there get window 
   await r.browse();
   const [popup] = await Promise.all([r.page.context().waitForEvent('page'), r.click('#spa-login')]);
   await popup.waitForLoadState();
-  const popupState = () => popup.evaluate(() => (window as unknown as { __webscoopTest: { state(): HookState } }).__webscoopTest.state());
+  const popupState = () => callTestHook<HookState>(popup, 'state');
   // The popup owns the panel; the main window shows the rail.
   await expect.poll(async () => (await popupState().catch(() => null))?.host?.panelMode ?? null, { timeout: 15_000 }).toBe('owner');
   await expect.poll(() => r.state().then((s) => s.ui.panelMode)).toBe('rail');

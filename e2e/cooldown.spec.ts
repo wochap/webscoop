@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { e2eConfig, expect, hasDisplay, test, type Scoop } from './fixtures';
-import { freePort } from './recorder-fixture';
+import { callTestHook, freePort } from './recorder-fixture';
 import { ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the CLI needs WAYLAND_DISPLAY or DISPLAY');
@@ -35,8 +35,7 @@ const catalogPages = (browser: Browser): Page[] =>
     .filter((p) => !p.isClosed() && p.url().includes('/catalog'));
 
 /** Call a page test hook of the injected bundle. */
-const hook = <T>(page: Page, name: string, ...params: unknown[]) =>
-  page.evaluate(([n, p]) => (window as unknown as Record<string, Record<string, (...a: unknown[]) => unknown>>).__webscoopTest?.[n as string]?.(...(p as unknown[])), [name, params] as const) as Promise<T>;
+const hook = <T>(page: Page, name: string, ...params: unknown[]) => callTestHook<T>(page, name, ...params);
 
 async function coldRecipes(scoop: Scoop): Promise<string[]> {
   const result = await scoop.run(['cooldown', 'list', '--json']);

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { loadRecipe } from '@webscoop/core';
 import { dataset } from '@webscoop/playground';
 import { expect, hasDisplay, test } from './fixtures';
+import { callTestHook } from './recorder-fixture';
 import { expectedRows, sidebar, template, ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the recorder needs WAYLAND_DISPLAY or DISPLAY');
@@ -70,7 +71,7 @@ test('match highlight: a title pick shows one match per item in the setup and af
   const r = await scoop.record([template(scoop.playground.port), '--var', 'tier=0', '--name', 'green']);
   const panel = sidebar(r);
   const matchCount = () =>
-    r.page.evaluate(() => (window as unknown as { __webscoopTest: { boxes(): { variant: string }[] } }).__webscoopTest.boxes().filter((b) => b.variant === 'match').length);
+    callTestHook<{ variant: string }[]>(r.page, 'boxes').then((boxes) => boxes.filter((b) => b.variant === 'match').length);
   await r.pick('h2.product-title', 3);
   await r.until((s) => s.host?.selected?.suggestion);
   expect(await matchCount()).toBe(0);
@@ -91,7 +92,7 @@ test('sponsored=2: excluding .sponsored leaves 22 items in the recipe and the ru
   await r.submit(ws('list-exclude-input'), '.sponsored');
   await r.until((s) => s.host?.proposal?.proposed.count === 22);
   expect((await r.query(ws('list-count')))!.text).toBe('22');
-  const boxes = await r.page.evaluate(() => (window as unknown as { __webscoopTest: { boxes(): { variant: string }[] } }).__webscoopTest.boxes());
+  const boxes = await callTestHook<{ variant: string }[]>(r.page, 'boxes');
   expect(boxes.filter((b) => b.variant === 'excluded')).toHaveLength(2);
   expect(boxes.filter((b) => b.variant === 'sibling')).toHaveLength(22);
   // Focus is still in the exclusion input, where Enter adds another exclusion; confirm with the button.

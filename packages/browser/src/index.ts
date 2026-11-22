@@ -15,6 +15,7 @@ export {
   type TabOptions,
 } from './playwright-browser';
 export { Humanizer, speedFromEnv, type HumanizerOptions } from './humanize';
+export { CDP_BINDING_NAME, ISOLATED_WORLD_NAME, IsolatedWorldBridge } from './isolated-world';
 export {
   clickRipple,
   dragTrail,

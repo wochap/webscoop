@@ -76,9 +76,22 @@ export const VISUAL_FEEDBACK_SCRIPT = `(() => {
   const host = doc.createElement('webscoop-visuals');
   const shadow = host.attachShadow({ mode: 'closed' });
 
-  const style = doc.createElement('style');
-  style.textContent = styleText;
-  shadow.appendChild(style);
+  const View = doc.defaultView;
+  if (View && 'adoptedStyleSheets' in shadow && typeof View.CSSStyleSheet?.prototype.replaceSync === 'function') {
+    try {
+      const sheet = new View.CSSStyleSheet();
+      sheet.replaceSync(styleText);
+      shadow.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = doc.createElement('style');
+      style.textContent = styleText;
+      shadow.appendChild(style);
+    }
+  } else {
+    const style = doc.createElement('style');
+    style.textContent = styleText;
+    shadow.appendChild(style);
+  }
 
   const container = doc.createElement('div');
   container.className = 'ws-visuals-container';

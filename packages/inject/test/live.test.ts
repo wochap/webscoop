@@ -44,10 +44,22 @@ describe.skipIf(!hasDisplay)('injected recorder (live browser)', () => {
     await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
   });
 
+  async function waitForReady(): Promise<void> {
+    await expect
+      .poll(async () => {
+        try {
+          return await session!.evaluate('Boolean(window.__webscoopTest?.state().host != null)');
+        } catch {
+          return false;
+        }
+      }, { timeout: 15_000 })
+      .toBe(true);
+  }
+
   async function open(query: string): Promise<{ page: Page; controller: RecorderController }> {
     const dir = await mkdtemp(join(tmpdir(), 'webscoop-inject-'));
     dirs.push(dir);
-    session = await new PlaywrightBrowser({ executablePath: process.env.WEBSCOOP_CHROMIUM || undefined }).open(dir, { bypassCSP: true });
+    session = await new PlaywrightBrowser({ executablePath: process.env.WEBSCOOP_CHROMIUM || undefined }).open(dir);
     const controller = new RecorderController({
       session,
       storage: new MemoryStorage(),
@@ -56,12 +68,12 @@ describe.skipIf(!hasDisplay)('injected recorder (live browser)', () => {
     });
     await controller.start();
     const page = (session as unknown as { page: Page }).page;
-    await page.waitForFunction(() => (window as unknown as { __webscoopTest?: { state(): { host: unknown } } }).__webscoopTest?.state().host != null);
+    await waitForReady();
     return { page, controller };
   }
 
-  const hook = <T>(page: Page, fn: (h: Hook) => T | Promise<T>) =>
-    page.evaluate(`(${fn.toString()})(window.__webscoopTest)`) as Promise<T>;
+  const hook = <T>(_page: Page, fn: (h: Hook) => T | Promise<T>) =>
+    session!.evaluate(`(${fn.toString()})(window.__webscoopTest)`) as Promise<T>;
 
   it('shows the panel above the hostile header and cookie modal, with its own font', async () => {
     const { page } = await open('tier=0&chrome=hostile');
@@ -214,7 +226,8 @@ describe.skipIf(!hasDisplay)('injected recorder (live browser)', () => {
     await controller.detach();
     await expect.poll(() => page.evaluate(() => document.querySelector('webscoop-root, webscoop-overlay, webscoop-drawer'))).toBeNull();
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).marginRight)).toBe('0px');
-    expect(await page.evaluate(() => '__webscoopPage' in window || '__webscoopTest' in window)).toBe(false);
+    expect(await session!.evaluate("'__webscoopPage' in window || '__webscoopTest' in window")).toBe(false);
+    expect(await page.evaluate(() => '__webscoopPage' in window || '__webscoopTest' in window || '__webscoopHost' in window)).toBe(false);
 
     await page.evaluate(() => ((window as unknown as { __hostClicks: unknown[] }).__hostClicks = []));
     await page.locator('h2.product-title').nth(1).click();
@@ -230,7 +243,7 @@ describe.skipIf(!hasDisplay)('injected recorder (live browser)', () => {
       draft: emptyDraft({ name: 'shop', url: `${playground.url}/catalog?tier=0`, vars: [] }),
     });
     await again.attach();
-    await page.waitForFunction(() => (window as unknown as { __webscoopTest?: { state(): { host: unknown } } }).__webscoopTest?.state().host != null);
+    await waitForReady();
     expect(await page.evaluate(() => document.querySelectorAll('webscoop-root').length)).toBe(1);
     await again.detach();
     await expect.poll(() => page.evaluate(() => document.querySelectorAll('webscoop-root').length)).toBe(0);
@@ -261,7 +274,7 @@ describe.skipIf(!hasDisplay)('injected recorder (live browser)', () => {
     await page.keyboard.type('mouse');
     await page.keyboard.press('Enter');
     await page.waitForURL(/q=mouse/);
-    await page.waitForFunction(() => (window as unknown as { __webscoopTest?: { state(): { host: unknown } } }).__webscoopTest?.state().host != null);
+    await waitForReady();
     await controller.idle();
     expect(controller.draft.flows[0]!.steps.map((s) => [s.kind, s.value])).toEqual([
       ['fill', 'mouse'],

@@ -1,7 +1,57 @@
 import { createServer } from 'node:net';
-import { chromium, type Browser, type Page } from '@playwright/test';
+import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
+import { ISOLATED_WORLD_NAME } from '@webscoop/browser';
 import type { RecorderState } from '@webscoop/core';
 import type { CliResult, CliRun, Scoop } from './fixtures';
+
+const cdpSessions = new WeakMap<Page, Promise<CDPSession>>();
+
+async function cdpFor(page: Page): Promise<CDPSession> {
+  let pending = cdpSessions.get(page);
+  if (!pending) {
+    pending = page.context().newCDPSession(page);
+    cdpSessions.set(page, pending);
+    page.once('close', () => cdpSessions.delete(page));
+  }
+  return pending;
+}
+
+/** Evaluate an expression inside the recorder's isolated world (`__webscoop_isolated`) over CDP. */
+export async function evalInTestWorld<T>(page: Page, expression: string): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const cdp = await cdpFor(page);
+      const tree = (await cdp.send('Page.getFrameTree')) as { frameTree: { frame: { id: string } } };
+      const { executionContextId } = (await cdp.send('Page.createIsolatedWorld', {
+        frameId: tree.frameTree.frame.id,
+        worldName: ISOLATED_WORLD_NAME,
+        grantUniveralAccess: true,
+      })) as { executionContextId: number };
+      const res = (await cdp.send('Runtime.evaluate', {
+        contextId: executionContextId,
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      })) as { result?: { value?: T }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+      if (res.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'Evaluation failed');
+      }
+      return res.result?.value as T;
+    } catch (error) {
+      if (attempt === 0 && !page.isClosed()) {
+        cdpSessions.delete(page);
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error('evalInTestWorld failed');
+}
+
+/** Invoke a method on `window.__webscoopTest` inside the recorder's isolated world. */
+export function callTestHook<T>(page: Page, name: string, ...params: unknown[]): Promise<T> {
+  return evalInTestWorld<T>(page, `window.__webscoopTest?.[${JSON.stringify(name)}]?.(...${JSON.stringify(params)})`);
+}
 
 export async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -91,9 +141,7 @@ async function recorderPage(browser: Browser, timeoutMs = 30_000): Promise<Page>
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     for (const page of browser.contexts().flatMap((c) => c.pages())) {
-      const ready = await page
-        .evaluate(() => (window as unknown as { __webscoopTest?: { state(): { host: unknown } } }).__webscoopTest?.state().host != null)
-        .catch(() => false);
+      const ready = await evalInTestWorld<boolean>(page, 'Boolean(window.__webscoopTest?.state().host != null)').catch(() => false);
       if (ready) return page;
     }
     if (Date.now() > deadline) throw new Error('the recorder panel did not appear');
@@ -121,8 +169,7 @@ export async function startRecording(
     await browser.close().catch(() => {});
   });
   const page = await recorderPage(browser);
-  const call = <T>(name: string, ...params: unknown[]): Promise<T> =>
-    page.evaluate(([n, p]) => (window as unknown as Record<string, Record<string, (...a: unknown[]) => unknown>>).__webscoopTest![n as string]!(...(p as unknown[])), [name, params] as const) as Promise<T>;
+  const call = <T>(name: string, ...params: unknown[]): Promise<T> => callTestHook<T>(page, name, ...params);
   const center = async (selector: string, index = 0) => {
     const target = page.locator(selector).nth(index);
     await target.scrollIntoViewIfNeeded();
@@ -140,10 +187,12 @@ export async function startRecording(
       const deadline = Date.now() + timeoutMs;
       let last: HookState | undefined;
       for (;;) {
-        last = await recording.state();
-        const value = check(last);
-        if (value !== undefined && value !== false && value !== null) return value as never;
-        if (Date.now() > deadline) throw new Error(`timed out waiting for recorder state; last error: ${last.host?.error ?? 'none'}`);
+        last = await recording.state().catch(() => undefined);
+        if (last) {
+          const value = check(last);
+          if (value !== undefined && value !== false && value !== null) return value as never;
+        }
+        if (Date.now() > deadline) throw new Error(`timed out waiting for recorder state; last error: ${last?.host?.error ?? 'none'}`);
         await new Promise((r) => setTimeout(r, 50));
       }
     },

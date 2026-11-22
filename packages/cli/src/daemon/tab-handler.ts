@@ -514,12 +514,12 @@ export async function handleTabAction(
           try {
             let handle;
             if (clientIo.launchBrowser) {
-              handle = await clientIo.launchBrowser(config, clientIo.env, browser, profileDir, { bypassCSP: true });
+              handle = await clientIo.launchBrowser(config, clientIo.env, browser, profileDir, {});
             } else {
               const port = await clientIo.createBrowser(config, clientIo.env, browser);
               const listeners = new Set<() => void>();
               handle = {
-                newSession: (tabOpts: TabOptions) => port.open(profileDir, { bypassCSP: true, ...tabOpts }),
+                newSession: (tabOpts: TabOptions) => port.open(profileDir, { ...tabOpts }),
                 close: async () => listeners.forEach((cb) => cb()),
                 onClosed: (cb: () => void) => {
                   listeners.add(cb);

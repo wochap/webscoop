@@ -221,7 +221,7 @@ export async function recordCommand(outer: CliIo, template: string | undefined, 
     const bundle = await io.recorderBundle(e2e ? 'e2e' : 'default');
     const browser = await createBrowser();
     await hooks.fire('browser.starting');
-    session = await browser.open(profileDir, { ...settingsOptions(settings), bypassCSP: true, downloadDir: resolveDownloadDir(opts.downloadDir, config, io.cwd, io.homedir), ...(e2e ? { remoteDebuggingPort: Number(cdpPort) } : {}) });
+    session = await browser.open(profileDir, { ...settingsOptions(settings), downloadDir: resolveDownloadDir(opts.downloadDir, config, io.cwd, io.homedir), ...(e2e ? { remoteDebuggingPort: Number(cdpPort) } : {}) });
     hooks.setPid((await io.findBrowserPid(resolve(profileDir), BROWSER_PID_DEADLINE_MS)) ?? undefined);
     void hooks.fire('browser.started');
     if (!isInteractiveSession(session)) throw new CliError('this browser adapter cannot run a recording session');

@@ -1,8 +1,11 @@
+import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { InteractiveSession } from '@webscoop/core';
 import { startPlayground, type Playground } from '@webscoop/playground';
+import type { Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { clickRipple, dragTrail, flashElement, injectVisualFeedback, PlaywrightBrowser } from '../src';
 
@@ -14,10 +17,10 @@ describe.skipIf(!hasDisplay)('Visual feedback injection (integration)', () => {
   const sessions: InteractiveSession[] = [];
   const browser = new PlaywrightBrowser({ executablePath: process.env.WEBSCOOP_CHROMIUM || undefined });
 
-  async function open() {
+  async function open(opts: Parameters<PlaywrightBrowser['open']>[1] = {}) {
     const dir = await mkdtemp(join(tmpdir(), 'webscoop-visual-'));
     dirs.push(dir);
-    const session = await browser.open(dir, { bypassCSP: true });
+    const session = await browser.open(dir, opts);
     sessions.push(session);
     return session;
   }
@@ -59,5 +62,41 @@ describe.skipIf(!hasDisplay)('Visual feedback injection (integration)', () => {
 
     // Test drag trail
     await dragTrail(session, { x: 10, y: 10 }, { x: 100, y: 100 });
+  });
+
+  it('renders visual feedback on a strict-CSP page without bypassCSP and hides __webscoopVisuals from the main world', async () => {
+    const server = createServer((_req, res) => {
+      res.writeHead(200, {
+        'content-type': 'text/html',
+        'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'none'; font-src 'none'",
+      });
+      res.end('<!doctype html><html><body><h1>Strict CSP</h1></body></html>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const session = await open();
+      await session.goto(`http://127.0.0.1:${port}/`, { timeoutMs: 10_000 });
+      const page = (session as unknown as { page: Page }).page;
+      await page.evaluate(() => {
+        (window as unknown as { __cspViolations: string[] }).__cspViolations = [];
+        document.addEventListener('securitypolicyviolation', (e) => {
+          (window as unknown as { __cspViolations: string[] }).__cspViolations.push(e.violatedDirective);
+        });
+      });
+
+      await injectVisualFeedback(session);
+      expect(await session.evaluate('Boolean(window.__webscoopVisuals)')).toBe(true);
+      expect(await page.evaluate(() => '__webscoopVisuals' in window)).toBe(false);
+
+      const [heading] = await session.resolve({ strategy: 'css', value: 'h1', stability: 'stable' });
+      await flashElement(session, heading!, 'strict');
+      await clickRipple(session, 50, 50);
+      await dragTrail(session, { x: 10, y: 10 }, { x: 60, y: 60 });
+
+      expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);
+    } finally {
+      server.close();
+    }
   });
 });

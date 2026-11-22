@@ -732,7 +732,6 @@ export class Scheduler {
     }
     const launched = slot.browser ?? (await slot.launching!);
     const session = (await launched.handle.newSession({
-      bypassCSP: true,
       humanize: opts.humanize,
     })) as InteractiveSession;
 

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { loadRecipe } from '@webscoop/core';
 import { dataset } from '@webscoop/playground';
 import { expect, hasDisplay, test } from './fixtures';
+import { callTestHook, evalInTestWorld } from './recorder-fixture';
 import { sidebar, template, ws } from './sidebar';
 
 test.skip(!hasDisplay, 'the recorder needs WAYLAND_DISPLAY or DISPLAY');
@@ -29,7 +30,7 @@ test('type a selector, clear with Esc, edit a primary, cancel an edit, save, and
   await r.pick('[data-testid="price"]', 3);
   await r.key('Escape');
   await r.until((s) => s.host?.selected === null);
-  const boxes = await r.page.evaluate(() => (window as unknown as { __webscoopTest: { boxes(): { variant: string }[] } }).__webscoopTest.boxes());
+  const boxes = await callTestHook<{ variant: string }[]>(r.page, 'boxes');
   expect(boxes.some((b) => b.variant === 'selected')).toBe(false);
   expect(await r.count(ws('pick-inspector'))).toBe(0);
 
@@ -134,13 +135,14 @@ test('results with a questions block among the containers: it is highlighted, an
 
   // Every container the runner resolves is highlighted, the questions block included.
   const highlight = () =>
-    r.page.evaluate(() => {
-      const boxes = (window as unknown as { __webscoopTest: { boxes(): { variant: string; rect: { x: number; y: number; w: number; h: number } }[] } }).__webscoopTest
-        .boxes()
-        .filter((b) => b.variant === 'container');
-      const q = document.querySelector('#rso .Wt5Tfe')!.getBoundingClientRect();
-      return { count: boxes.length, questions: boxes.some((b) => b.rect.x === q.x && b.rect.y === q.y && b.rect.w === q.width && b.rect.h === q.height) };
-    });
+    evalInTestWorld<{ count: number; questions: boolean }>(
+      r.page,
+      `(() => {
+        const boxes = window.__webscoopTest.boxes().filter((b) => b.variant === 'container');
+        const q = document.querySelector('#rso .Wt5Tfe').getBoundingClientRect();
+        return { count: boxes.length, questions: boxes.some((b) => b.rect.x === q.x && b.rect.y === q.y && b.rect.w === q.width && b.rect.h === q.height) };
+      })()`,
+    );
   await expect.poll(highlight).toEqual({ count: 9, questions: true });
 
   const off = await panel.testRun();

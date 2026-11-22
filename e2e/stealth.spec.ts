@@ -5,7 +5,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RecipeInput } from '@webscoop/core';
 import { dataset } from '@webscoop/playground';
-import { CHROME, e2eConfig, expect, hasDisplay, test } from './fixtures';
+import { expect, CHROME, e2eConfig, hasDisplay, test } from './fixtures';
+import { callTestHook, type HookState } from './recorder-fixture';
 
 test.skip(!hasDisplay, 'the CLI needs WAYLAND_DISPLAY or DISPLAY');
 
@@ -96,3 +97,67 @@ test('a run through --proxy reaches a host only the proxy knows', async ({ scoop
     proxy.close();
   }
 });
+
+const MAIN_WORLD_LEAKS = () =>
+  ['__webscoopHost', '__webscoopPage', '__webscoopTest', '__webscoopVisuals', '__webscoopCdpSend'].filter((k) => k in window);
+
+for (const driver of ['playwright', 'patchright'] as const) {
+  test(`recorder stays out of the main world across load, navigation, popups, and strict CSP (${driver})`, async ({ scoop }) => {
+    if (driver === 'patchright') test.skip(!CHROME, 'Google Chrome is not installed');
+    if (driver === 'patchright') {
+      await writeFile(join(scoop.home, 'config.json'), `${JSON.stringify(e2eConfig({ browser: { driver: 'patchright' } }))}\n`);
+    }
+
+    const html = `<!doctype html><html><head><title>strict</title></head><body>
+      <h1 id="title">Strict CSP Page</h1>
+      <a id="next" href="/page2">Next</a>
+      <button id="pop" type="button">Open popup</button>
+      <script src="/app.js"></script>
+    </body></html>`;
+    const server = createServer((req, res) => {
+      if (req.url === '/app.js') {
+        res.writeHead(200, { 'content-type': 'application/javascript' }).end(`
+          window.__violations = [];
+          document.addEventListener('securitypolicyviolation', (e) => window.__violations.push(e.violatedDirective));
+          document.getElementById('pop')?.addEventListener('click', () => window.open('/popup', '_blank'));
+        `);
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'text/html',
+        'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'none'; font-src 'none'",
+      });
+      res.end(req.url === '/popup' ? '<!doctype html><html><body><h1 id="pop-title">Popup</h1></body></html>' : html);
+    });
+    const port = await listen(server);
+    try {
+      const r = await scoop.record([`http://127.0.0.1:${port}/`, '--name', `isolated-${driver}`]);
+
+      // Main world has zero webscoop globals/bindings, zero CSP violations, and unmodified script count.
+      expect(await r.page.evaluate(MAIN_WORLD_LEAKS)).toEqual([]);
+      expect(await r.page.evaluate(() => document.querySelectorAll('script').length)).toBe(1);
+      expect(await r.page.evaluate(() => (window as unknown as { __violations: string[] }).__violations)).toEqual([]);
+
+      // Picking still works on strict CSP.
+      const picked = await r.pick('#title');
+      expect(picked.host?.selected?.selection.text).toBe('Strict CSP Page');
+
+      // Popup stays isolated too while taking ownership of the panel.
+      const [popup] = await Promise.all([r.page.context().waitForEvent('page'), r.page.click('#pop')]);
+      await popup.waitForLoadState();
+      await expect.poll(async () => (await callTestHook<HookState>(popup, 'state').catch(() => null))?.host?.panelMode ?? null, { timeout: 15_000 }).toBe('owner');
+      expect(await popup.evaluate(MAIN_WORLD_LEAKS)).toEqual([]);
+      await popup.close();
+
+      // Navigating to /page2 re-attaches the recorder without leaking into main world or rewriting HTML.
+      await Promise.all([r.page.waitForURL(/\/page2/), r.page.click('#next')]);
+      await r.until((s) => s.host?.url.includes('/page2'));
+      expect(await r.page.evaluate(MAIN_WORLD_LEAKS)).toEqual([]);
+      expect(await r.page.evaluate(() => document.querySelectorAll('script').length)).toBe(1);
+
+      expect((await r.closeWindow()).code).toBe(0);
+    } finally {
+      server.close();
+    }
+  });
+}

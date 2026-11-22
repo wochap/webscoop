@@ -345,7 +345,7 @@ export class BrowseObserver {
     if (kind === 'toggle' || kind === 'radio') {
       this.flush();
       // A native box is already toggled while its click is dispatched; an ARIA one toggles in the page's handler after this one.
-      const checked = el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') !== 'true';
+      const checked = el.tagName.toLowerCase() === 'input' ? (el as HTMLInputElement).checked : el.getAttribute('aria-checked') !== 'true';
       this.hooks.onAction({ kind: 'fill', el, value: kind === 'radio' ? 'true' : String(checked) });
       return;
     }

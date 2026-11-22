@@ -34,6 +34,7 @@ import {
   type Session,
 } from '@webscoop/core';
 import { HOVER_INSET, HOVER_TIMEOUT_MS, Humanizer, type HoverOptions } from './humanize';
+import { IsolatedWorldBridge } from './isolated-world';
 import { chromium, errors, type BrowserContext, type Download, type Frame, type FrameLocator, type Locator, type Page, type Request, type Response } from 'playwright';
 
 /** Launch flags that keep Chromium from advertising automation. Patchright manages its own. */
@@ -320,13 +321,13 @@ function serializeInPage(target: Element[] | null): string {
 }
 
 export class PlaywrightSession implements InteractiveSession {
-  /** Current handler per exposed name; a binding can be registered only once per context. */
+  /** Current handler per exposed name; a binding can be replaced without re-registering. */
   private readonly bindings = new Map<string, (msg: unknown, windowId: string) => Promise<unknown>>();
   /** Window ids of the popups the bindings were called from or that were reported, by page. */
   private readonly windowIds = new WeakMap<Page, string>();
   private windowCount = 0;
-  /** Scripts injected so far, for popups of a tab, whose injection is page level. */
-  private readonly injected: string[] = [];
+  /** Per-page CDP isolated world for injected scripts, bindings, evaluations, and dispatches. */
+  private readonly isolated: IsolatedWorldBridge;
 
   /** Main frame navigations so far, so `settle` can tell whether a click navigated. */
   private navigations = 0;
@@ -350,6 +351,7 @@ export class PlaywrightSession implements InteractiveSession {
     /** Saves the downloads of this page and of the popups opened from it. */
     private readonly downloads: DownloadSaver = new DownloadSaver(),
   ) {
+    this.isolated = new IsolatedWorldBridge(context, page);
     page.on('download', () => this.downloadCount++);
     downloads.attach(page, this, (popup) => this.popupSession(popup));
     page.on('framenavigated', (frame) => {
@@ -684,6 +686,7 @@ export class PlaywrightSession implements InteractiveSession {
   }
 
   async close(): Promise<void> {
+    this.isolated.dispose();
     if (this.tab) await this.tab.close();
     else await this.context.close();
   }
@@ -797,15 +800,6 @@ export class PlaywrightSession implements InteractiveSession {
     };
   }
 
-  /**
-   * Evaluate in the page's main world, where the recorder bundle lives.
-   * Patchright evaluates in an isolated world unless told otherwise.
-   */
-  private mainWorldEvaluate<R, A>(fn: string | ((arg: A) => R), arg?: A): Promise<R> {
-    const evaluate = this.page.evaluate.bind(this.page) as (f: unknown, a: unknown, isolated?: boolean) => Promise<R>;
-    return this.driver === 'patchright' ? evaluate(fn, arg, false) : evaluate(fn, arg);
-  }
-
   /** The window id of a page: `MAIN_WINDOW` for this session's page, a fresh id for a popup seen first. */
   private windowIdOf(page: Page): string {
     if (page === this.page) return MAIN_WINDOW;
@@ -822,10 +816,10 @@ export class PlaywrightSession implements InteractiveSession {
     const watch = (page: Page) => {
       const listener = (popup: Page) => {
         watch(popup);
+        const id = this.windowIdOf(popup);
         const session = this.popupSession(popup);
-        // A tab injects and exposes per page, so its popups need the recorder too.
-        if (this.tab) void this.carryOver(popup, session);
-        cb({ id: this.windowIdOf(popup), opener: this.windowIdOf(page), session });
+        void this.carryOver(id, session);
+        cb({ id, opener: this.windowIdOf(page), session });
       };
       page.on('popup', listener);
       offs.push(() => page.off('popup', listener));
@@ -836,50 +830,39 @@ export class PlaywrightSession implements InteractiveSession {
     };
   }
 
-  /** Give a tab's popup the scripts and bindings of the tab. */
-  private async carryOver(popup: Page, session: PlaywrightSession): Promise<void> {
-    try {
-      for (const [name] of this.bindings) await popup.exposeBinding(name, (source, msg: unknown) => this.bindings.get(name)!(msg, this.windowIdOf(source.page)));
-      for (const source of this.injected) await session.inject(source);
-    } catch {
-      // The popup closed meanwhile.
+  /** Give a popup the bindings and injected scripts of this session (registered synchronously before awaiting CDP). */
+  private async carryOver(windowId: string, session: PlaywrightSession): Promise<void> {
+    const pending: Promise<void>[] = [];
+    for (const name of this.bindings.keys()) {
+      pending.push(session.expose(name, (msg) => this.bindings.get(name)!(msg, windowId)));
     }
+    for (const source of this.isolated.injectedScripts()) {
+      pending.push(session.inject(source));
+    }
+    await Promise.all(pending).catch(() => {
+      // The popup closed meanwhile.
+    });
   }
 
   async inject(source: string): Promise<void> {
-    this.injected.push(source);
-    await (this.tab ? this.page : this.context).addInitScript({ content: source });
-    try {
-      await this.mainWorldEvaluate(source);
-    } catch {
-      // The current document may be mid-navigation; the init script covers the next one.
-    }
+    await this.isolated.inject(source);
   }
 
   async evaluate(source: string): Promise<unknown> {
-    return this.mainWorldEvaluate(source);
+    return this.isolated.evaluate(source);
   }
 
   async expose(name: string, fn: (msg: unknown, windowId: string) => Promise<unknown>): Promise<void> {
     const known = this.bindings.has(name);
     this.bindings.set(name, fn);
     if (known) return;
-    await (this.tab ? this.page : this.context).exposeBinding(name, (source, msg: unknown) => this.bindings.get(name)!(msg, this.windowIdOf(source.page)));
-    if (this.driver === 'patchright' && this.bindings.size === 1) {
-      // Patchright adds bindings to a document's main world only once the host evaluates there.
-      this.page.on('domcontentloaded', () => void this.mainWorldEvaluate('0').catch(() => {}));
-      await this.mainWorldEvaluate('0').catch(() => {});
-    }
+    await this.isolated.expose(name, (msg) => this.bindings.get(name)!(msg, MAIN_WINDOW));
   }
 
   async dispatch(msg: unknown): Promise<void> {
-    await this.mainWorldEvaluate(
-      ([global, message]) => {
-        const target = (window as unknown as Record<string, { dispatch(m: unknown): void } | undefined>)[global];
-        if (!target) throw new Error('the recorder is not loaded in this page');
-        target.dispatch(message);
-      },
-      [PAGE_GLOBAL, msg] as const,
+    const payload = msg === undefined ? 'undefined' : JSON.stringify(msg);
+    await this.isolated.evaluate(
+      `(() => { const target = window[${JSON.stringify(PAGE_GLOBAL)}]; if (!target) throw new Error('the recorder is not loaded in this page'); target.dispatch(${payload}); })()`,
     );
   }
 
