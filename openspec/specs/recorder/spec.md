@@ -417,11 +417,15 @@ Starting a session with an existing recipe SHALL open its URL (prompting for var
 - **THEN** the recipe is no longer refused: the browser opens, the strip shows both tables, `page` is active, and each table's fields show their match counts
 
 ### Requirement: Isolation from the host page
-The recorder UI SHALL render inside a shadow root with all inherited styles reset, use its own embedded fonts, force its own color scheme, and sit above every host element. Host page styles, fonts, `z-index`, and fixed headers SHALL NOT change the panel's appearance. The overlay highlight SHALL remain legible on dark, light, and saturated host backgrounds.
+The recorder UI SHALL render inside a shadow root with all inherited styles reset, use its own embedded fonts, force its own color scheme, and sit above every host element. Host page styles, fonts, `z-index`, and fixed headers SHALL NOT change the panel's appearance. The overlay highlight SHALL remain legible on dark, light, and saturated host backgrounds. Recorder scripts, page globals, and host bindings SHALL execute in an isolated JavaScript world invisible to host page scripts across navigations and popups.
 
 #### Scenario: Hostile host chrome
 - **WHEN** the session opens the playground with hostile chrome enabled
 - **THEN** the panel renders with its own font and colors, above the fixed header and the cookie modal
+
+#### Scenario: Main world sees no recorder globals or bindings
+- **WHEN** a recording session loads a page, navigates to another page, or opens a popup window
+- **THEN** scripts running in the page's main JavaScript world observe neither the recorder page global nor the host bridge binding on `window`, while the recorder panel and picking continue to work normally
 
 ### Requirement: Keyboard
 The panel SHALL support: `p` to start picking, `L` to open the list setup from the list suggestion, Esc to cancel picking, close a menu, close the list setup, cancel a field edit, or clear the selection when not picking, Enter to accept the list setup, Left and Right to walk the breadcrumb, Up and Down (and `[` and `]`) to walk the hover target up to its parent and back down while picking, Alt+Up and Alt+Down to reorder fields, Alt+Left and Alt+Right to move the focused table tab, F2 to rename the focused table tab, Ctrl+S to save. Esc SHALL act on the first of these that applies, in this order: close a menu, cancel a tab rename, cancel picking, close the list setup, leave browse mode, abort a re-pick, cancel a field edit, clear the selection. Shortcuts SHALL NOT fire while typing in a panel input. While picking, only Esc, the hover walk keys, and Ctrl+S SHALL act.

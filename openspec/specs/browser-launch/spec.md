@@ -223,3 +223,18 @@ Before each launch, while the profile lock is held and before the browser starts
 #### Scenario: Corrupt preferences file
 - **WHEN** a profile's `Preferences` file holds text that is not JSON
 - **THEN** stderr warns naming the file, the file is unchanged, and the browser launches
+
+### Requirement: Isolated-world session injection
+Interactive session injection, host bindings, evaluations, and host-to-page dispatches SHALL execute in an isolated JavaScript world separate from the page's main world under both `playwright` and `patchright`. Injected scripts SHALL NOT intercept or rewrite HTML responses, SHALL NOT expose bindings or globals in the page's main world across initial loads, subsequent navigations, popups, or `about:blank` fallback pages, and SHALL work on strict-CSP pages without disabling the page's CSP.
+
+#### Scenario: Recorder works under Patchright without main-world leaks
+- **WHEN** `browser.driver` is `patchright` and a recording session loads a page
+- **THEN** the recorder panel mounts and exchanges messages with the host, the page's HTML response is delivered unmodified, and main-world scripts observe no injected globals or bindings
+
+#### Scenario: Visual feedback stays out of the main world and respects CSP
+- **WHEN** a session injects visual feedback overlays on a strict-CSP page under either driver without CSP bypass
+- **THEN** the visual feedback renders on screen with zero CSP violations while main-world scripts observe no visual-feedback globals on `window`
+
+#### Scenario: Isolation carries across navigations and popups
+- **WHEN** an interactive session with injected scripts navigates to a new document or opens a popup window
+- **THEN** the injected scripts and host bindings re-attach in the new document's isolated world without exposing globals or bindings in the main world
