@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="_ds/nocturne-53929d40-05df-499c-bc14-17884e999fc5/styles.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<script src="_ds/nocturne-53929d40-05df-499c-bc14-17884e999fc5/_ds_bundle.js"></script>
+<style>html,body{margin:0;background:#0f1019;min-height:100%}a{color:var(--color-accent-300)}a:hover{color:var(--color-accent-200)}button{font-family:inherit}</style>
+</helmet>
+<section data-screen-label="Webscoop Extension" style="min-height:100vh;box-sizing:border-box;background:#0f1019;width:max-content;padding:56px;display:flex;flex-direction:column;gap:44px;font-family:var(--font-body);color:var(--color-text)">
+
+  <!-- Canvas Header -->
+  <div style="display:flex;flex-direction:column;gap:8px;max-width:1020px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="width:16px;height:16px;border-radius:4px;border:1.5px solid var(--color-accent);box-shadow:0 0 10px color-mix(in srgb,var(--color-accent) 45%,transparent)"></span>
+      <span style="font:500 26px/1.2 var(--font-heading);letter-spacing:-.02em">Webscoop Extension</span>
+      <span style="font:500 11px/1 'JetBrains Mono',monospace;padding:3px 7px;border-radius:4px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-400)">Firefox + Chromium MV3 · 400px closed Shadow DOM</span>
+    </div>
+    <div style="font-size:14px;line-height:1.55;color:var(--color-neutral-400);text-wrap:pretty">
+      In-page right-docked sidebar (not a toolbar popup, which closes on page click and breaks multi-element picking). Section order: <span style="color:var(--color-text)">Header → Origin Lock → Permission Mode → DOM Access Scope (+ Selector Rules) → Token / Session Footer</span>. Clicking <span style="color:var(--color-accent-300)">Copy token &amp; share</span> writes the capability token to the clipboard and collapses the panel so the webpage regains full width; <span style="color:oklch(0.84 0.12 80)">amber</span> marks unclaimed countdowns &amp; 0-match warnings, <span style="color:oklch(0.8 0.08 190)">teal</span> marks active Read-only, <span style="color:#9fdcbc">green</span> marks active Interactive &amp; Whitelist regions, and <span style="color:#f0a9a9">coral</span> marks Blacklist redactions, invalid CSS, &amp; revocation.
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       SECTION A · CORE SIDEBAR STATES
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+    <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">A · Core Sidebar States</span>
+    <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Every frame is 400px wide. A tab holds one rule list at a time — either Whitelist or Blacklist, never both. Raw JS <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">eval</span> is blocked in Read-only mode and whenever Whitelist or Blacklist scope is active.</div>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+
+    <!-- A1 · Ready / All DOM + Read-only -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">A1</span> · Ready / All DOM + Read-only · fastest 1-click path</div>
+      <div data-screen-label="A1 Ready All DOM" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-400);font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:var(--color-neutral-600)"></span>Not shared
+          </span>
+          <span style="flex:1"></span>
+          <button title="Hide panel · Alt+W" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+            <i class="ph ph-x" style="font-size:14px"></i>
+          </button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;flex-direction:column;gap:3px;padding:9px 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0">
+            <i class="ph-fill ph-lock-key" style="font-size:13px;flex:none;color:var(--color-accent-300)"></i>
+            <span style="min-width:0;flex:1;font:500 11.5px/1.3 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+            </span>
+            <span style="flex:none;padding:2px 6px;border-radius:4px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 10px/1 var(--font-body)">Origin-locked</span>
+          </div>
+          <span style="padding-left:19px;font-size:10.5px;color:var(--color-neutral-500)">Same-origin navigation keeps rules · leaving domain revokes token</span>
+        </div>
+
+        <!-- Body -->
+        <div style="display:flex;flex-direction:column">
+          <!-- Permission Mode -->
+          <div style="display:flex;align-items:center;gap:6px;height:36px;padding:0 12px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500);white-space:nowrap">Permission mode</span>
+            <span style="flex:1"></span>
+            <span title="Raw JS eval blocked automatically" style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--color-neutral-400)">
+              <i class="ph ph-shield-check" style="font-size:12px;color:#9fdcbc"></i>eval blocked
+            </span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 10px">
+            <button style="display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:9px 10px;border-radius:7px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 8%,var(--color-bg));text-align:left;cursor:pointer">
+              <div style="display:flex;align-items:center;gap:5px;width:100%">
+                <i class="ph ph-eye" style="font-size:14px;color:var(--color-accent-300)"></i>
+                <span style="font:600 12px/1 var(--font-body);color:var(--color-text)">Read-only</span>
+                <span style="flex:1"></span>
+                <span style="padding:1px 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 9.5px/1.3 var(--font-body)">default</span>
+              </div>
+              <span style="font-size:11px;line-height:1.38;color:var(--color-neutral-300)">Outline, text, attrs &amp; HTML. No clicks, fill, keys, scroll, or JS.</span>
+            </button>
+            <button style="display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:9px 10px;border-radius:7px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+              <div style="display:flex;align-items:center;gap:5px;width:100%">
+                <i class="ph ph-cursor-click" style="font-size:14px;color:var(--color-neutral-400)"></i>
+                <span style="font:500 12px/1 var(--font-body);color:var(--color-neutral-200)">Interactive</span>
+              </div>
+              <span style="font-size:11px;line-height:1.38;color:var(--color-neutral-500)">Click, fill inputs, press keys &amp; scroll inside allowed scope.</span>
+            </button>
+          </div>
+          <div style="display:flex;align-items:flex-start;gap:6px;margin:0 12px 12px;padding:6px 8px;border-radius:5px;background:var(--color-neutral-900);font-size:10.5px;line-height:1.4;color:var(--color-neutral-400)">
+            <i class="ph ph-lock-simple" style="font-size:11px;flex:none;margin-top:1px;color:var(--color-neutral-500)"></i>
+            <span>Raw JS <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">eval</span> is blocked in Read-only mode and whenever Whitelist or Blacklist scope is active.</span>
+          </div>
+
+          <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+          <!-- DOM Access Scope -->
+          <div style="display:flex;align-items:center;gap:6px;height:36px;padding:0 12px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500);white-space:nowrap">DOM access scope</span>
+            <span style="flex:1"></span>
+            <span style="font-size:11px;color:var(--color-neutral-500)">1 mode per tab</span>
+          </div>
+          <div style="padding:0 12px 10px">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-radius:6px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));overflow:hidden;font-size:12px">
+              <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;background:var(--color-accent-900);box-shadow:inset 0 0 0 1px var(--color-accent-700);color:var(--color-accent-200);font:500 12px/1 var(--font-body);cursor:pointer">
+                <i class="ph ph-globe-simple" style="font-size:12px"></i>All DOM
+              </button>
+              <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+                <i class="ph ph-funnel" style="font-size:12px"></i>Whitelist
+              </button>
+              <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+                <i class="ph ph-prohibit" style="font-size:12px"></i>Blacklist
+              </button>
+            </div>
+          </div>
+
+          <div style="margin:0 12px 14px;padding:10px;display:flex;flex-direction:column;gap:6px;border-radius:7px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg))">
+            <div style="display:flex;align-items:center;gap:7px">
+              <i class="ph ph-file-html" style="font-size:14px;color:var(--color-accent-300)"></i>
+              <span style="font:500 12.5px/1.2 var(--font-body);color:var(--color-neutral-100)">Entire document accessible</span>
+              <span style="flex:1"></span>
+              <span style="font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">1,420 nodes</span>
+            </div>
+            <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-400)">Agent can read the full page DOM on <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">portal.example.test</span>. Switch to Whitelist or Blacklist to restrict subtrees.</span>
+          </div>
+        </div>
+
+        <!-- Footer CTA -->
+        <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--color-neutral-400)">
+            <span>Read-only · All DOM</span>
+            <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-500)">3:00 to claim · closes on copy</span>
+          </div>
+          <button style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:34px;padding:0 12px;border-radius:6px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,var(--color-bg));color:var(--color-accent-100);font:500 13px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 22%,var(--color-bg))">
+            <i class="ph ph-copy" style="font-size:14px;color:var(--color-accent-300)"></i>
+            <span>Copy token &amp; share</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:2px 5px;border-radius:3px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200)">Enter</span>
+          </button>
+        </div>
+      </div>
+      <div style="max-width:400px;display:flex;gap:7px;align-items:flex-start;padding:8px 10px;border-radius:6px;border:1px dashed var(--color-neutral-700);font-size:11.5px;line-height:1.45;color:var(--color-neutral-400);text-wrap:pretty">
+        <i class="ph ph-info" style="font-size:13px;flex:none;color:var(--color-neutral-500)"></i>
+        <span><span style="color:var(--color-neutral-300);font-weight:500">2-click default · </span>Toolbar icon → Copy token &amp; share. Copies <span style="font-family:'JetBrains Mono',monospace">ws_…</span>, sets the toolbar badge to WAIT, and collapses the sidebar immediately.</span>
+      </div>
+    </div>
+
+    <!-- A2 · Whitelist mode · 3 rules + inline edit -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">A2</span> · Whitelist mode · 3 rules (picked + typed + inline edit)</div>
+      <div data-screen-label="A2 Whitelist rules" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-400);font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:var(--color-neutral-600)"></span>Not shared
+          </span>
+          <span style="flex:1"></span>
+          <button title="Hide panel · Alt+W" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+            <i class="ph ph-x" style="font-size:14px"></i>
+          </button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+          </span>
+          <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+        </div>
+
+        <!-- Compact Mode Row -->
+        <div style="display:flex;align-items:center;gap:8px;padding:9px 12px">
+          <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500);white-space:nowrap">Mode</span>
+          <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11.5px">
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:var(--color-accent-900);color:var(--color-accent-200);font-weight:500"><i class="ph ph-eye" style="font-size:12px"></i>Read-only</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-left:1px solid var(--color-neutral-800);color:var(--color-neutral-400)"><i class="ph ph-cursor-click" style="font-size:12px"></i>Interactive</span>
+          </div>
+          <span style="flex:1"></span>
+          <span style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;color:var(--color-neutral-500)"><i class="ph ph-shield-check" style="font-size:11px;color:#9fdcbc"></i>eval off</span>
+        </div>
+
+        <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+        <!-- Scope Selector -->
+        <div style="display:flex;align-items:center;gap:6px;height:36px;padding:0 12px">
+          <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500);white-space:nowrap">DOM access scope</span>
+          <span style="flex:1"></span>
+          <span style="padding:2px 6px;border-radius:4px;background:color-mix(in srgb,#9fdcbc 12%,transparent);color:#9fdcbc;font:500 10.5px/1 var(--font-body)">Allow only</span>
+        </div>
+        <div style="padding:0 12px 10px">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-radius:6px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));overflow:hidden;font-size:12px">
+            <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+              <i class="ph ph-globe-simple" style="font-size:12px"></i>All DOM
+            </button>
+            <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:color-mix(in srgb,#9fdcbc 11%,var(--color-bg));box-shadow:inset 0 0 0 1px color-mix(in srgb,#9fdcbc 50%,transparent);color:#9fdcbc;font:500 12px/1 var(--font-body);cursor:pointer">
+              <i class="ph ph-funnel" style="font-size:12px"></i>Whitelist
+            </button>
+            <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+              <i class="ph ph-prohibit" style="font-size:12px"></i>Blacklist
+            </button>
+          </div>
+        </div>
+
+        <!-- Whitelist Rule Builder -->
+        <div style="display:flex;flex-direction:column;gap:8px;padding:2px 12px 12px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font:500 12px/1 var(--font-body);color:var(--color-neutral-200)">Allowed selectors</span>
+            <span style="min-width:16px;height:16px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--color-neutral-900);font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300)">3</span>
+            <span style="flex:1"></span>
+            <button style="display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 12%,transparent)">
+              <i class="ph ph-crosshair-simple" style="font-size:12px"></i>Pick element
+              <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:1px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">P</span>
+            </button>
+          </div>
+
+          <!-- Rule List -->
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <!-- Rule 1: Hovered, highlights on page -->
+            <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 6px;border-radius:6px;background:var(--color-neutral-900);border:1px solid var(--color-neutral-800)">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="id" value="orders-table" level="item" stab="stable" hint-size="125px,20px"></dc-import></div>
+              <span style="flex:none;padding:2px 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 9.5px/1 var(--font-body)">picked</span>
+              <span title="Highlighted on page" style="flex:none;display:inline-flex;align-items:center;gap:3px;padding:2px 5px;border-radius:4px;background:var(--color-neutral-800);color:var(--color-neutral-200);font:500 10px/1 var(--font-body)"><i class="ph ph-eye" style="font-size:10px"></i>on page</span>
+              <span title="1 match on page" style="flex:none;min-width:20px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:color-mix(in srgb,#9fdcbc 14%,transparent);color:#9fdcbc;font:600 10.5px/1 'JetBrains Mono',monospace">1</span>
+              <button title="Edit selector" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-100)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+              <button title="Remove rule" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:#f0a9a9"><i class="ph ph-trash" style="font-size:12px"></i></button>
+            </div>
+
+            <!-- Rule 2 -->
+            <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 6px;border-radius:6px;border:1px solid transparent" style-hover="background:var(--color-neutral-900)">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="class" value=".invoice-row" level="item" stab="medium" hint-size="125px,20px"></dc-import></div>
+              <span title="14 matches on page" style="flex:none;min-width:20px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:color-mix(in srgb,#9fdcbc 14%,transparent);color:#9fdcbc;font:600 10.5px/1 'JetBrains Mono',monospace">14</span>
+              <button title="Edit selector" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-100)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+              <button title="Remove rule" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:#f0a9a9"><i class="ph ph-trash" style="font-size:12px"></i></button>
+            </div>
+
+            <!-- Rule 3: Inline editing open -->
+            <div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:7px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 6%,var(--color-bg))">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:11px;font-weight:500;color:var(--color-neutral-300)">Editing rule #3</span>
+                <span style="flex:1"></span>
+                <span style="font-size:10.5px;color:var(--color-neutral-500)">highlights matches live</span>
+              </div>
+              <dc-import name="SelectorInput" strategy="css" value="form[role=&quot;search&quot;]" state="pending" count="1" candidates="4" caret="{{ true }}" hint-size="100%,28px"></dc-import>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:10.5px;color:#9fdcbc"><i class="ph ph-check-circle" style="font-size:11px;vertical-align:-1px"></i> 1 match</span>
+                <span style="flex:1"></span>
+                <button style="height:22px;padding:0 7px;border-radius:4px;border:0;background:transparent;color:var(--color-neutral-400);font:500 11px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)">Cancel <span style="font:500 9.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">Esc</span></button>
+                <button style="height:22px;padding:0 8px;border-radius:4px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 11px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 12%,transparent)">Apply <span style="font:500 9.5px/1 'JetBrains Mono',monospace;color:var(--color-accent-400)">Enter</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Add CSS Input -->
+          <div style="display:flex;align-items:center;gap:6px;padding-top:2px">
+            <div style="flex:1;min-width:0"><dc-import name="SelectorInput" strategy="css" state="empty" placeholder="Add CSS selector, e.g. #summary" hint-size="100%,28px"></dc-import></div>
+            <button style="flex:none;height:28px;padding:0 10px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)">Add</button>
+          </div>
+
+          <!-- Rule Summary Line -->
+          <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;background:var(--color-neutral-900);font-size:11px;color:var(--color-neutral-400)">
+            <span style="width:6px;height:6px;border-radius:50%;background:#9fdcbc"></span>
+            <span><span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">3 rules · 16 elements</span> allowed · outside is invisible</span>
+          </div>
+        </div>
+
+        <!-- Footer CTA -->
+        <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--color-neutral-400)">
+            <span>Read-only · Whitelist (16 el)</span>
+            <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-500)">3:00 to claim · closes on copy</span>
+          </div>
+          <button style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:34px;padding:0 12px;border-radius:6px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,var(--color-bg));color:var(--color-accent-100);font:500 13px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 22%,var(--color-bg))">
+            <i class="ph ph-copy" style="font-size:14px;color:var(--color-accent-300)"></i>
+            <span>Copy token &amp; share</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:2px 5px;border-radius:3px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200)">Enter</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- A3 · Blacklist mode · 0 matches warning + invalid CSS error -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">A3</span> · Blacklist mode · 0-match warning &amp; invalid CSS error</div>
+      <div data-screen-label="A3 Blacklist rules" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-400);font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:var(--color-neutral-600)"></span>Not shared
+          </span>
+          <span style="flex:1"></span>
+          <button title="Hide panel · Alt+W" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+            <i class="ph ph-x" style="font-size:14px"></i>
+          </button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+          </span>
+          <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+        </div>
+
+        <!-- Compact Mode Row (Interactive selected, eval still blocked because Blacklist) -->
+        <div style="display:flex;align-items:center;gap:8px;padding:9px 12px">
+          <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500);white-space:nowrap">Mode</span>
+          <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11.5px">
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;color:var(--color-neutral-400)"><i class="ph ph-eye" style="font-size:12px"></i>Read-only</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-left:1px solid var(--color-neutral-800);background:var(--color-accent-900);color:var(--color-accent-200);font-weight:500"><i class="ph ph-cursor-click" style="font-size:12px"></i>Interactive</span>
+          </div>
+          <span style="flex:1"></span>
+          <span title="JS eval is blocked whenever Blacklist is active" style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;color:var(--color-neutral-400)"><i class="ph ph-shield-check" style="font-size:11px;color:#9fdcbc"></i>eval blocked</span>
+        </div>
+
+        <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+        <!-- Scope Selector -->
+        <div style="display:flex;align-items:center;gap:6px;height:36px;padding:0 12px">
+          <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500);white-space:nowrap">DOM access scope</span>
+          <span style="flex:1"></span>
+          <span style="padding:2px 6px;border-radius:4px;background:color-mix(in srgb,#f0a9a9 13%,transparent);color:#f0a9a9;font:500 10.5px/1 var(--font-body)">Block / Redact</span>
+        </div>
+        <div style="padding:0 12px 10px">
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-radius:6px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));overflow:hidden;font-size:12px">
+            <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+              <i class="ph ph-globe-simple" style="font-size:12px"></i>All DOM
+            </button>
+            <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">
+              <i class="ph ph-funnel" style="font-size:12px"></i>Whitelist
+            </button>
+            <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:color-mix(in srgb,#f0a9a9 12%,var(--color-bg));box-shadow:inset 0 0 0 1px color-mix(in srgb,#f0a9a9 55%,transparent);color:#f0a9a9;font:500 12px/1 var(--font-body);cursor:pointer">
+              <i class="ph ph-prohibit" style="font-size:12px"></i>Blacklist
+            </button>
+          </div>
+        </div>
+
+        <!-- Blacklist Rule Builder -->
+        <div style="display:flex;flex-direction:column;gap:8px;padding:2px 12px 12px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font:500 12px/1 var(--font-body);color:var(--color-neutral-200)">Redacted selectors</span>
+            <span style="min-width:16px;height:16px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--color-neutral-900);font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300)">4</span>
+            <span style="flex:1"></span>
+            <button style="display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 12%,transparent)">
+              <i class="ph ph-crosshair-simple" style="font-size:12px"></i>Pick element
+              <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:1px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">P</span>
+            </button>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <!-- Rule 1 -->
+            <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 6px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="header#account-bar" level="page" stab="stable" hint-size="145px,20px"></dc-import></div>
+              <span style="flex:none;padding:2px 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 9.5px/1 var(--font-body)">picked</span>
+              <span title="1 element redacted" style="flex:none;min-width:20px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:color-mix(in srgb,#f0a9a9 13%,transparent);color:#f0a9a9;font:600 10.5px/1 'JetBrains Mono',monospace">1</span>
+              <button title="Edit selector" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+              <button title="Remove rule" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-trash" style="font-size:12px"></i></button>
+            </div>
+
+            <!-- Rule 2 -->
+            <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 6px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="aside.dm-sidebar" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="flex:none;padding:2px 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 9.5px/1 var(--font-body)">picked</span>
+              <span title="1 element redacted" style="flex:none;min-width:20px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:color-mix(in srgb,#f0a9a9 13%,transparent);color:#f0a9a9;font:600 10.5px/1 'JetBrains Mono',monospace">1</span>
+              <button title="Edit selector" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+              <button title="Remove rule" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-trash" style="font-size:12px"></i></button>
+            </div>
+
+            <!-- Rule 3: 0 matches amber warning -->
+            <div style="display:flex;flex-direction:column;gap:4px;padding:5px 6px;border-radius:6px;background:color-mix(in srgb,oklch(0.82 0.13 80) 7%,transparent);box-shadow:inset 2px 0 0 oklch(0.82 0.13 80)">
+              <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="class" value=".impersonation-bar" level="page" stab="medium" hint-size="145px,20px"></dc-import></div>
+                <span title="0 matches on current page" style="flex:none;display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:9px;background:color-mix(in srgb,oklch(0.82 0.13 80) 16%,transparent);color:oklch(0.86 0.11 80);font:600 10.5px/1 'JetBrains Mono',monospace"><i class="ph-bold ph-warning" style="font-size:10px"></i>0</span>
+                <button title="Edit selector" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+                <button title="Remove rule" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-trash" style="font-size:12px"></i></button>
+              </div>
+              <span style="font-size:10.5px;color:oklch(0.84 0.11 80);padding-left:2px">0 matches right now · prunes automatically if mounted later</span>
+            </div>
+
+            <!-- Rule 4: Invalid CSS error -->
+            <div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:7px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 55%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 6%,var(--color-bg))">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:11px;font-weight:500;color:oklch(0.82 0.1 25)">Invalid CSS selector</span>
+                <span style="flex:1"></span>
+                <span style="font:500 10px/1 'JetBrains Mono',monospace;color:oklch(0.74 0.14 25)">rule #4</span>
+              </div>
+              <dc-import name="SelectorInput" strategy="css" value="div[data-secret=" state="invalid" caret="{{ true }}" error="Unexpected end of input: unclosed '[' at col 16" hint-size="100%,46px"></dc-import>
+              <div style="display:flex;justify-content:flex-end;gap:6px">
+                <button style="height:22px;padding:0 7px;border-radius:4px;border:0;background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)">Discard <span style="font:500 9.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">Esc</span></button>
+                <button disabled style="height:22px;padding:0 8px;border-radius:4px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 11px/1 var(--font-body);opacity:.45;cursor:not-allowed">Apply <span style="font:500 9.5px/1 'JetBrains Mono',monospace;color:var(--color-accent-400)">Enter</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rule Summary Line -->
+          <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;background:var(--color-neutral-900);font-size:11px;color:var(--color-neutral-400)">
+            <span style="width:6px;height:6px;border-radius:50%;background:#f0a9a9"></span>
+            <span><span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">3 active · 2 hidden</span> · 1 unmatched · <span style="color:oklch(0.8 0.1 25)">1 invalid</span></span>
+          </div>
+        </div>
+
+        <!-- Error Guard + Disabled CTA -->
+        <div style="flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;border-top:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 35%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 7%,transparent);font-size:11.5px;color:oklch(0.86 0.07 25)">
+          <i class="ph ph-warning-circle" style="font-size:13px;flex:none;color:oklch(0.74 0.14 25)"></i>
+          <span>Fix or discard 1 invalid selector before sharing</span>
+        </div>
+        <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+          <button disabled title="Fix or discard invalid CSS selector first" style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:34px;padding:0 12px;border-radius:6px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 10%,var(--color-bg));color:var(--color-accent-200);font:500 13px/1 var(--font-body);opacity:.45;cursor:not-allowed">
+            <i class="ph ph-copy" style="font-size:14px"></i>
+            <span>Copy token &amp; share</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- A4 · Whitelist empty state + A4b Blacklist empty excerpt -->
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">A4</span> · Whitelist empty state · Copy token disabled</div>
+        <div data-screen-label="A4 Whitelist empty" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+          <!-- Header -->
+          <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+            <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+              <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+              <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-400);font:500 11px/1 var(--font-body);white-space:nowrap">
+              <span style="width:6px;height:6px;border-radius:50%;background:var(--color-neutral-600)"></span>Not shared
+            </span>
+            <span style="flex:1"></span>
+            <button title="Hide panel · Alt+W" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-x" style="font-size:14px"></i></button>
+          </div>
+
+          <!-- Origin Lock Strip -->
+          <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+            <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+            <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+            </span>
+            <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+          </div>
+
+          <!-- Compact Mode Row -->
+          <div style="display:flex;align-items:center;gap:8px;padding:9px 12px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Mode</span>
+            <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11.5px">
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:var(--color-accent-900);color:var(--color-accent-200);font-weight:500"><i class="ph ph-eye" style="font-size:12px"></i>Read-only</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-left:1px solid var(--color-neutral-800);color:var(--color-neutral-400)"><i class="ph ph-cursor-click" style="font-size:12px"></i>Interactive</span>
+            </div>
+            <span style="flex:1"></span>
+            <span style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;color:var(--color-neutral-500)"><i class="ph ph-shield-check" style="font-size:11px;color:#9fdcbc"></i>eval off</span>
+          </div>
+
+          <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+          <!-- Scope Selector -->
+          <div style="display:flex;align-items:center;gap:6px;height:36px;padding:0 12px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">DOM access scope</span>
+            <span style="flex:1"></span>
+            <span style="padding:2px 6px;border-radius:4px;background:color-mix(in srgb,#9fdcbc 12%,transparent);color:#9fdcbc;font:500 10.5px/1 var(--font-body)">Allow only</span>
+          </div>
+          <div style="padding:0 12px 10px">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;border-radius:6px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));overflow:hidden;font-size:12px">
+              <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body)"><i class="ph ph-globe-simple" style="font-size:12px"></i>All DOM</button>
+              <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:color-mix(in srgb,#9fdcbc 11%,var(--color-bg));box-shadow:inset 0 0 0 1px color-mix(in srgb,#9fdcbc 50%,transparent);color:#9fdcbc;font:500 12px/1 var(--font-body)"><i class="ph ph-funnel" style="font-size:12px"></i>Whitelist</button>
+              <button style="height:30px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-400);font:500 12px/1 var(--font-body)"><i class="ph ph-prohibit" style="font-size:12px"></i>Blacklist</button>
+            </div>
+          </div>
+
+          <!-- Empty Whitelist Card -->
+          <div style="margin:0 12px 10px;padding:16px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;border-radius:8px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 30%,var(--color-bg))">
+            <div style="display:flex;align-items:center;gap:7px">
+              <i class="ph ph-funnel" style="font-size:16px;color:var(--color-accent-300)"></i>
+              <span style="font:500 13px/1.2 var(--font-heading);color:var(--color-neutral-100)">No allowed elements yet</span>
+            </div>
+            <span style="font-size:11.5px;line-height:1.48;color:var(--color-neutral-400);text-wrap:pretty">
+              Everything outside your Whitelist is hidden from the agent. Pick 1 or more elements on the page, or enter a CSS selector below.
+            </span>
+            <button style="display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;margin-top:2px;border-radius:5px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 10%,transparent);color:var(--color-accent-200);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 18%,transparent)">
+              <i class="ph ph-crosshair-simple" style="font-size:13px"></i>
+              <span>Pick element on page</span>
+              <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:2px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">P</span>
+            </button>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;padding:0 12px 12px">
+            <div style="flex:1;min-width:0"><dc-import name="SelectorInput" strategy="css" state="empty" placeholder="or type CSS selector, e.g. #orders-table" hint-size="100%,28px"></dc-import></div>
+            <button style="flex:none;height:28px;padding:0 10px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 12px/1 var(--font-body);cursor:pointer">Add</button>
+          </div>
+
+          <!-- Guard + Disabled CTA -->
+          <div style="flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;border-top:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 35%,transparent);background:color-mix(in srgb,oklch(0.82 0.13 80) 7%,transparent);font-size:11.5px;color:oklch(0.85 0.11 80)">
+            <i class="ph ph-warning" style="font-size:13px;flex:none"></i>
+            <span>Add at least 1 matching Whitelist rule to share</span>
+          </div>
+          <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+            <button disabled title="Whitelist has 0 rules — agent would see nothing" style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:34px;padding:0 12px;border-radius:6px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 10%,var(--color-bg));color:var(--color-accent-200);font:500 13px/1 var(--font-body);opacity:.45;cursor:not-allowed">
+              <i class="ph ph-copy" style="font-size:14px"></i>
+              <span>Copy token &amp; share</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- A4b · Blacklist empty state excerpt -->
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">A4b</span> · Blacklist empty state · sharing remains enabled</div>
+        <div data-screen-label="A4b Blacklist empty" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+          <div style="margin:12px 12px 10px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;border-radius:8px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 30%,var(--color-bg))">
+            <div style="display:flex;align-items:center;gap:7px">
+              <i class="ph ph-prohibit" style="font-size:15px;color:#f0a9a9"></i>
+              <span style="font:500 12.5px/1.2 var(--font-heading);color:var(--color-neutral-100)">No redacted elements yet</span>
+            </div>
+            <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-400);text-wrap:pretty">
+              Without Blacklist rules, the entire page is visible. Pick sensitive bars, chats, or tokens to prune them from HTML &amp; outline.
+            </span>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;width:100%">
+              <button style="display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 11.5px/1 var(--font-body);cursor:pointer"><i class="ph ph-crosshair-simple" style="font-size:12px"></i>Pick element <span style="font:500 9.5px/1 'JetBrains Mono',monospace;color:var(--color-accent-400)">P</span></button>
+              <span style="font-size:11px;color:var(--color-neutral-500)">or enter CSS below</span>
+            </div>
+          </div>
+          <div style="flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+            <span style="font-size:11px;color:var(--color-neutral-400)">Blacklist (0 rules · full page)</span>
+            <span style="flex:1"></span>
+            <button style="display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:6px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,var(--color-bg));color:var(--color-accent-100);font:500 12px/1 var(--font-body);cursor:pointer"><i class="ph ph-copy" style="font-size:13px;color:var(--color-accent-300)"></i>Copy token &amp; share</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       SECTION B · TOKEN & SESSION LIFECYCLE
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+    <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">B · Token &amp; Session Lifecycle</span>
+    <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Re-opening the sidebar via the toolbar icon during an unclaimed countdown, an active agent session, after TTL expiry, or after an origin/host error. Mode and Scope rules remain editable while shared and apply immediately to the next agent command.</div>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+
+    <!-- B1 · Pending Claim -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">B1</span> · Pending claim · 2–3 min countdown + clipboard confirmation</div>
+      <div data-screen-label="B1 Pending claim" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 45%,transparent);background:color-mix(in srgb,oklch(0.82 0.13 80) 12%,transparent);color:oklch(0.86 0.1 80);font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:oklch(0.82 0.13 80);box-shadow:0 0 6px oklch(0.82 0.13 80)"></span>Waiting for agent · 2:42
+          </span>
+          <span style="flex:1"></span>
+          <button style="height:24px;padding:0 7px;border-radius:5px;border:1px solid transparent;background:transparent;color:oklch(0.82 0.1 25);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent)">Revoke</button>
+          <button title="Hide panel (keeps token waiting) · Alt+W" style="flex:none;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+          </span>
+          <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+        </div>
+
+        <!-- Compact Editable Mode + Scope Summary -->
+        <div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Mode</span>
+            <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11.5px">
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:var(--color-accent-900);color:var(--color-accent-200);font-weight:500"><i class="ph ph-eye" style="font-size:12px"></i>Read-only</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-left:1px solid var(--color-neutral-800);color:var(--color-neutral-400)"><i class="ph ph-cursor-click" style="font-size:12px"></i>Interactive</span>
+            </div>
+            <span style="flex:1"></span>
+            <span style="font-size:10.5px;color:var(--color-neutral-500)"><i class="ph ph-shield-check" style="font-size:11px;color:#9fdcbc;vertical-align:-1px"></i> eval off</span>
+          </div>
+
+          <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Whitelist</span>
+            <span style="font:500 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">2 rules · 15 elements</span>
+            <span style="flex:1"></span>
+            <button style="height:22px;padding:0 7px;border-radius:4px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:11px;vertical-align:-1px"></i> Edit rules</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="id" value="orders-table" level="item" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="class" value=".invoice-row" level="item" stab="medium" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">14</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pending Claim Dock -->
+        <div style="margin:2px 12px 12px;padding:10px;display:flex;flex-direction:column;gap:9px;border-radius:8px;border:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 45%,transparent);background:color-mix(in srgb,oklch(0.82 0.13 80) 6%,var(--color-bg))">
+          <div style="display:flex;align-items:flex-start;gap:8px">
+            <span style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:color-mix(in srgb,oklch(0.82 0.13 80) 15%,transparent)">
+              <i class="ph ph-hourglass-medium" style="font-size:15px;color:oklch(0.84 0.12 80)"></i>
+            </span>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+              <span style="font:500 12.5px/1.2 var(--font-heading);color:var(--color-text)">Waiting for agent's first command</span>
+              <span style="font-size:11px;color:var(--color-neutral-400)">Timer stops once claimed · auto-revokes at 0:00</span>
+            </div>
+            <div style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px">
+              <span style="font:600 15px/1 'JetBrains Mono',monospace;color:oklch(0.86 0.11 80)">2:42</span>
+              <span style="font-size:9.5px;color:var(--color-neutral-500)">of 3:00</span>
+            </div>
+          </div>
+
+          <div style="height:3px;border-radius:2px;background:var(--color-neutral-800);overflow:hidden">
+            <div style="width:90%;height:100%;background:oklch(0.82 0.13 80)"></div>
+          </div>
+
+          <!-- Token Row -->
+          <div style="display:flex;align-items:center;gap:5px;padding:4px 5px 4px 8px;border-radius:6px;border:1px solid var(--color-neutral-800);background:var(--color-surface)">
+            <i class="ph ph-key" style="font-size:13px;flex:none;color:var(--color-accent-300)"></i>
+            <span style="flex:1;min-width:0;font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100);letter-spacing:.02em">ws_7f3a…9c2e</span>
+            <span style="display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,#9fdcbc 14%,transparent);color:#9fdcbc;font:500 10.5px/1 var(--font-body)"><i class="ph-bold ph-check" style="font-size:10px"></i>Copied</span>
+            <button title="Copy token again" style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-neutral-800);border-radius:4px;background:transparent;color:var(--color-neutral-300);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-copy" style="font-size:12px"></i></button>
+            <button title="Rotate token (resets 3:00 timer)" style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1px solid var(--color-neutral-800);border-radius:4px;background:transparent;color:var(--color-neutral-300);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-arrows-clockwise" style="font-size:12px"></i></button>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px">
+            <span style="font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">webscoop outline --tab ws_7f3a9c2e</span>
+            <button style="flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:5px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 55%,transparent);background:transparent;color:oklch(0.82 0.1 25);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent)">
+              <i class="ph ph-prohibit" style="font-size:12px"></i>Revoke
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B2 · Active · Read-only -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">B2</span> · Active · Read-only · claimed by agent</div>
+      <div data-screen-label="B2 Active Read-only" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid color-mix(in srgb,oklch(0.8 0.08 190) 45%,transparent);background:color-mix(in srgb,oklch(0.8 0.08 190) 11%,transparent);color:oklch(0.84 0.07 190);font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:oklch(0.8 0.08 190);box-shadow:0 0 6px oklch(0.8 0.08 190)"></span>Active · Read-only
+          </span>
+          <span style="flex:1"></span>
+          <button style="height:24px;padding:0 7px;border-radius:5px;border:1px solid transparent;background:transparent;color:oklch(0.82 0.1 25);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent)">Disconnect</button>
+          <button title="Hide panel (keeps session active) · Alt+W" style="flex:none;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+          </span>
+          <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+        </div>
+
+        <!-- Live Editable Controls -->
+        <div style="display:flex;flex-direction:column;gap:10px;padding:10px 12px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Mode</span>
+            <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11.5px">
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:color-mix(in srgb,oklch(0.8 0.08 190) 14%,transparent);color:oklch(0.84 0.07 190);font-weight:500"><i class="ph ph-eye" style="font-size:12px"></i>Read-only</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-left:1px solid var(--color-neutral-800);color:var(--color-neutral-400)"><i class="ph ph-cursor-click" style="font-size:12px"></i>Interactive</span>
+            </div>
+            <span style="flex:1"></span>
+            <span style="font-size:10.5px;color:var(--color-neutral-500)">Live-synced</span>
+          </div>
+
+          <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Whitelist</span>
+            <span style="font:500 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">2 rules · 15 elements</span>
+            <span style="flex:1"></span>
+            <button style="height:22px;padding:0 7px;border-radius:4px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer"><i class="ph ph-plus" style="font-size:10px;vertical-align:-1px"></i> Rule</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="id" value="orders-table" level="item" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="class" value=".invoice-row" level="item" stab="medium" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">14</span>
+            </div>
+          </div>
+          <span style="font-size:10.5px;color:var(--color-neutral-500)"><i class="ph ph-arrows-clockwise" style="font-size:11px;vertical-align:-1px"></i> Rule edits apply immediately to the next agent command.</span>
+        </div>
+
+        <!-- Active Read-only Session Footer -->
+        <div style="margin:2px 12px 12px;padding:10px;display:flex;flex-direction:column;gap:9px;border-radius:8px;border:1px solid color-mix(in srgb,oklch(0.8 0.08 190) 35%,transparent);background:color-mix(in srgb,oklch(0.8 0.08 190) 5%,var(--color-bg))">
+          <div style="display:flex;align-items:center;gap:7px">
+            <span style="width:7px;height:7px;border-radius:50%;background:oklch(0.8 0.08 190);box-shadow:0 0 7px oklch(0.8 0.08 190)"></span>
+            <span style="min-width:0;flex:1;font-size:11.5px;color:var(--color-neutral-300);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Last action: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">outline #orders-table</span></span>
+            <span style="flex:none;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">6s ago · 14 cmds</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:5px;padding:4px 5px 4px 8px;border-radius:6px;border:1px solid var(--color-neutral-800);background:var(--color-surface)">
+            <i class="ph ph-key" style="font-size:13px;flex:none;color:oklch(0.8 0.08 190)"></i>
+            <span style="flex:1;min-width:0;font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">ws_7f3a…9c2e</span>
+            <button title="Copy token" style="height:24px;padding:0 7px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--color-neutral-800);border-radius:4px;background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-copy" style="font-size:12px"></i>Copy</button>
+            <button title="Rotate token" style="height:24px;padding:0 7px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--color-neutral-800);border-radius:4px;background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-arrows-clockwise" style="font-size:12px"></i>Rotate</button>
+          </div>
+
+          <button style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:32px;border-radius:6px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 55%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 9%,transparent);color:oklch(0.84 0.09 25);font:500 12.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 16%,transparent)">
+            <i class="ph-bold ph-plugs" style="font-size:13px"></i>
+            <span>Disconnect &amp; revoke token</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- B3 · Active · Interactive -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">B3</span> · Active · Interactive · agent clicking &amp; filling</div>
+      <div data-screen-label="B3 Active Interactive" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid color-mix(in srgb,#9fdcbc 45%,transparent);background:color-mix(in srgb,#9fdcbc 11%,transparent);color:#9fdcbc;font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:#9fdcbc;box-shadow:0 0 6px #9fdcbc"></span>Active · Interactive
+          </span>
+          <span style="flex:1"></span>
+          <button style="height:24px;padding:0 7px;border-radius:5px;border:1px solid transparent;background:transparent;color:oklch(0.82 0.1 25);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent)">Disconnect</button>
+          <button title="Hide panel (keeps session active) · Alt+W" style="flex:none;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+          </span>
+          <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+        </div>
+
+        <!-- Live Editable Controls -->
+        <div style="display:flex;flex-direction:column;gap:10px;padding:10px 12px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Mode</span>
+            <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11.5px">
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;color:var(--color-neutral-400)"><i class="ph ph-eye" style="font-size:12px"></i>Read-only</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-left:1px solid var(--color-neutral-800);background:color-mix(in srgb,#9fdcbc 14%,transparent);color:#9fdcbc;font-weight:500"><i class="ph ph-cursor-click" style="font-size:12px"></i>Interactive</span>
+            </div>
+            <span style="flex:1"></span>
+            <span title="JS eval remains blocked while Blacklist is active" style="font-size:10.5px;color:var(--color-neutral-400)"><i class="ph ph-shield-check" style="font-size:11px;color:#9fdcbc;vertical-align:-1px"></i> eval blocked</span>
+          </div>
+
+          <div style="height:1px;background:linear-gradient(90deg,transparent,var(--color-neutral-800) 48px,var(--color-neutral-800) calc(100% - 48px),transparent)"></div>
+
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Blacklist</span>
+            <span style="font:500 10.5px/1 'JetBrains Mono',monospace;color:#f0a9a9">3 rules · 4 elements redacted</span>
+            <span style="flex:1"></span>
+            <button style="height:22px;padding:0 7px;border-radius:4px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer"><i class="ph ph-plus" style="font-size:10px;vertical-align:-1px"></i> Rule</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="header#account-bar" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#f0a9a9">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="aside.dm-sidebar" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#f0a9a9">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="[data-secret]" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#f0a9a9">2</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Interactive Footer -->
+        <div style="margin:2px 12px 12px;padding:10px;display:flex;flex-direction:column;gap:9px;border-radius:8px;border:1px solid color-mix(in srgb,#9fdcbc 38%,transparent);background:color-mix(in srgb,#9fdcbc 5%,var(--color-bg))">
+          <div style="display:flex;align-items:center;gap:7px">
+            <span style="width:7px;height:7px;border-radius:50%;background:#9fdcbc;box-shadow:0 0 8px #9fdcbc"></span>
+            <span style="min-width:0;flex:1;font-size:11.5px;color:var(--color-neutral-300);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Last action: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">click "Export CSV"</span></span>
+            <span style="flex:none;font:500 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">2s ago · 29 cmds</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:5px;padding:4px 5px 4px 8px;border-radius:6px;border:1px solid var(--color-neutral-800);background:var(--color-surface)">
+            <i class="ph ph-key" style="font-size:13px;flex:none;color:#9fdcbc"></i>
+            <span style="flex:1;min-width:0;font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">ws_9b1d…4e8a</span>
+            <button title="Copy token" style="height:24px;padding:0 7px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--color-neutral-800);border-radius:4px;background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer"><i class="ph ph-copy" style="font-size:12px"></i>Copy</button>
+            <button title="Rotate token" style="height:24px;padding:0 7px;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--color-neutral-800);border-radius:4px;background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer"><i class="ph ph-arrows-clockwise" style="font-size:12px"></i>Rotate</button>
+          </div>
+
+          <button style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:32px;border-radius:6px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 55%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 9%,transparent);color:oklch(0.84 0.09 25);font:500 12.5px/1 var(--font-body);cursor:pointer">
+            <i class="ph-bold ph-plugs" style="font-size:13px"></i>
+            <span>Disconnect &amp; revoke token</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- B4 · Expired Unused -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">B4</span> · Expired unused · rules preserved, 1-click Copy new token</div>
+      <div data-screen-label="B4 Expired unused" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <!-- Header -->
+        <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="display:flex;align-items:center;gap:7px;font:600 13px/1 var(--font-body);letter-spacing:-.01em">
+            <span style="width:11px;height:11px;border-radius:3px;border:1.5px solid var(--color-accent);box-shadow:0 0 7px color-mix(in srgb,var(--color-accent) 40%,transparent)"></span>
+            <span>web<span style="color:var(--color-accent-300)">scoop</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 45%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 10%,transparent);color:#f0a9a9;font:500 11px/1 var(--font-body);white-space:nowrap">
+            <span style="width:6px;height:6px;border-radius:50%;background:#f0a9a9"></span>Expired unused
+          </span>
+          <span style="flex:1"></span>
+          <button title="Hide panel · Alt+W" style="flex:none;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+
+        <!-- Origin Lock Strip -->
+        <div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg));border-bottom:1px solid var(--color-neutral-900)">
+          <i class="ph-fill ph-lock-key" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="min-width:0;flex:1;font:500 11.5px/1 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            <span style="color:var(--color-neutral-100)">portal.example.test</span><span style="color:var(--color-neutral-500)">/orders</span>
+          </span>
+          <span style="flex:none;font-size:10.5px;color:var(--color-neutral-500)">Origin-locked</span>
+        </div>
+
+        <!-- Preserved Configuration -->
+        <div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Saved configuration</span>
+            <span style="flex:1"></span>
+            <span style="padding:2px 6px;border-radius:4px;background:var(--color-neutral-900);color:#9fdcbc;font:500 10px/1 var(--font-body)"><i class="ph ph-check" style="font-size:10px;vertical-align:-1px"></i> Rules intact</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--color-neutral-300)">
+            <span style="padding:3px 7px;border-radius:4px;background:var(--color-accent-900);color:var(--color-accent-200);font-weight:500">Read-only</span>
+            <span style="color:var(--color-neutral-600)">·</span>
+            <span style="padding:3px 7px;border-radius:4px;background:color-mix(in srgb,#9fdcbc 11%,transparent);color:#9fdcbc;font-weight:500">Whitelist</span>
+            <span style="font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">3 rules · 16 el</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="id" value="orders-table" level="item" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="class" value=".invoice-row" level="item" stab="medium" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">14</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="form[role=&quot;search&quot;]" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Expired Notice + 1-click Copy new token -->
+        <div style="margin:2px 12px 12px;padding:11px;display:flex;flex-direction:column;gap:9px;border-radius:8px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 45%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 6%,var(--color-bg))">
+          <div style="display:flex;align-items:flex-start;gap:8px">
+            <i class="ph ph-clock-countdown" style="font-size:17px;flex:none;color:#f0a9a9;margin-top:1px"></i>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font:500 13px/1.2 var(--font-heading);color:var(--color-text)">Token expired unused (3:00)</span>
+              <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-300);text-wrap:pretty">No agent used <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">ws_7f3a…9c2e</span> in time, so it was revoked. Your Mode and 3 Whitelist rules are still intact.</span>
+            </div>
+          </div>
+          <button style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:34px;padding:0 12px;border-radius:6px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,var(--color-bg));color:var(--color-accent-100);font:500 13px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 22%,var(--color-bg))">
+            <i class="ph ph-arrows-clockwise" style="font-size:14px;color:var(--color-accent-300)"></i>
+            <span>Copy new token</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:2px 5px;border-radius:3px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200)">Enter</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- B5 · Auto-revoked & Error States -->
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">B5</span> · Auto-revoked &amp; Error states (origin change, native host, restricted URL)</div>
+
+      <!-- B5a: Cross-origin navigation revoked -->
+      <div data-screen-label="B5a Cross-origin revoked" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <div style="flex:none;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="font:600 13px/1 var(--font-body)">web<span style="color:var(--color-accent-300)">scoop</span></span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 45%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 10%,transparent);color:#f0a9a9;font:500 11px/1 var(--font-body)">Origin changed · revoked</span>
+          <span style="flex:1"></span>
+          <button style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+        <div style="padding:12px;display:flex;flex-direction:column;gap:9px">
+          <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;background:var(--color-neutral-900);font:400 11px/1.3 'JetBrains Mono',monospace">
+            <span style="color:var(--color-neutral-400);text-decoration:line-through">portal.example.test</span>
+            <i class="ph ph-arrow-right" style="font-size:11px;color:#f0a9a9"></i>
+            <span style="color:var(--color-neutral-100)">checkout.stripe.example</span>
+          </div>
+          <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-300)">This tab navigated to another origin, so capability token <span style="font-family:'JetBrains Mono',monospace">ws_7f3a…9c2e</span> was automatically revoked to prevent cross-site leaks.</span>
+          <button style="display:flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 10px;border-radius:5px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 12%,transparent)">Configure for checkout.stripe.example</button>
+        </div>
+      </div>
+
+      <!-- B5b: Native Messaging Host Unreachable -->
+      <div data-screen-label="B5b Native host unreachable" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <div style="flex:none;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="font:600 13px/1 var(--font-body)">web<span style="color:var(--color-accent-300)">scoop</span></span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 45%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 10%,transparent);color:#f0a9a9;font:500 11px/1 var(--font-body)"><i class="ph-bold ph-warning" style="font-size:10px"></i>Host offline</span>
+          <span style="flex:1"></span>
+          <button style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+        <div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:flex-start;gap:8px">
+            <i class="ph ph-plugs" style="font-size:17px;flex:none;color:#f0a9a9;margin-top:1px"></i>
+            <div style="display:flex;flex-direction:column;gap:2px">
+              <span style="font:500 12.5px/1.2 var(--font-heading);color:var(--color-text)">Local webscoop native host unreachable</span>
+              <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-400)">Native Messaging port <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">com.webscoop.host</span> failed to connect. Run in terminal:</span>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:var(--color-surface);font:400 11px/1.4 'JetBrains Mono',monospace;color:var(--color-neutral-200)">
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">webscoop extension install-host &amp;&amp; webscoop daemon start</span>
+            <button title="Copy command" style="flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:var(--color-neutral-800);color:var(--color-neutral-300);cursor:pointer"><i class="ph ph-copy" style="font-size:11px"></i></button>
+          </div>
+          <button style="display:flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 10px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-200);font:500 12px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-arrows-clockwise" style="font-size:12px"></i>Retry native connection</button>
+        </div>
+      </div>
+
+      <!-- B5c: Restricted Browser Page -->
+      <div data-screen-label="B5c Restricted browser page" style="width:400px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;overflow:hidden;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg)">
+        <div style="flex:none;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+          <span style="font:600 13px/1 var(--font-body)">web<span style="color:var(--color-accent-300)">scoop</span></span>
+          <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-400);font:500 11px/1 var(--font-body)">Restricted page</span>
+          <span style="flex:1"></span>
+          <button style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-x" style="font-size:14px"></i></button>
+        </div>
+        <div style="padding:12px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:5px;background:var(--color-neutral-900);font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-400)">
+            <i class="ph ph-prohibit" style="font-size:12px;color:var(--color-neutral-500)"></i>
+            <span>chrome://settings/passwords · about:config</span>
+          </div>
+          <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-400)">Browser-internal pages forbid extension content scripts. Switch to an <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">http://</span> or <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">https://</span> tab to share DOM access.</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       SECTION C · ON-PAGE OVERLAYS & POST-COPY COLLAPSED STATE
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+    <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">C · On-Page Overlays &amp; Post-Copy Collapsed State</span>
+    <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Page overlays follow <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Webscoop Sidebar · L1 Overlay</span> conventions: dark halo + crisp 2px strokes + floating JetBrains Mono element tags. Once <span style="color:var(--color-accent-300)">Copy token &amp; share</span> is clicked, the 400px sidebar collapses so the webpage gets 100% of the viewport width.</div>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+
+    <!-- C1 · Picking in progress -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400)"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">C1</span> · Multi-element picking in progress · ancestor walk + live sidebar</div>
+      <div data-screen-label="C1 Picking in progress" style="width:1040px;display:flex;flex-direction:column;border-radius:8px;overflow:hidden;border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+        <!-- Browser Top Chrome -->
+        <div style="flex:none;height:32px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#2b2d3a;color:#c9cad3;font:500 11.5px/1 var(--font-body)">
+          <span style="display:flex;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span></span>
+          <div style="flex:1;height:20px;max-width:440px;margin:0 auto;padding:0 10px;border-radius:4px;background:#1e202b;display:flex;align-items:center;gap:6px;font:400 11px/1 'JetBrains Mono',monospace;color:#b2b6ca">
+            <i class="ph-fill ph-lock-simple" style="font-size:10px;color:#9fdcbc"></i>
+            <span>https://portal.example.test/orders</span>
+          </div>
+          <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:5px;background:#232532;border:1px solid var(--color-accent-700);font-size:10.5px;color:var(--color-accent-200)">
+            <i class="ph-fill ph-crosshair-simple" style="font-size:11px;color:var(--color-accent)"></i>webscoop
+          </span>
+        </div>
+
+        <!-- Viewport + Right-Docked Sidebar -->
+        <div style="display:flex;height:520px">
+          <!-- Page Mockup (640px) -->
+          <div style="position:relative;width:640px;flex:none;background:#f5f6fa;font-family:Inter,Arial,sans-serif;color:#1f2330;overflow:hidden;display:flex;flex-direction:column">
+            <!-- Page Top Header Bar -->
+            <div style="height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#ffffff;border-bottom:1px solid #e2e5ee">
+              <span style="font:700 13px/1 Inter,Arial,sans-serif;color:#1f2330">Acme Portal</span>
+              <span style="font-size:11.5px;color:#5f6678">Orders</span>
+              <span style="font-size:11.5px;color:#8a90a2">Invoices</span>
+              <span style="flex:1"></span>
+              <span style="padding:3px 8px;border-radius:4px;background:#eef0f6;font:500 10.5px/1 'JetBrains Mono',monospace;color:#4a5163">sk_live_98…f1</span>
+              <span style="padding:4px 8px;border-radius:12px;background:#e8ecf8;font-size:11px;font-weight:500;color:#2b3a67">alex@acme.test</span>
+            </div>
+
+            <!-- Page Body with Sidebar Drawer -->
+            <div style="flex:1;display:flex;min-height:0">
+              <div style="flex:1;padding:16px;display:flex;flex-direction:column;gap:12px">
+                <!-- Search + Export bar (Already picked #1) -->
+                <div style="position:relative;display:flex;align-items:center;gap:8px;padding:7px 9px;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee;box-shadow:0 0 0 2px #9fdcbc">
+                  <span style="position:absolute;right:-2px;top:-17px;padding:1px 6px;border-radius:4px 4px 0 0;background:#9fdcbc;color:#161826;font:600 10px/14px 'JetBrains Mono',monospace">✓ #1 · form[role="search"]</span>
+                  <div style="flex:1;height:26px;border-radius:4px;border:1px solid #d7dbe6;padding:0 8px;display:flex;align-items:center;font-size:11.5px;color:#6c7385">Filter invoices by client or ID…</div>
+                  <div style="height:26px;padding:0 10px;border-radius:4px;background:#2f3a8f;color:#fff;display:flex;align-items:center;font-size:11.5px;font-weight:500">Export CSV</div>
+                </div>
+
+                <!-- Orders Table (Currently Hovered!) -->
+                <div style="position:relative;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee;padding:10px;box-shadow:0 0 0 2px var(--color-accent-500),0 0 0 4px rgba(22,24,38,.78);background:color-mix(in srgb,var(--color-accent) 7%,#ffffff)">
+                  <div style="position:absolute;left:-2px;top:-22px;display:flex;align-items:center;gap:6px;white-space:nowrap;padding:2px 8px;border-radius:5px;background:var(--color-bg);color:var(--color-text);font:500 10.5px/16px 'JetBrains Mono',monospace;box-shadow:0 0 0 1px var(--color-accent-500),0 6px 16px rgba(0,0,0,.35)">
+                    <span style="color:var(--color-accent-300)">table#orders-table</span>
+                    <span style="color:#9fdcbc">1 match</span>
+                    <span style="color:var(--color-neutral-500)">420×218</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding-bottom:6px;border-bottom:1px solid #e6e9f2;font-size:10.5px;font-weight:600;color:#6c7385;text-transform:uppercase">
+                    <span>Invoice</span><span>Client</span><span>Amount</span><span>Status</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px">
+                    <span style="font-family:'JetBrains Mono',monospace">INV-4091</span><span>Northwind Labs</span><span>$4,200</span><span style="color:#1b7f4b;font-weight:500">Paid</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px">
+                    <span style="font-family:'JetBrains Mono',monospace">INV-4092</span><span>Kestrel Systems</span><span>$1,850</span><span style="color:#b06b00;font-weight:500">Pending</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px">
+                    <span style="font-family:'JetBrains Mono',monospace">INV-4093</span><span>Vesper Cloud</span><span>$9,400</span><span style="color:#1b7f4b;font-weight:500">Paid</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;font-size:11.5px">
+                    <span style="font-family:'JetBrains Mono',monospace">INV-4094</span><span>Helios Robotics</span><span>$3,120</span><span style="color:#1b7f4b;font-weight:500">Paid</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Team DM Sidebar -->
+              <div style="width:164px;flex:none;background:#ffffff;border-left:1px solid #e2e5ee;padding:12px;display:flex;flex-direction:column;gap:8px">
+                <span style="font:600 11px/1 Inter,Arial,sans-serif;color:#4a5163">Internal Notes</span>
+                <div style="padding:7px;border-radius:5px;background:#f5f6fa;font-size:10.5px;line-height:1.4;color:#4a5163">@ops check discount override on Kestrel before EOD</div>
+                <div style="padding:7px;border-radius:5px;background:#f5f6fa;font-size:10.5px;line-height:1.4;color:#4a5163">API key rotated in vault</div>
+              </div>
+            </div>
+
+            <!-- Floating Bottom Ancestor Walk HUD -->
+            <div style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:9px;white-space:nowrap;padding:6px 11px;border-radius:7px;background:var(--color-bg);color:var(--color-neutral-300);font:500 11px/1 var(--font-body);box-shadow:0 0 0 1px var(--color-accent-700),0 8px 24px rgba(0,0,0,.4)">
+              <span style="display:flex;align-items:center;gap:5px;color:var(--color-accent-200)"><span style="width:6px;height:6px;border-radius:50%;background:var(--color-accent);box-shadow:0 0 6px var(--color-accent)"></span>Picking Whitelist (1)</span>
+              <span style="color:var(--color-neutral-500)"><span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">↑ ↓</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">[ ]</span> walk</span>
+              <span style="color:var(--color-neutral-500)"><span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Alt+click</span> pierce</span>
+              <span style="color:var(--color-neutral-500)"><span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Esc</span> done</span>
+            </div>
+          </div>
+
+          <!-- Right-Docked 400px Sidebar in Picking State -->
+          <div style="width:400px;flex:none;display:flex;flex-direction:column;background:var(--color-bg);border-left:1px solid var(--color-neutral-900);font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+            <div style="flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--color-neutral-900)">
+              <span style="font:600 13px/1 var(--font-body)">web<span style="color:var(--color-accent-300)">scoop</span></span>
+              <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200);font:500 11px/1 var(--font-body)">
+                <span style="width:6px;height:6px;border-radius:50%;background:var(--color-accent-300);box-shadow:0 0 6px var(--color-accent)"></span>Picking
+              </span>
+              <span style="flex:1"></span>
+              <button style="height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-200);font:500 11.5px/1 var(--font-body);cursor:pointer">Done picking <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">Esc</span></button>
+            </div>
+            <div style="padding:12px;display:flex;flex-direction:column;gap:10px;flex:1">
+              <div style="padding:10px;display:flex;flex-direction:column;gap:8px;border-radius:8px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 7%,var(--color-bg))">
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="width:7px;height:7px;border-radius:50%;background:var(--color-accent);box-shadow:0 0 7px var(--color-accent)"></span>
+                  <span style="font:500 12px/1 var(--font-body);color:var(--color-accent-200)">Click element to add to Whitelist</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400);overflow:hidden;white-space:nowrap">
+                  <span>main</span><i class="ph ph-caret-right" style="font-size:9px;color:var(--color-neutral-600)"></i>
+                  <span>section</span><i class="ph ph-caret-right" style="font-size:9px;color:var(--color-neutral-600)"></i>
+                  <span style="padding:2px 6px;border-radius:4px;background:var(--color-accent-900);color:var(--color-accent-200);font-weight:600">table#orders-table</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="font-size:11px;color:var(--color-neutral-400)">Suggested rule:</span>
+                  <dc-import name="SelectorChip" strategy="id" value="orders-table" level="item" stab="stable" hint-size="115px,20px"></dc-import>
+                  <span style="flex:1"></span>
+                  <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1 match</span>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:6px;margin-top:2px">
+                <span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Added so far</span>
+                <span style="min-width:16px;height:16px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--color-neutral-900);font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300)">1</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg))">
+                <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="form[role=&quot;search&quot;]" level="page" stab="stable" hint-size="145px,20px"></dc-import></div>
+                <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+              </div>
+            </div>
+            <div style="padding:10px 12px;border-top:1px solid var(--color-neutral-900);display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--color-neutral-400)">
+              <span>Multi-pick stays active after click</span>
+              <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-500)">Esc finishes</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C2 · Whitelist preview overlay -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400)"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">C2</span> · Whitelist preview overlay · allowed regions bright, everything else dimmed</div>
+      <div data-screen-label="C2 Whitelist overlay" style="width:1040px;display:flex;flex-direction:column;border-radius:8px;overflow:hidden;border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+        <div style="flex:none;height:32px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#2b2d3a;color:#c9cad3;font:500 11.5px/1 var(--font-body)">
+          <span style="display:flex;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span></span>
+          <div style="flex:1;height:20px;max-width:440px;margin:0 auto;padding:0 10px;border-radius:4px;background:#1e202b;display:flex;align-items:center;gap:6px;font:400 11px/1 'JetBrains Mono',monospace;color:#b2b6ca"><i class="ph-fill ph-lock-simple" style="font-size:10px;color:#9fdcbc"></i><span>https://portal.example.test/orders</span></div>
+          <span style="font:500 10px/1 'JetBrains Mono',monospace;color:#9fdcbc">WHITELIST PREVIEW</span>
+        </div>
+        <div style="display:flex;height:420px">
+          <div style="position:relative;width:640px;flex:none;background:#f5f6fa;font-family:Inter,Arial,sans-serif;color:#1f2330;overflow:hidden;display:flex;flex-direction:column">
+            <!-- Dimmed backdrop covering non-whitelisted areas -->
+            <div style="position:absolute;inset:0;background:rgba(22,24,38,.48);z-index:1;pointer-events:none"></div>
+            <div style="height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#ffffff;border-bottom:1px solid #e2e5ee">
+              <span style="font:700 13px/1 Inter,Arial,sans-serif">Acme Portal</span>
+              <span style="flex:1"></span>
+              <span style="padding:3px 8px;border-radius:4px;background:#eef0f6;font:500 10.5px/1 'JetBrains Mono',monospace">sk_live_98…f1</span>
+            </div>
+            <div style="flex:1;display:flex;min-height:0">
+              <div style="flex:1;padding:16px;display:flex;flex-direction:column;gap:14px">
+                <!-- Allowed #1 lifted above dim -->
+                <div style="position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:7px 9px;background:#ffffff;border-radius:6px;box-shadow:0 0 0 2px #9fdcbc,0 6px 18px rgba(0,0,0,.22)">
+                  <span style="position:absolute;right:-2px;top:-17px;padding:1px 6px;border-radius:4px 4px 0 0;background:#9fdcbc;color:#161826;font:600 10px/14px 'JetBrains Mono',monospace">allow #1 · form[role="search"]</span>
+                  <div style="flex:1;height:26px;border-radius:4px;border:1px solid #d7dbe6;padding:0 8px;display:flex;align-items:center;font-size:11.5px;color:#6c7385">Filter invoices by client or ID…</div>
+                  <div style="height:26px;padding:0 10px;border-radius:4px;background:#2f3a8f;color:#fff;display:flex;align-items:center;font-size:11.5px;font-weight:500">Export CSV</div>
+                </div>
+                <!-- Allowed #2 (hovered in sidebar -> accent + green) lifted above dim -->
+                <div style="position:relative;z-index:2;background:#ffffff;border-radius:6px;padding:10px;box-shadow:0 0 0 2px var(--color-accent),0 0 0 4px rgba(159,220,188,.25),0 10px 24px rgba(0,0,0,.28)">
+                  <span style="position:absolute;right:-2px;top:-17px;padding:1px 6px;border-radius:4px 4px 0 0;background:var(--color-accent);color:#161826;font:600 10px/14px 'JetBrains Mono',monospace">allow #2 · #orders-table · 14 rows</span>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding-bottom:6px;border-bottom:1px solid #e6e9f2;font-size:10.5px;font-weight:600;color:#6c7385;text-transform:uppercase">
+                    <span>Invoice</span><span>Client</span><span>Amount</span><span>Status</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px"><span style="font-family:'JetBrains Mono',monospace">INV-4091</span><span>Northwind Labs</span><span>$4,200</span><span style="color:#1b7f4b;font-weight:500">Paid</span></div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px"><span style="font-family:'JetBrains Mono',monospace">INV-4092</span><span>Kestrel Systems</span><span>$1,850</span><span style="color:#b06b00;font-weight:500">Pending</span></div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;font-size:11.5px"><span style="font-family:'JetBrains Mono',monospace">INV-4093</span><span>Vesper Cloud</span><span>$9,400</span><span style="color:#1b7f4b;font-weight:500">Paid</span></div>
+                </div>
+              </div>
+              <div style="width:164px;flex:none;background:#ffffff;border-left:1px solid #e2e5ee;padding:12px;display:flex;flex-direction:column;gap:8px">
+                <span style="font:600 11px/1 Inter,Arial,sans-serif;color:#4a5163">Internal Notes</span>
+                <div style="padding:7px;border-radius:5px;background:#f5f6fa;font-size:10.5px;color:#4a5163">@ops check discount…</div>
+              </div>
+            </div>
+            <div style="position:absolute;left:16px;bottom:12px;z-index:2;padding:4px 9px;border-radius:5px;background:var(--color-bg);border:1px solid var(--color-neutral-800);font-size:11px;color:var(--color-neutral-300)">Dimmed regions are invisible to the agent</div>
+          </div>
+          <!-- Sidebar Excerpt -->
+          <div style="width:400px;flex:none;display:flex;flex-direction:column;background:var(--color-bg);border-left:1px solid var(--color-neutral-900);padding:12px;gap:10px;font:400 12.5px/1.4 var(--font-body)">
+            <div style="display:flex;align-items:center;gap:6px"><span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Whitelist rules</span><span style="flex:1"></span><span style="font:500 11px/1 'JetBrains Mono',monospace;color:#9fdcbc">15 elements allowed</span></div>
+            <div style="display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:var(--color-neutral-900);border:1px solid var(--color-accent-700)">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="id" value="orders-table" level="item" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="padding:2px 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 9.5px/1 var(--font-body)">hovering</span>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="form[role=&quot;search&quot;]" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#9fdcbc">1</span>
+            </div>
+            <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-400);margin-top:4px">Hovering any rule row elevates its matching DOM subtree in blurple + mint outline while keeping everything outside softly dimmed.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C3 · Blacklist preview overlay -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400)"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">C3</span> · Blacklist preview overlay · blocked regions dashed coral + redacted hatch</div>
+      <div data-screen-label="C3 Blacklist overlay" style="width:1040px;display:flex;flex-direction:column;border-radius:8px;overflow:hidden;border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+        <div style="flex:none;height:32px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#2b2d3a;color:#c9cad3;font:500 11.5px/1 var(--font-body)">
+          <span style="display:flex;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span><span style="width:10px;height:10px;border-radius:50%;background:#55576a"></span></span>
+          <div style="flex:1;height:20px;max-width:440px;margin:0 auto;padding:0 10px;border-radius:4px;background:#1e202b;display:flex;align-items:center;gap:6px;font:400 11px/1 'JetBrains Mono',monospace;color:#b2b6ca"><i class="ph-fill ph-lock-simple" style="font-size:10px;color:#9fdcbc"></i><span>https://portal.example.test/orders</span></div>
+          <span style="font:500 10px/1 'JetBrains Mono',monospace;color:#f0a9a9">BLACKLIST PREVIEW</span>
+        </div>
+        <div style="display:flex;height:420px">
+          <div style="position:relative;width:640px;flex:none;background:#f5f6fa;font-family:Inter,Arial,sans-serif;color:#1f2330;overflow:hidden;display:flex;flex-direction:column">
+            <!-- Redacted Header #account-bar -->
+            <div style="position:relative;height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#ffffff;border-bottom:1px solid #e2e5ee">
+              <span style="font:700 13px/1 Inter,Arial,sans-serif">Acme Portal</span>
+              <span style="flex:1"></span>
+              <span style="padding:3px 8px;border-radius:4px;background:#eef0f6;font:500 10.5px/1 'JetBrains Mono',monospace">sk_live_98…f1</span>
+              <span style="padding:4px 8px;border-radius:12px;background:#e8ecf8;font-size:11px;font-weight:500">alex@acme.test</span>
+              <div style="position:absolute;inset:2px;border:2px dashed #f0a9a9;border-radius:4px;background:repeating-linear-gradient(-45deg,rgba(240,169,169,.16),rgba(240,169,169,.16) 6px,rgba(22,24,38,.08) 6px,rgba(22,24,38,.08) 12px);z-index:3;pointer-events:none">
+                <span style="position:absolute;left:8px;bottom:-17px;padding:1px 6px;border-radius:0 0 4px 4px;background:#42262b;border:1px solid #f0a9a9;color:#f0a9a9;font:600 10px/14px 'JetBrains Mono',monospace">redacted · header#account-bar</span>
+              </div>
+            </div>
+
+            <div style="flex:1;display:flex;min-height:0">
+              <div style="flex:1;padding:24px 16px 16px;display:flex;flex-direction:column;gap:12px">
+                <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee">
+                  <div style="flex:1;height:26px;border-radius:4px;border:1px solid #d7dbe6;padding:0 8px;display:flex;align-items:center;font-size:11.5px;color:#6c7385">Filter invoices by client or ID…</div>
+                  <div style="height:26px;padding:0 10px;border-radius:4px;background:#2f3a8f;color:#fff;display:flex;align-items:center;font-size:11.5px;font-weight:500">Export CSV</div>
+                </div>
+                <div style="background:#ffffff;border-radius:6px;border:1px solid #e2e5ee;padding:10px">
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding-bottom:6px;border-bottom:1px solid #e6e9f2;font-size:10.5px;font-weight:600;color:#6c7385;text-transform:uppercase"><span>Invoice</span><span>Client</span><span>Amount</span><span>Status</span></div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px"><span style="font-family:'JetBrains Mono',monospace">INV-4091</span><span>Northwind Labs</span><span>$4,200</span><span style="color:#1b7f4b;font-weight:500">Paid</span></div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;border-bottom:1px solid #f0f2f7;font-size:11.5px"><span style="font-family:'JetBrains Mono',monospace">INV-4092</span><span>Kestrel Systems</span><span>$1,850</span><span style="color:#b06b00;font-weight:500">Pending</span></div>
+                  <div style="display:grid;grid-template-columns:72px 1fr 70px 64px;gap:8px;padding:8px 0;font-size:11.5px"><span style="font-family:'JetBrains Mono',monospace">INV-4093</span><span>Vesper Cloud</span><span>$9,400</span><span style="color:#1b7f4b;font-weight:500">Paid</span></div>
+                </div>
+              </div>
+
+              <!-- Redacted aside.dm-sidebar -->
+              <div style="position:relative;width:164px;flex:none;background:#ffffff;border-left:1px solid #e2e5ee;padding:12px;display:flex;flex-direction:column;gap:8px">
+                <span style="font:600 11px/1 Inter,Arial,sans-serif;color:#4a5163">Internal Notes</span>
+                <div style="padding:7px;border-radius:5px;background:#f5f6fa;font-size:10.5px;color:#4a5163">@ops check discount…</div>
+                <div style="padding:7px;border-radius:5px;background:#f5f6fa;font-size:10.5px;color:#4a5163">API key rotated in vault</div>
+                <div style="position:absolute;inset:4px;border:2px dashed #f0a9a9;border-radius:5px;background:repeating-linear-gradient(-45deg,rgba(240,169,169,.16),rgba(240,169,169,.16) 6px,rgba(22,24,38,.08) 6px,rgba(22,24,38,.08) 12px);z-index:3;pointer-events:none">
+                  <span style="position:absolute;right:4px;top:6px;padding:1px 6px;border-radius:4px;background:#42262b;border:1px solid #f0a9a9;color:#f0a9a9;font:600 10px/14px 'JetBrains Mono',monospace">redacted · aside.dm-sidebar</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sidebar Excerpt -->
+          <div style="width:400px;flex:none;display:flex;flex-direction:column;background:var(--color-bg);border-left:1px solid var(--color-neutral-900);padding:12px;gap:10px;font:400 12.5px/1.4 var(--font-body)">
+            <div style="display:flex;align-items:center;gap:6px"><span style="font:600 10.5px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-500)">Blacklist rules</span><span style="flex:1"></span><span style="font:500 11px/1 'JetBrains Mono',monospace;color:#f0a9a9">2 elements redacted</span></div>
+            <div style="display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="header#account-bar" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#f0a9a9">1</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value="aside.dm-sidebar" level="page" stab="stable" hint-size="140px,20px"></dc-import></div>
+              <span style="font:600 10.5px/1 'JetBrains Mono',monospace;color:#f0a9a9">1</span>
+            </div>
+            <span style="font-size:11.5px;line-height:1.45;color:var(--color-neutral-400);margin-top:4px">Redacted subtrees stay outlined in dashed coral (<span style="font-family:'JetBrains Mono',monospace;color:#f0a9a9">--ws-danger</span>) with a diagonal hatch while configuring, and are pruned from outline, text, HTML, and click targets during commands.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C4 · Collapsed post-copy view (C4a + C4b) -->
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400)"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">C4</span> · Collapsed post-copy full-width view · toast confirmation (C4a) &amp; active Interactive click ripple (C4b)</div>
+      <div data-screen-label="C4 Collapsed post-copy" style="display:flex;gap:24px;flex-wrap:wrap">
+
+        <!-- C4a: Post-copy toast -->
+        <div style="width:520px;display:flex;flex-direction:column;border-radius:8px;overflow:hidden;border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+          <div style="flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#2b2d3a;color:#c9cad3;font:500 11px/1 var(--font-body)">
+            <span style="display:flex;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:#55576a"></span><span style="width:9px;height:9px;border-radius:50%;background:#55576a"></span><span style="width:9px;height:9px;border-radius:50%;background:#55576a"></span></span>
+            <div style="flex:1;height:20px;padding:0 8px;border-radius:4px;background:#1e202b;display:flex;align-items:center;font:400 10.5px/1 'JetBrains Mono',monospace;color:#b2b6ca">portal.example.test/orders</div>
+            <div style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:22px;border-radius:4px;background:#232532">
+              <i class="ph-bold ph-browsers" style="font-size:13px;color:var(--color-neutral-200)"></i>
+              <span style="position:absolute;right:-4px;bottom:-3px;padding:1px 3px;border-radius:3px;background:#e6c98f;color:#161826;font:700 8px/1 'JetBrains Mono',monospace">WAIT</span>
+            </div>
+          </div>
+          <div style="position:relative;height:330px;background:#f5f6fa;font-family:Inter,Arial,sans-serif;color:#1f2330;padding:14px;display:flex;flex-direction:column;gap:10px">
+            <!-- Full width page -->
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee">
+              <div style="flex:1;height:26px;border-radius:4px;border:1px solid #d7dbe6;padding:0 8px;display:flex;align-items:center;font-size:11.5px;color:#6c7385">Filter invoices… (sidebar collapsed · 100% width)</div>
+              <div style="height:26px;padding:0 10px;border-radius:4px;background:#2f3a8f;color:#fff;display:flex;align-items:center;font-size:11.5px;font-weight:500">Export CSV</div>
+            </div>
+            <div style="flex:1;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee;padding:10px;display:flex;flex-direction:column;gap:8px">
+              <div style="height:12px;width:45%;border-radius:3px;background:#e4e7f0"></div>
+              <div style="height:10px;width:92%;border-radius:3px;background:#eff1f7"></div>
+              <div style="height:10px;width:86%;border-radius:3px;background:#eff1f7"></div>
+              <div style="height:10px;width:78%;border-radius:3px;background:#eff1f7"></div>
+            </div>
+
+            <!-- Non-intrusive top-right post-copy toast -->
+            <div style="position:absolute;right:12px;top:12px;z-index:4;display:flex;flex-direction:column;width:306px;border-radius:8px;background:var(--color-bg);border:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 45%,transparent);box-shadow:0 14px 36px rgba(0,0,0,.45);overflow:hidden;font-family:var(--font-body);color:var(--color-text)">
+              <div style="display:flex;align-items:center;gap:8px;padding:8px 10px">
+                <i class="ph-fill ph-check-circle" style="font-size:15px;flex:none;color:#9fdcbc"></i>
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px">
+                  <span style="font:500 12px/1.2 var(--font-body)">Token <span style="font-family:'JetBrains Mono',monospace;color:var(--color-accent-300)">ws_7f3a…9c2e</span> copied</span>
+                  <span style="font-size:11px;color:oklch(0.84 0.11 80)">Waiting for agent · 2:59</span>
+                </div>
+                <button style="height:22px;padding:0 7px;border-radius:4px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);cursor:pointer">Open</button>
+              </div>
+              <div style="height:2px;background:var(--color-neutral-800)"><div style="width:98%;height:100%;background:oklch(0.82 0.13 80)"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- C4b: Active Interactive click ripple on page -->
+        <div style="width:520px;display:flex;flex-direction:column;border-radius:8px;overflow:hidden;border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+          <div style="flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#2b2d3a;color:#c9cad3;font:500 11px/1 var(--font-body)">
+            <span style="display:flex;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:#55576a"></span><span style="width:9px;height:9px;border-radius:50%;background:#55576a"></span><span style="width:9px;height:9px;border-radius:50%;background:#55576a"></span></span>
+            <div style="flex:1;height:20px;padding:0 8px;border-radius:4px;background:#1e202b;display:flex;align-items:center;font:400 10.5px/1 'JetBrains Mono',monospace;color:#b2b6ca">portal.example.test/orders</div>
+            <div style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:22px;border-radius:4px;background:#232532">
+              <i class="ph-bold ph-browsers" style="font-size:13px;color:#9fdcbc"></i>
+              <span style="position:absolute;right:-3px;bottom:-3px;padding:1px 4px;border-radius:3px;background:#9fdcbc;color:#161826;font:700 8px/1 'JetBrains Mono',monospace">RW</span>
+            </div>
+          </div>
+          <div style="position:relative;height:330px;background:#f5f6fa;font-family:Inter,Arial,sans-serif;color:#1f2330;padding:14px;display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;align-items:center;gap:8px;padding:7px 9px;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee">
+              <div style="flex:1;height:26px;border-radius:4px;border:1px solid #d7dbe6;padding:0 8px;display:flex;align-items:center;font-size:11.5px;color:#1f2330">Northwind</div>
+              <!-- Export CSV button receiving live agent click ripple -->
+              <div style="position:relative;height:26px;padding:0 10px;border-radius:4px;background:#2f3a8f;color:#fff;display:flex;align-items:center;font-size:11.5px;font-weight:500;box-shadow:0 0 0 2px var(--color-accent),0 0 0 6px color-mix(in srgb,var(--color-accent) 26%,transparent)">
+                <span>Export CSV</span>
+                <!-- Concentric ripple + cursor dot -->
+                <span style="position:absolute;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #9fdcbc;background:color-mix(in srgb,#9fdcbc 25%,transparent)"></span>
+                <span style="position:absolute;left:50%;top:50%;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#9fdcbc;box-shadow:0 0 8px #9fdcbc"></span>
+                <div style="position:absolute;right:0;top:calc(100% + 8px);display:flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 8px;border-radius:5px;background:var(--color-bg);color:var(--color-text);font:500 10.5px/14px 'JetBrains Mono',monospace;box-shadow:0 0 0 1px #9fdcbc,0 6px 16px rgba(0,0,0,.35)">
+                  <span style="width:6px;height:6px;border-radius:50%;background:#9fdcbc"></span>
+                  <span>agent · click "Export CSV"</span>
+                </div>
+              </div>
+            </div>
+            <div style="flex:1;background:#ffffff;border-radius:6px;border:1px solid #e2e5ee;padding:10px;display:flex;flex-direction:column;gap:8px">
+              <div style="height:12px;width:45%;border-radius:3px;background:#e4e7f0"></div>
+              <div style="height:10px;width:92%;border-radius:3px;background:#eff1f7"></div>
+              <div style="height:10px;width:86%;border-radius:3px;background:#eff1f7"></div>
+              <div style="height:10px;width:78%;border-radius:3px;background:#eff1f7"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       SECTION D · BROWSER TOOLBAR EXTENSION ICON & BADGE STATES
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+    <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">D · Browser Toolbar Extension Icon &amp; Badge States</span>
+    <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Per-tab WebExtension <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">action.setBadgeText</span> &amp; icon tint across Firefox and Chromium MV3. Top row shows realistic 16px toolbar scale; bottom row shows 2× detail + badge hex spec.</div>
+  </div>
+
+  <div data-screen-label="D1 Toolbar badge states" style="width:1040px;box-sizing:border-box;padding:20px;border-radius:8px;background:var(--color-bg);border:1px solid var(--color-neutral-900);box-shadow:var(--shadow-lg);display:grid;grid-template-columns:repeat(6,1fr);gap:14px">
+
+    <!-- 1. Off / Idle -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:7px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font:500 12px/1 var(--font-body);color:var(--color-neutral-200)">1 · Off / Idle</span>
+      </div>
+      <!-- 1x toolbar mockup -->
+      <div style="display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:#2b2d3a">
+        <div style="position:relative;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#9397ab" strokeWidth="2"></rect>
+            <line x1="15" y1="4" x2="15" y2="20" stroke="#9397ab" strokeWidth="2"></line>
+          </svg>
+        </div>
+      </div>
+      <!-- 2x zoom -->
+      <div style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-neutral-900)">
+        <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#9397ab" strokeWidth="1.9"></rect>
+            <line x1="15" y1="4" x2="15" y2="20" stroke="#9397ab" strokeWidth="1.9"></line>
+          </svg>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--color-neutral-400)">
+        <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">badge: ""</span>
+        <span>Monochrome · tab not shared</span>
+      </div>
+    </div>
+
+    <!-- 2. Configuring -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:7px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 35%,var(--color-bg))">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font:500 12px/1 var(--font-body);color:var(--color-accent-200)">2 · Configuring</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:#2b2d3a">
+        <div style="position:relative;width:28px;height:28px;border-radius:6px;background:var(--color-accent-900);box-shadow:inset 0 0 0 1px var(--color-accent-700);display:flex;align-items:center;justify-content:center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#9184d9" strokeWidth="2"></rect>
+            <rect x="15" y="4" width="6" height="16" rx="1.5" fill="#9184d9"></rect>
+          </svg>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-neutral-900)">
+        <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#9184d9" strokeWidth="1.9"></rect>
+            <rect x="15" y="4" width="6" height="16" rx="1.5" fill="#9184d9"></rect>
+          </svg>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--color-neutral-400)">
+        <span style="font-family:'JetBrains Mono',monospace;color:var(--color-accent-300)">badge: ""</span>
+        <span>Sidebar open · not shared yet</span>
+      </div>
+    </div>
+
+    <!-- 3. Pending Claim -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:7px;border:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 40%,transparent);background:color-mix(in srgb,oklch(0.82 0.13 80) 6%,var(--color-bg))">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font:500 12px/1 var(--font-body);color:oklch(0.86 0.11 80)">3 · Pending</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:#2b2d3a">
+        <div style="position:relative;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#e6c98f" strokeWidth="2"></rect>
+            <line x1="15" y1="4" x2="15" y2="20" stroke="#e6c98f" strokeWidth="2"></line>
+          </svg>
+          <span style="position:absolute;right:-6px;bottom:-3px;padding:1px 3px;border-radius:3px;background:#e6c98f;color:#161826;font:700 8px/1 'JetBrains Mono',monospace">WAIT</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-neutral-900)">
+        <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#e6c98f" strokeWidth="1.9"></rect>
+            <line x1="15" y1="4" x2="15" y2="20" stroke="#e6c98f" strokeWidth="1.9"></line>
+          </svg>
+          <span style="position:absolute;right:-9px;bottom:-3px;padding:2px 4px;border-radius:4px;background:#e6c98f;color:#161826;font:700 9.5px/1 'JetBrains Mono',monospace">WAIT</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--color-neutral-400)">
+        <span style="font-family:'JetBrains Mono',monospace;color:#e6c98f">WAIT · #e6c98f</span>
+        <span>Unclaimed 3:00 TTL running</span>
+      </div>
+    </div>
+
+    <!-- 4. Active · Read-only -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:7px;border:1px solid color-mix(in srgb,oklch(0.8 0.08 190) 40%,transparent);background:color-mix(in srgb,oklch(0.8 0.08 190) 6%,var(--color-bg))">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font:500 12px/1 var(--font-body);color:oklch(0.84 0.07 190)">4 · Read-only</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:#2b2d3a">
+        <div style="position:relative;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#85cad4" strokeWidth="2"></rect>
+            <circle cx="9" cy="12" r="2.2" fill="#85cad4"></circle>
+          </svg>
+          <span style="position:absolute;right:-4px;bottom:-3px;padding:1px 4px;border-radius:3px;background:#85cad4;color:#161826;font:700 8px/1 'JetBrains Mono',monospace">RO</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-neutral-900)">
+        <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#85cad4" strokeWidth="1.9"></rect>
+            <circle cx="9" cy="12" r="2.2" fill="#85cad4"></circle>
+          </svg>
+          <span style="position:absolute;right:-6px;bottom:-3px;padding:2px 5px;border-radius:4px;background:#85cad4;color:#161826;font:700 9.5px/1 'JetBrains Mono',monospace">RO</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--color-neutral-400)">
+        <span style="font-family:'JetBrains Mono',monospace;color:#85cad4">RO · #85cad4</span>
+        <span>Active session · read-only</span>
+      </div>
+    </div>
+
+    <!-- 5. Active · Interactive -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:7px;border:1px solid color-mix(in srgb,#9fdcbc 40%,transparent);background:color-mix(in srgb,#9fdcbc 6%,var(--color-bg))">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font:500 12px/1 var(--font-body);color:#9fdcbc">5 · Interactive</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:#2b2d3a">
+        <div style="position:relative;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#9fdcbc" strokeWidth="2"></rect>
+            <circle cx="9" cy="12" r="2.2" fill="#9fdcbc"></circle>
+          </svg>
+          <span style="position:absolute;right:-4px;bottom:-3px;padding:1px 4px;border-radius:3px;background:#9fdcbc;color:#161826;font:700 8px/1 'JetBrains Mono',monospace">RW</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-neutral-900)">
+        <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#9fdcbc" strokeWidth="1.9"></rect>
+            <circle cx="9" cy="12" r="2.2" fill="#9fdcbc"></circle>
+          </svg>
+          <span style="position:absolute;right:-6px;bottom:-3px;padding:2px 5px;border-radius:4px;background:#9fdcbc;color:#161826;font:700 9.5px/1 'JetBrains Mono',monospace">RW</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--color-neutral-400)">
+        <span style="font-family:'JetBrains Mono',monospace;color:#9fdcbc">RW · #9fdcbc</span>
+        <span>Active session · click &amp; fill</span>
+      </div>
+    </div>
+
+    <!-- 6. Expired -->
+    <div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:7px;border:1px solid color-mix(in srgb,#f0a9a9 40%,transparent);background:color-mix(in srgb,#f0a9a9 6%,var(--color-bg))">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font:500 12px/1 var(--font-body);color:#f0a9a9">6 · Expired</span>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:#2b2d3a">
+        <div style="position:relative;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#f0a9a9" strokeWidth="2"></rect>
+            <line x1="15" y1="4" x2="15" y2="20" stroke="#f0a9a9" strokeWidth="2"></line>
+          </svg>
+          <span style="position:absolute;right:-5px;bottom:-3px;padding:1px 3px;border-radius:3px;background:#f0a9a9;color:#161826;font:700 8px/1 'JetBrains Mono',monospace">EXP</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:6px;background:var(--color-bg);border:1px solid var(--color-neutral-900)">
+        <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="16" rx="3" stroke="#f0a9a9" strokeWidth="1.9"></rect>
+            <line x1="15" y1="4" x2="15" y2="20" stroke="#f0a9a9" strokeWidth="1.9"></line>
+          </svg>
+          <span style="position:absolute;right:-7px;bottom:-3px;padding:2px 4px;border-radius:4px;background:#f0a9a9;color:#161826;font:700 9.5px/1 'JetBrains Mono',monospace">EXP</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--color-neutral-400)">
+        <span style="font-family:'JetBrains Mono',monospace;color:#f0a9a9">EXP · #f0a9a9</span>
+        <span>Claim TTL elapsed · rules saved</span>
+      </div>
+    </div>
+
+  </div>
+
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
