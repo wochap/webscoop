@@ -111,6 +111,7 @@ _webscoop() {
         'attention:answer the run waiting for you in the browser'
         'tab:interactively control browser tabs and popups through the daemon'
         'tabs:list all active interactive tabs and popups across profiles'
+        'native-host:bridge browser extension native messaging to the daemon'
         'doctor:check paths, display, browser, proxy, profiles, hooks, and LLM'
       )
       _describe -t commands 'webscoop command' commands && ret=0
@@ -297,6 +298,15 @@ _webscoop() {
             '(-h --help)'{-h,--help}'[show help]' \
             '--profile[browser profile name]:profile:_webscoop_profiles' \
             '--json[print JSON output]' && ret=0
+          ;;
+        # command: native-host
+        native-host)
+          _arguments \
+            '(-h --help)'{-h,--help}'[show help]' \
+            '--print-manifest[print native messaging host manifest JSON]:browser:(firefox chrome chromium brave)' \
+            '--extension-id[override extension id in printed manifest]:id:' \
+            '--binary[absolute path to webscoop-native-host in printed manifest]:path:_files' \
+            '*:browser args:' && ret=0
           ;;
         # command: doctor
         doctor)

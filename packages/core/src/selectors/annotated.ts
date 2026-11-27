@@ -73,6 +73,7 @@ export function annotate(root: SerializedElement, opts: AnnotateOptions = {}): A
     const name = el.name ?? (roles && el.role === undefined ? nameFor(el, role ?? null) : undefined);
     if (name !== undefined) node.name = name;
     if (el.bbox) node.bbox = { ...el.bbox };
+    if (el.domRefId) node.domRefId = el.domRefId;
     for (const child of el.children as SerializedNode[]) {
       node.children.push(child.type === 'text' ? { type: 'text', text: child.text } : visit(child, node));
     }

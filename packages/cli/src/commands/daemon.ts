@@ -1,3 +1,4 @@
+import { formatExtensionScope } from '@webscoop/core';
 import { log, type CliIo } from '../context';
 import { connectRunning, nextMessage } from '../daemon/client';
 import type { DaemonStatus } from '../daemon/protocol';
@@ -25,7 +26,8 @@ export async function daemonStatusCommand(io: CliIo, opts: { json?: boolean }): 
 /** Plain-text status. */
 export function formatStatus(status: DaemonStatus): string {
   const lines = [`daemon running: pid ${status.pid}, version ${status.version}`];
-  if (status.browsers.length === 0) lines.push('no browser open');
+  const extTabs = status.extensionTabs ?? [];
+  if (status.browsers.length === 0 && extTabs.length === 0) lines.push('no browser open');
   for (const b of status.browsers) {
     lines.push(`profile ${b.profile}: browser pid ${b.pid ?? 'unknown'} (${b.profileDir})`);
     const runs = (list: { runId: string; recipe: string }[]) => (list.length === 0 ? 'none' : list.map((r) => `${r.runId} (${r.recipe})`).join(', '));
@@ -36,6 +38,16 @@ export function formatStatus(status: DaemonStatus): string {
       lines.push(`  tabs: ${b.tabs.map((t) => `${t.tabId}${t.isPopup ? ' (popup)' : ''}: ${t.url || 'about:blank'}${t.title ? ` "${t.title}"` : ''}`).join(', ')}`);
     } else {
       lines.push('  tabs: none');
+    }
+  }
+  if (extTabs.length > 0) {
+    lines.push('extension tabs:');
+    for (const t of extTabs) {
+      const browser = t.browser ?? 'extension';
+      const mode = t.mode ?? 'read-only';
+      const scope = t.scope ? formatExtensionScope(t.scope) : 'all';
+      const state = t.claimState ?? 'unclaimed';
+      lines.push(`  ${t.tabId} (${browser}, ${mode}, ${scope}, ${state}, token required): ${t.url || 'about:blank'}${t.title ? ` "${t.title}"` : ''}`);
     }
   }
   return `${lines.join('\n')}\n`;

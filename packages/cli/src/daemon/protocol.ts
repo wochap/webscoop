@@ -1,3 +1,27 @@
+import type {
+  DaemonToExtensionMessage,
+  ExtensionBrowserFamily,
+  ExtensionClaimState,
+  ExtensionMode,
+  ExtensionScope,
+  ExtensionToDaemonMessage,
+} from '@webscoop/core';
+
+export type {
+  ContentScriptRequest,
+  ContentScriptResponse,
+  DaemonToExtensionMessage,
+  ExtensionBrowserFamily,
+  ExtensionClaimState,
+  ExtensionMode,
+  ExtensionResolvedRef,
+  ExtensionRevokeReason,
+  ExtensionRpcOp,
+  ExtensionRpcResultMap,
+  ExtensionScope,
+  ExtensionToDaemonMessage,
+} from '@webscoop/core';
+
 /** Commands a job runs in the daemon. */
 export type JobCommand = 'run' | 'test';
 
@@ -9,6 +33,12 @@ export type TabSummary = {
   title: string;
   isPopup: boolean;
   openerTabId?: string;
+  /** Present on attached browser extension tabs; never includes the `ws_...` capability token. */
+  requiresToken?: true;
+  browser?: ExtensionBrowserFamily;
+  mode?: ExtensionMode;
+  scope?: ExtensionScope;
+  claimState?: ExtensionClaimState;
 };
 
 export type TabActionRequest =
@@ -88,7 +118,8 @@ export type ClientMessage =
   | { type: 'stop'; force: boolean }
   | { type: 'release'; profileDir: string; command: string; force: boolean }
   | { type: 'cooldown-clear'; recipes: string[] }
-  | TabActionRequest;
+  | TabActionRequest
+  | ExtensionToDaemonMessage;
 
 /** One browser of the daemon, as `daemon status` shows it. */
 export interface BrowserStatus {
@@ -107,6 +138,7 @@ export interface DaemonStatus {
   pid: number;
   version: string;
   browsers: BrowserStatus[];
+  extensionTabs?: TabSummary[];
 }
 
 /** What the daemon sends a client. */
@@ -124,7 +156,8 @@ export type DaemonMessage =
   | { type: 'status'; status: DaemonStatus }
   | { type: 'released'; profile: string; running: number; queued: number; open: boolean }
   | { type: 'result'; ok: boolean; message?: string }
-  | TabActionResponse;
+  | TabActionResponse
+  | DaemonToExtensionMessage;
 
 export type Message = ClientMessage | DaemonMessage;
 

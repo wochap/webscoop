@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ -x "$DIR/webscoop" ]; then
+  exec "$DIR/webscoop" native-host "$@"
+fi
+exec node "$DIR/../dist/webscoop.js" native-host "$@"

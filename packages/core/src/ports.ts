@@ -16,6 +16,8 @@ export interface SerializedElement {
   children: SerializedNode[];
   /** Bounding box in viewport CSS pixels, rounded, when the adapter measured it. */
   bbox?: Geometry;
+  /** Adapter-assigned live element reference id (never emitted in HTML or outline). */
+  domRefId?: string;
 }
 
 export interface SerializedText {

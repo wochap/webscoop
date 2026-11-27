@@ -24,11 +24,33 @@ let
       paths = [ binOnly ];
       nativeBuildInputs = [ pkgs.makeWrapper ];
       postBuild = ''
-        wrapProgram $out/bin/webscoop ${lib.concatStringsSep " " (
-          lib.mapAttrsToList (k: v: "--set ${lib.escapeShellArg k} ${lib.escapeShellArg v}") cfg.environment
-        )}
+        for bin in $out/bin/webscoop $out/bin/webscoop-native-host; do
+          if [ -e "$bin" ]; then
+            wrapProgram "$bin" ${lib.concatStringsSep " " (
+              lib.mapAttrsToList (k: v: "--set ${lib.escapeShellArg k} ${lib.escapeShellArg v}") cfg.environment
+            )}
+          fi
+        done
       '';
     };
+
+  nativeHostPath = "${cliPackage}/bin/webscoop-native-host";
+
+  firefoxManifest = json.generate "dev.wochap.webscoop-firefox.json" {
+    name = "dev.wochap.webscoop";
+    description = "webscoop native messaging bridge";
+    path = nativeHostPath;
+    type = "stdio";
+    allowed_extensions = [ cfg.nativeMessaging.firefoxExtensionId ];
+  };
+
+  chromiumManifest = json.generate "dev.wochap.webscoop-chromium.json" {
+    name = "dev.wochap.webscoop";
+    description = "webscoop native messaging bridge";
+    path = nativeHostPath;
+    type = "stdio";
+    allowed_origins = [ "chrome-extension://${cfg.nativeMessaging.chromiumExtensionId}/" ];
+  };
 
   # Drop nulls, then attribute sets left empty, so webscoop applies its defaults.
   clean =
@@ -79,6 +101,22 @@ in
       default = { };
       description = "Written as JSON to $XDG_CONFIG_HOME/webscoop/config.json; option paths match JSON paths.";
     };
+    nativeMessaging = {
+      firefox = mkEnableOption "Firefox native messaging host manifest (dev.wochap.webscoop)";
+      chrome = mkEnableOption "Google Chrome native messaging host manifest (dev.wochap.webscoop)";
+      chromium = mkEnableOption "Chromium native messaging host manifest (dev.wochap.webscoop)";
+      brave = mkEnableOption "Brave native messaging host manifest (dev.wochap.webscoop)";
+      firefoxExtensionId = mkOption {
+        type = types.str;
+        default = "webscoop@wochap.dev";
+        description = "Firefox add-on ID allowed to connect to dev.wochap.webscoop.";
+      };
+      chromiumExtensionId = mkOption {
+        type = types.str;
+        default = "himoeofibadflbelefkadfgnjjampomb";
+        description = "Chromium extension ID allowed to connect to dev.wochap.webscoop.";
+      };
+    };
   };
 
   config = mkIf cfg.enable {
@@ -91,8 +129,23 @@ in
 
     home.packages = [ cliPackage ];
 
-    xdg.configFile."webscoop/config.json" = mkIf (settings != { }) {
-      source = json.generate "webscoop-config.json" settings;
+    home.file.".mozilla/native-messaging-hosts/dev.wochap.webscoop.json" = mkIf cfg.nativeMessaging.firefox {
+      source = firefoxManifest;
+    };
+
+    xdg.configFile = {
+      "webscoop/config.json" = mkIf (settings != { }) {
+        source = json.generate "webscoop-config.json" settings;
+      };
+      "google-chrome/NativeMessagingHosts/dev.wochap.webscoop.json" = mkIf cfg.nativeMessaging.chrome {
+        source = chromiumManifest;
+      };
+      "chromium/NativeMessagingHosts/dev.wochap.webscoop.json" = mkIf cfg.nativeMessaging.chromium {
+        source = chromiumManifest;
+      };
+      "BraveSoftware/Brave-Browser/NativeMessagingHosts/dev.wochap.webscoop.json" = mkIf cfg.nativeMessaging.brave {
+        source = chromiumManifest;
+      };
     };
   };
 }

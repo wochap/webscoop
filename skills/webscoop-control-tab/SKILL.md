@@ -1,21 +1,37 @@
 ---
 name: webscoop-control-tab
-description: Interactively drive browser tabs with webscoop commands. Use when no recorded recipe matches your need, or when you need to inspect live page structure, navigate, click, fill forms, extract dynamic data, download files, or coordinate multi-tab browser automation.
+description: Interactively drive browser tabs with webscoop commands, including daemon-managed tabs and user-shared Firefox/Chrome extension tabs addressed via capability tokens. Use when no recorded recipe matches your need, or when you need to inspect live page structure, navigate, click, fill forms, extract dynamic data, download files, or coordinate multi-tab browser automation.
 ---
 
 # Control interactive browser tabs
 
-Webscoop provides interactive tab control commands (`webscoop tab` subcommands and `webscoop tabs`) to drive browser pages in a shared, persistent browser session. Use these commands to inspect page structure, interact with elements, extract data, download files, and coordinate multi-tab scraping workflows. Tabs can be addressed interchangeably by their unique `tabId` (e.g. `tab_1`) or a user-assigned `--label`.
+Webscoop provides interactive tab control commands (`webscoop tab` subcommands and `webscoop tabs`) to drive browser pages in a shared, persistent browser session or in user-shared tabs from the webscoop browser extension. Use these commands to inspect page structure, interact with elements, extract data, download files, and coordinate multi-tab scraping workflows. Tabs can be addressed interchangeably by their unique `tabId` (e.g. `tab_1`), a user-assigned `--label`, or a user-provided `ws_...` capability token for an attached extension tab.
 
 ## 1. Tab discovery
 
-List active tabs across profiles to see what is already open:
+List active tabs across profiles and any attached browser extension tabs:
 
 ```sh
 webscoop tabs --json
 ```
 
 Output is a JSON array of tab descriptors with `tabId`, `label`, `url`, `title`, and `isPopup`.
+
+### Attached extension tabs and capability tokens
+
+Tabs shared from the user's daily-driver Firefox or Chrome/Chromium/Brave browser appear in `webscoop tabs --json` with a public ID like `ext_1` and `"requiresToken": true` (along with `browser`, `mode`, and `scope`). The daemon never prints the secret capability token in `webscoop tabs`:
+
+- You cannot control an `ext_<n>` entry by its public ID; ask the user for the `ws_...` capability token from the extension, or use the `ws_...` token they already provided.
+- Pass the `ws_...` capability token directly as the `<tab>` argument:
+  ```sh
+  webscoop tab outline ws_a1b2c3d4e5f6a1b2c3d4e5f6
+  ```
+- Respect extension tab capability boundaries:
+  - In `read-only` mode, only inspection and wait commands (`outline`, `find`, `html`, `get`, `wait`) are allowed; mutating commands (`click`, `fill`, `press`, `scroll`), navigation (`goto`, `back`), and `eval` are rejected.
+  - When a `whitelist` or `blacklist` DOM scope is active, out-of-scope targets and `webscoop tab eval` are rejected — use `outline`, `find`, `get`, and `html` instead.
+  - Every capability token is origin-locked; navigating the shared tab cross-origin immediately revokes the token.
+  - Synthetic DOM events from the extension have `isTrusted: false`; for anti-bot widgets requiring OS-level trusted input, use a Playwright tab or recipe.
+- Running `webscoop tab close ws_...` disconnects the capability token without closing the user's browser tab. `webscoop tab close --all` closes daemon-managed Playwright tabs only.
 
 ## 2. Open tabs and parallelize workflows
 

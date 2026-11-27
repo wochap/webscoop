@@ -1,5 +1,5 @@
 /** What the injected recorder bundle needs from core: pure, no runner, no Node. */
-export type { SerializedElement, SerializedNode, SerializedText } from '../ports';
+export type { Geometry, SerializedElement, SerializedNode, SerializedText } from '../ports';
 export * from './protocol';
 export * from './selection';
 export * from '../selectors';
@@ -17,5 +17,6 @@ export {
   VARIABLE_NAME,
   type UrlDiff,
 } from '../template';
+export * from '../extension/protocol';
 export type { AgentSubmit } from '../recipe/schema';
 export { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, FIELD_SCOPES, FIELD_TYPES, PAGINATE_KINDS, PAGINATION_KINDS, STEP_KINDS, STEP_UNTILS, STEP_WINDOWS, STOP_RULES, AGENT_SUBMIT } from '../recipe/constants';

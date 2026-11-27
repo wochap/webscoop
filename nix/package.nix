@@ -28,7 +28,7 @@ stdenv.mkDerivation {
   npmDeps = fetchNpmDeps {
     inherit src;
     fetcherVersion = 2;
-    hash = "sha256-5A178/NdOq03DlUr87aBEuyf962vssIk50X4lct0R9A=";
+    hash = "sha256-onUMq5DUXTUbF8coqYFabgG903MUHklATjCd7ajWlS8=";
   };
 
   nativeBuildInputs = [
@@ -77,10 +77,19 @@ stdenv.mkDerivation {
         lib.mapAttrsToList (name: value: "--set-default ${name} ${lib.escapeShellArg value}") playwrightEnv
       )}
 
+    makeWrapper ${lib.getExe nodejs} $out/bin/webscoop-native-host \
+      --add-flags $lib/dist/webscoop.js \
+      --add-flags native-host \
+      ${lib.concatStringsSep " " (
+        lib.mapAttrsToList (name: value: "--set-default ${name} ${lib.escapeShellArg value}") playwrightEnv
+      )}
+
     installShellCompletion --zsh packages/cli/completions/_webscoop
 
-    mkdir -p $out/share/webscoop/skills
+    mkdir -p $out/share/webscoop/skills $out/share/webscoop/extension
     cp -r skills/* $out/share/webscoop/skills/
+    cp -r packages/extension/dist/firefox $out/share/webscoop/extension/firefox
+    cp -r packages/extension/dist/chromium $out/share/webscoop/extension/chromium
 
     runHook postInstall
   '';

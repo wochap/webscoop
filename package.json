@@ -12,6 +12,7 @@
     "packages/browser",
     "packages/llm",
     "packages/inject",
+    "packages/extension",
     "packages/cli"
   ],
   "scripts": {

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { CliIo, Output } from '../context';
+import { ExtensionRegistry } from './extension-registry';
 import { DaemonJob, type DaemonShared } from './job';
-import type { ClientMessage, DaemonMessage, ServerLink, TabActionRequest } from './protocol';
+import type { ClientMessage, DaemonMessage, ExtensionToDaemonMessage, ServerLink, TabActionRequest } from './protocol';
 import { Scheduler } from './scheduler';
 import { handleTabAction } from './tab-handler';
 
@@ -18,6 +19,10 @@ export interface DaemonServerOptions {
   startupGraceMs?: number;
   /** Replaces every job's `daemon.idleMs`. */
   idleMs?: number;
+  /** Unclaimed extension capability token TTL in ms. Default 180000. */
+  extensionClaimTtlMs?: number;
+  /** Idle active extension tab timeout in ms. */
+  extensionIdleTimeoutMs?: number;
 }
 
 /**
@@ -27,6 +32,7 @@ export interface DaemonServerOptions {
  */
 export class DaemonServer {
   readonly scheduler: Scheduler;
+  readonly extensions: ExtensionRegistry;
   private readonly shared: DaemonShared;
   private readonly jobs = new Map<string, DaemonJob>();
   /** Jobs still loading their config and recipe. */
@@ -38,6 +44,15 @@ export class DaemonServer {
 
   constructor(private readonly opts: DaemonServerOptions) {
     this.scheduler = new Scheduler({ onEmpty: () => this.maybeExit(), ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}) });
+    this.extensions = new ExtensionRegistry({
+      onEmpty: () => this.maybeExit(),
+      onAttached: () => {
+        clearTimeout(this.graceTimer);
+        this.everSubmitted = true;
+      },
+      ...(opts.extensionClaimTtlMs !== undefined ? { claimTtlMs: opts.extensionClaimTtlMs } : {}),
+      ...(opts.extensionIdleTimeoutMs !== undefined ? { idleTabTimeoutMs: opts.extensionIdleTimeoutMs } : {}),
+    });
     this.shared = { base: opts.base, hookQueue: { chain: Promise.resolve() }, log: opts.log, writes: new Map() };
     this.graceTimer = setTimeout(() => this.maybeExit(true), opts.startupGraceMs ?? 10_000);
     this.graceTimer.unref?.();
@@ -63,12 +78,17 @@ export class DaemonServer {
     };
     link.onClose(() => {
       if (runId && !done) this.scheduler.cancel(runId);
+      this.extensions.handleLinkClose(link);
     });
     link.onMessage((m: ClientMessage) => {
+      if (m.type.startsWith('ext.')) {
+        this.extensions.handleMessage(link, m as ExtensionToDaemonMessage);
+        return;
+      }
       if (m.type.startsWith('tab.')) {
         clearTimeout(this.graceTimer);
         this.everSubmitted = true;
-        void handleTabAction(this.scheduler, this.shared.base, m as TabActionRequest).then((res) => {
+        void handleTabAction(this.scheduler, this.shared.base, m as TabActionRequest, this.extensions).then((res) => {
           link.send(res);
         });
         return;
@@ -111,9 +131,19 @@ export class DaemonServer {
         case 'signal':
           link.send(this.signal(m.runId, m.action));
           break;
-        case 'status':
-          link.send({ type: 'status', status: { pid: process.pid, version: this.opts.version, browsers: this.scheduler.status() } });
+        case 'status': {
+          const extensionTabs = this.extensions.summaries();
+          link.send({
+            type: 'status',
+            status: {
+              pid: process.pid,
+              version: this.opts.version,
+              browsers: this.scheduler.status(),
+              ...(extensionTabs.length > 0 ? { extensionTabs } : {}),
+            },
+          });
           break;
+        }
         case 'stop':
           void this.stop(m.force).then(() => link.send({ type: 'result', ok: true }));
           break;
@@ -139,12 +169,14 @@ export class DaemonServer {
   /** Refuse new jobs, finish or cancel the others, close every browser, and exit. */
   async stop(force: boolean): Promise<void> {
     this.draining = true;
+    this.extensions.stopAll();
     await this.scheduler.stop(force);
     this.maybeExit();
   }
 
   private drain(): void {
     this.draining = true;
+    this.extensions.stopAll();
     void this.scheduler.stop(false).then(() => this.maybeExit());
   }
 
@@ -169,7 +201,7 @@ export class DaemonServer {
 
   /** Exit once nothing is open and no job is left, after the first job or the startup grace. */
   private maybeExit(grace = false): void {
-    if (this.exited || this.pending > 0 || !this.scheduler.empty) return;
+    if (this.exited || this.pending > 0 || !this.scheduler.empty || !this.extensions.empty) return;
     if (!grace && !this.draining && !this.everSubmitted) return;
     this.exited = true;
     clearTimeout(this.graceTimer);

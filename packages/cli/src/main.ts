@@ -11,6 +11,7 @@ import { cooldownClearCommand, cooldownListCommand } from './commands/cooldown';
 import { attentionCommand, daemonStatusCommand, daemonStopCommand } from './commands/daemon';
 import { doctorCommand } from './commands/doctor';
 import { exportCommand, type ExportCommandOptions } from './commands/export';
+import { nativeHostCommand, type NativeHostOptions } from './commands/native-host';
 import { recipesCommand } from './commands/recipes';
 import { recordCommand, type RecordCommandOptions } from './commands/record';
 import { runCommand, testCommand, type RunCommandOptions, type TestCommandOptions } from './commands/run';
@@ -651,6 +652,14 @@ daemon.`,
     .option('--profile <name>', 'filter by profile name')
     .option('--json', 'print JSON output')
     .action(async (opts: TabCommonOptions) => setCode(await tabsCommand(io, opts)));
+
+  program
+    .command('native-host [args...]')
+    .description('bridge browser extension native messaging to the daemon')
+    .option('--print-manifest <browser>', 'print native messaging host manifest JSON (firefox, chrome, chromium, brave)')
+    .option('--extension-id <id>', 'override extension id in printed manifest')
+    .option('--binary <path>', 'absolute path to webscoop-native-host in printed manifest')
+    .action(async (_args: string[], opts: NativeHostOptions) => setCode(await nativeHostCommand(io, opts)));
 
   program
     .command('doctor')

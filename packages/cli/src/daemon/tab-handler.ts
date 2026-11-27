@@ -11,6 +11,12 @@ import {
   type SelectorCandidate,
 } from '@webscoop/core';
 import { clickRipple, flashElement, injectVisualFeedback } from '@webscoop/browser';
+import {
+  parseHttpOrigin,
+  type AttachedExtensionTab,
+  type ExtensionRegistry,
+} from './extension-registry';
+import { RemoteExtensionSession } from './extension-session';
 import type { TabActionRequest, TabActionResponse, TabSummary } from './protocol';
 import { type InteractiveTab, type LaunchedBrowser, type Scheduler, runWithTabLock } from './scheduler';
 import type { CliIo, TabOptions } from '../context';
@@ -35,7 +41,12 @@ export async function resolveTarget(
     if (!node) {
       throw new Error(`stale reference ${refKey}: element not in cached outline; run \`webscoop tab outline ${tab.tabId}\``);
     }
-    const elementRef = await refForNode(tab.session, node).catch(() => null);
+    let elementRef: ElementRef | null;
+    if (node.domRefId && tab.session instanceof RemoteExtensionSession) {
+      elementRef = await tab.session.resolveDomRef(node.domRefId).catch(() => null);
+    } else {
+      elementRef = await refForNode(tab.session, node).catch(() => null);
+    }
     if (!elementRef) {
       throw new Error(`stale reference ${refKey}: DOM has changed or navigated; run \`webscoop tab outline ${tab.tabId}\``);
     }
@@ -194,6 +205,90 @@ async function executeWaitOnTab(tab: InteractiveTab, req: { text?: string; url?:
   }
 }
 
+/** Enforce daemon-side capability rules for attached extension tabs; returns an error message or null when permitted. */
+export function checkExtensionCapability(entry: AttachedExtensionTab, req: TabActionRequest): string | null {
+  switch (req.type) {
+    case 'tab.outline':
+    case 'tab.find':
+    case 'tab.html':
+    case 'tab.get':
+    case 'tab.wait':
+    case 'tab.batch':
+    case 'tab.close':
+      return null;
+
+    case 'tab.eval':
+      if (entry.mode === 'read-only') {
+        return `eval is blocked on extension tab ${entry.publicTabId} in read-only mode; use outline, find, get, or html`;
+      }
+      if (entry.scope.kind !== 'all') {
+        return `eval is blocked on extension tab ${entry.publicTabId} while a DOM scope filter (${entry.scope.kind}) is active; use outline, find, get, or html`;
+      }
+      return null;
+
+    case 'tab.goto': {
+      if (entry.mode === 'read-only') {
+        return `goto is not allowed on extension tab ${entry.publicTabId} in read-only mode`;
+      }
+      if (entry.scope.kind !== 'all') {
+        return `goto is not allowed on extension tab ${entry.publicTabId} while a DOM scope filter (${entry.scope.kind}) is active`;
+      }
+      const nextOrigin = parseHttpOrigin(req.url);
+      if (!nextOrigin || nextOrigin !== entry.origin) {
+        return `goto rejected: ${req.url} leaves bound origin (${entry.origin})`;
+      }
+      return null;
+    }
+
+    case 'tab.back':
+      if (entry.mode === 'read-only') {
+        return `back is not allowed on extension tab ${entry.publicTabId} in read-only mode`;
+      }
+      if (entry.scope.kind !== 'all') {
+        return `back is not allowed on extension tab ${entry.publicTabId} while a DOM scope filter (${entry.scope.kind}) is active`;
+      }
+      return null;
+
+    case 'tab.click':
+    case 'tab.fill':
+    case 'tab.press':
+    case 'tab.scroll':
+      if (entry.mode === 'read-only') {
+        return `${req.type} is not allowed on extension tab ${entry.publicTabId} in read-only mode`;
+      }
+      return null;
+
+    case 'tab.route':
+    case 'tab.unroute':
+    case 'tab.download':
+    case 'tab.attend':
+      return `${req.type} is not supported on attached extension tabs`;
+
+    default:
+      return null;
+  }
+}
+
+async function showVisualFlash(tab: InteractiveTab, ref: ElementRef, label: string, ripple = false): Promise<void> {
+  if (tab.session instanceof RemoteExtensionSession) {
+    await tab.session.flashVisual(ref, label);
+    if (ripple) {
+      const geom = await tab.session.geometry(ref).catch(() => ({ x: 0, y: 0, w: 0, h: 0 }));
+      if (geom.w > 0 && geom.h > 0) {
+        await tab.session.rippleVisual(geom.x + geom.w / 2, geom.y + geom.h / 2);
+      }
+    }
+    return;
+  }
+  await flashElement(tab.session, ref, label);
+  if (ripple) {
+    const geom = await tab.session.geometry(ref);
+    if (geom.w > 0 && geom.h > 0) {
+      await clickRipple(tab.session, geom.x + geom.w / 2, geom.y + geom.h / 2);
+    }
+  }
+}
+
 async function executeTabOperation(
   tab: InteractiveTab,
   req: TabActionRequest,
@@ -217,7 +312,11 @@ async function executeTabOperation(
 
     case 'tab.back': {
       tab.lastOutline = null;
-      if (tab.history.length > 1) {
+      if (tab.session instanceof RemoteExtensionSession) {
+        const info = await tab.session.back(req.timeoutMs ?? 30_000);
+        tab.title = info.title;
+        tab.outlineUrl = info.url;
+      } else if (tab.history.length > 1) {
         tab.history.pop();
         const prev = tab.history[tab.history.length - 1]!;
         await tab.session.evaluate('window.history.back()').catch(() => {});
@@ -289,11 +388,15 @@ async function executeTabOperation(
         if (!req.attr) throw new Error('attribute name is required for get attr');
         value = await tab.session.read(ref, { mode: 'text', attr: req.attr });
       } else if (req.mode === 'value') {
-        const loc = (ref as { locator?: { evaluate: (fn: (el: any) => string) => Promise<string> } }).locator;
-        if (loc) {
-          value = await loc.evaluate((el: any) => el.value !== undefined ? String(el.value) : (el.getAttribute('value') ?? ''));
+        if (tab.session instanceof RemoteExtensionSession) {
+          value = await tab.session.readValue(ref);
         } else {
-          value = await tab.session.read(ref, { mode: 'text', attr: 'value' });
+          const loc = (ref as { locator?: { evaluate: (fn: (el: any) => string) => Promise<string> } }).locator;
+          if (loc) {
+            value = await loc.evaluate((el: any) => el.value !== undefined ? String(el.value) : (el.getAttribute('value') ?? ''));
+          } else {
+            value = await tab.session.read(ref, { mode: 'text', attr: 'value' });
+          }
         }
       } else {
         value = await tab.session.read(ref, { mode: 'text' });
@@ -305,11 +408,7 @@ async function executeTabOperation(
       const { ref } = await resolveTarget(tab, req.target);
       const isVisual = visualOverride ?? req.visual ?? tab.visual;
       if (isVisual) {
-        await flashElement(tab.session, ref, req.target);
-        const geom = await tab.session.geometry(ref);
-        if (geom.w > 0 && geom.h > 0) {
-          await clickRipple(tab.session, geom.x + geom.w / 2, geom.y + geom.h / 2);
-        }
+        await showVisualFlash(tab, ref, req.target, true);
       }
       await tab.session.click(ref);
       const info = await tab.session.settle({ timeoutMs: req.timeoutMs ?? 30_000 });
@@ -332,7 +431,7 @@ async function executeTabOperation(
       const { ref } = await resolveTarget(tab, req.target);
       const isVisual = visualOverride ?? req.visual ?? tab.visual;
       if (isVisual) {
-        await flashElement(tab.session, ref, `fill ${req.target}`);
+        await showVisualFlash(tab, ref, `fill ${req.target}`);
       }
       await tab.session.fill(ref, req.value);
       const info = await tab.session.settle({ timeoutMs: req.timeoutMs ?? 30_000 });
@@ -354,7 +453,7 @@ async function executeTabOperation(
         ref = resolved.ref;
         const isVisual = visualOverride ?? req.visual ?? tab.visual;
         if (isVisual) {
-          await flashElement(tab.session, ref, `press ${req.key}`);
+          await showVisualFlash(tab, ref, `press ${req.key}`);
         }
       }
       await tab.session.press(req.key, ref);
@@ -485,6 +584,7 @@ export async function handleTabAction(
   scheduler: Scheduler,
   baseIo: CliIo,
   req: TabActionRequest,
+  extensions?: ExtensionRegistry,
 ): Promise<TabActionResponse> {
   try {
     switch (req.type) {
@@ -566,18 +666,35 @@ export async function handleTabAction(
 
       case 'tab.list': {
         const tabs = scheduler.allTabs(req.profile);
+        if (!req.profile && extensions) {
+          tabs.push(...extensions.summaries());
+        }
         return { type: 'tab.list', tabs };
       }
 
       case 'tab.batch': {
-        const found = scheduler.getTab(req.tabId);
-        if (!found) return { type: 'tab.error', message: `tab not found: ${req.tabId}`, exitCode: 1 };
-        const { tab } = found;
+        const extRes = extensions?.resolveTarget(req.tabId);
+        if (extRes?.kind === 'requires-token') {
+          return { type: 'tab.error', message: `tab ${extRes.publicTabId} requires its capability token`, exitCode: 1 };
+        }
+        if (extRes?.kind === 'revoked') {
+          return { type: 'tab.error', message: extRes.message, exitCode: 1 };
+        }
+        const extEntry = extRes?.kind === 'attached' ? extRes.entry : undefined;
+        const tab = extEntry ? extEntry.interactiveTab : scheduler.getTab(req.tabId)?.tab;
+        if (!tab) return { type: 'tab.error', message: `tab not found: ${req.tabId}`, exitCode: 1 };
+        if (extEntry) extensions!.claim(extEntry);
         return await runWithTabLock(tab, async () => {
           const results: TabActionResponse[] = [];
           for (const actionStr of req.actions) {
             try {
               const subReq = parseBatchAction(tab.tabId, actionStr);
+              if (extEntry) {
+                const denied = checkExtensionCapability(extEntry, subReq);
+                if (denied) {
+                  return { type: 'tab.batch', tabId: tab.tabId, results, error: denied };
+                }
+              }
               const res = await executeTabOperation(tab, subReq, req.visual);
               results.push(res);
               if (res.type === 'tab.error') {
@@ -607,6 +724,19 @@ export async function handleTabAction(
       case 'tab.unroute':
       case 'tab.eval':
       case 'tab.download': {
+        const extRes = extensions?.resolveTarget(req.tabId);
+        if (extRes?.kind === 'requires-token') {
+          return { type: 'tab.error', message: `tab ${extRes.publicTabId} requires its capability token`, exitCode: 1 };
+        }
+        if (extRes?.kind === 'revoked') {
+          return { type: 'tab.error', message: extRes.message, exitCode: 1 };
+        }
+        if (extRes?.kind === 'attached') {
+          const denied = checkExtensionCapability(extRes.entry, req);
+          if (denied) return { type: 'tab.error', message: denied, exitCode: 1 };
+          extensions!.claim(extRes.entry);
+          return await runWithTabLock(extRes.entry.interactiveTab, () => executeTabOperation(extRes.entry.interactiveTab, req));
+        }
         const found = scheduler.getTab(req.tabId);
         if (!found) return { type: 'tab.error', message: `tab not found: ${req.tabId}`, exitCode: 1 };
         const { tab } = found;
@@ -614,6 +744,16 @@ export async function handleTabAction(
       }
 
       case 'tab.attend': {
+        const extRes = extensions?.resolveTarget(req.tabId);
+        if (extRes?.kind === 'requires-token') {
+          return { type: 'tab.error', message: `tab ${extRes.publicTabId} requires its capability token`, exitCode: 1 };
+        }
+        if (extRes?.kind === 'revoked') {
+          return { type: 'tab.error', message: extRes.message, exitCode: 1 };
+        }
+        if (extRes?.kind === 'attached') {
+          return { type: 'tab.error', message: 'tab.attend is not supported on attached extension tabs', exitCode: 1 };
+        }
         const found = scheduler.getTab(req.tabId);
         if (!found) return { type: 'tab.error', message: `tab not found: ${req.tabId}`, exitCode: 1 };
         const { slot, tab } = found;
@@ -639,6 +779,17 @@ export async function handleTabAction(
           return { type: 'tab.closed', closed };
         }
         if (req.tabId) {
+          const extRes = extensions?.resolveTarget(req.tabId);
+          if (extRes?.kind === 'requires-token') {
+            return { type: 'tab.error', message: `tab ${extRes.publicTabId} requires its capability token`, exitCode: 1 };
+          }
+          if (extRes?.kind === 'revoked') {
+            return { type: 'tab.error', message: extRes.message, exitCode: 1 };
+          }
+          if (extRes?.kind === 'attached') {
+            const publicId = extensions!.disconnectByToken(req.tabId, 'agent-closed');
+            return { type: 'tab.closed', closed: publicId ? [publicId] : [] };
+          }
           const found = scheduler.getTab(req.tabId);
           const canonicalId = found?.tab.tabId ?? req.tabId;
           const ok = await scheduler.closeTab(req.tabId);

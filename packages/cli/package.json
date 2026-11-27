@@ -25,10 +25,12 @@
     "@webscoop/inject": "*"
   },
   "bin": {
-    "webscoop": "./dist/webscoop.js"
+    "webscoop": "./dist/webscoop.js",
+    "webscoop-native-host": "./bin/webscoop-native-host"
   },
   "files": [
     "dist",
+    "bin",
     "completions"
   ]
 }

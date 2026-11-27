@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { formatExtensionScope } from '@webscoop/core';
 import type { CliIo } from '../context';
 import { connectRunning, nextMessage, openDaemon } from '../daemon/client';
 import type { TabActionRequest, TabActionResponse } from '../daemon/protocol';
@@ -138,7 +139,16 @@ export async function tabsCommand(
       io.stdout.write('no open tabs\n');
     } else {
       for (const t of res.tabs) {
-        io.stdout.write(`${t.tabId}${t.isPopup ? ' (popup)' : ''}  ${t.url || 'about:blank'}  ${t.title ? `"${t.title}"` : ''}\n`);
+        if (t.requiresToken) {
+          const browser = t.browser ?? 'extension';
+          const mode = t.mode ?? 'read-only';
+          const scope = t.scope ? formatExtensionScope(t.scope) : 'all';
+          io.stdout.write(
+            `${t.tabId}  [token required]  ${browser}  ${mode}  ${scope}  ${t.url || 'about:blank'}  ${t.title ? `"${t.title}"` : ''}\n`,
+          );
+        } else {
+          io.stdout.write(`${t.tabId}${t.isPopup ? ' (popup)' : ''}  ${t.url || 'about:blank'}  ${t.title ? `"${t.title}"` : ''}\n`);
+        }
       }
     }
   }
