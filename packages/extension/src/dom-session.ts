@@ -8,7 +8,16 @@ import {
 } from '@webscoop/core/page';
 import { createVisualOverlay, type VisualOverlay } from './visuals';
 
-const SKIP_TAGS = new Set(['script', 'style', 'noscript', 'template', 'webscoop-visuals']);
+const SKIP_TAGS = new Set([
+  'script',
+  'style',
+  'noscript',
+  'template',
+  'webscoop-visuals',
+  'webscoop-ext-panel',
+  'webscoop-ext-overlay',
+  'webscoop-ext-toast',
+]);
 const PAGE_TEXT_LIMIT = 4000;
 
 export class ScopeError extends Error {
@@ -358,7 +367,9 @@ export class ContentDomSession {
           return anyEl.value !== undefined ? String(anyEl.value) : (el.getAttribute('value') ?? '');
         }
         const clone = el.cloneNode(true) as Element;
-        clone.querySelectorAll('webscoop-visuals').forEach((n) => n.remove());
+        clone
+          .querySelectorAll('webscoop-visuals, webscoop-ext-panel, webscoop-ext-overlay, webscoop-ext-toast')
+          .forEach((n) => n.remove());
         if (op.scope.kind === 'blacklist' && joined) {
           clone.querySelectorAll(joined).forEach((n) => n.remove());
         }
@@ -388,6 +399,22 @@ export class ContentDomSession {
       case 'click': {
         const { el } = this.requireInScopeElement(op.domRefId, op.scope);
         (el as HTMLElement).scrollIntoView?.({ block: 'center', inline: 'center' });
+        if (op.visual !== false) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const labelText = op.label ?? normalizeText(el.textContent ?? '').slice(0, 32);
+            this.visuals.flashRect(
+              {
+                x: Math.round(rect.left),
+                y: Math.round(rect.top),
+                w: Math.round(rect.width),
+                h: Math.round(rect.height),
+              },
+              labelText ? `agent · click "${labelText}"` : 'agent · click',
+            );
+            this.visuals.ripple(Math.round(rect.left + rect.width / 2), Math.round(rect.top + rect.height / 2));
+          }
+        }
         const win = this.doc.defaultView;
         if (win) {
           for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'] as const) {
@@ -404,6 +431,21 @@ export class ContentDomSession {
         const kind = classifyFillElement(el);
 
         (el as HTMLElement).scrollIntoView?.({ block: 'center', inline: 'center' });
+        if (op.visual !== false) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const labelText = op.label ?? describeElement(el);
+            this.visuals.flashRect(
+              {
+                x: Math.round(rect.left),
+                y: Math.round(rect.top),
+                w: Math.round(rect.width),
+                h: Math.round(rect.height),
+              },
+              `agent · fill ${labelText}`,
+            );
+          }
+        }
         (el as HTMLElement).focus?.();
 
         if (kind === 'toggle' || kind === 'radio') {

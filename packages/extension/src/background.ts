@@ -11,6 +11,13 @@ import {
   type ExtensionScope,
   type ExtensionToDaemonMessage,
 } from '@webscoop/core/page';
+import { isHttpUrl, syncTabAction, type ToolbarVisualState } from './action-controller';
+import type {
+  ExpiredSessionNotice,
+  HostOfflineNotice,
+  OriginRevokedNotice,
+  TabUiSnapshot,
+} from './sidebar-state';
 import { getWebExt, type BrowserTab, type NativePort } from './webext';
 
 declare const __WEBSCOOP_BROWSER__: 'firefox' | 'chromium';
@@ -27,6 +34,9 @@ export interface SharedTabSession {
   claimExpiresAt: number;
   mode: ExtensionMode;
   scope: ExtensionScope;
+  commandCount: number;
+  lastAction?: string;
+  lastActionAt?: number;
 }
 
 type PendingControlRequest = {
@@ -59,11 +69,42 @@ function detectBrowserFamily(): ExtensionBrowserFamily {
   return 'chrome';
 }
 
+function summarizeRpcAction(op: ExtensionRpcOp): string {
+  switch (op.method) {
+    case 'snapshot':
+      return 'outline';
+    case 'click':
+      return op.label ? `click "${op.label}"` : 'click';
+    case 'fill':
+      return op.label ? `fill "${op.label}"` : 'fill';
+    case 'press':
+      return `press ${op.key}`;
+    case 'scroll':
+      return `scroll ${op.direction}`;
+    case 'read':
+      return `get ${op.mode}`;
+    case 'goto':
+      return 'goto';
+    case 'back':
+      return 'back';
+    case 'eval':
+      return 'eval';
+    default:
+      return op.method;
+  }
+}
+
 const ext = getWebExt();
 const browserFamily: ExtensionBrowserFamily = detectBrowserFamily();
 const sessionsByTabId = new Map<number, SharedTabSession>();
 const tabIdByPublicId = new Map<string, number>();
 const pendingControl = new Map<string, PendingControlRequest>();
+
+// Per-tab UI state for sidebar lifecycle screens & D1 badges
+const sidebarOpenTabs = new Set<number>();
+const expiredByTabId = new Map<number, ExpiredSessionNotice>();
+const originRevokedByTabId = new Map<number, OriginRevokedNotice>();
+const hostOfflineByTabId = new Map<number, HostOfflineNotice>();
 
 let port: NativePort | null = null;
 let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
@@ -72,6 +113,48 @@ let requestSeq = 0;
 
 function nextRequestId(): string {
   return `ext-req-${++requestSeq}`;
+}
+
+function getTabSnapshot(browserTabId: number): TabUiSnapshot {
+  return {
+    session: sessionsByTabId.get(browserTabId) ?? null,
+    expired: expiredByTabId.get(browserTabId) ?? null,
+    originRevoked: originRevokedByTabId.get(browserTabId) ?? null,
+    hostOffline: hostOfflineByTabId.get(browserTabId) ?? null,
+  };
+}
+
+function computeToolbarState(browserTabId: number): ToolbarVisualState {
+  const session = sessionsByTabId.get(browserTabId);
+  if (session) {
+    if (session.state === 'unclaimed') return 'pending';
+    return session.mode === 'interactive' ? 'active-rw' : 'active-ro';
+  }
+  if (expiredByTabId.has(browserTabId)) return 'expired';
+  if (sidebarOpenTabs.has(browserTabId)) return 'configuring';
+  return 'idle';
+}
+
+async function refreshTabAction(browserTabId: number, knownUrl?: string): Promise<void> {
+  if (!ext) return;
+  let url = knownUrl;
+  if (url === undefined) {
+    const tab = await ext.tabs.get(browserTabId).catch(() => null);
+    url = tab?.url;
+  }
+  await syncTabAction(ext, browserTabId, url, computeToolbarState(browserTabId));
+}
+
+function pushSnapshotToTab(browserTabId: number): void {
+  if (!ext) return;
+  void ext.tabs
+    .sendMessage(browserTabId, {
+      type: 'ws.content.state',
+      snapshot: getTabSnapshot(browserTabId),
+    })
+    .catch(() => {
+      // Content script may not be mounted on this tab yet.
+    });
 }
 
 function stopKeepalive(): void {
@@ -176,13 +259,23 @@ function ensurePort(): NativePort {
   next.onDisconnect.addListener(() => {
     if (port === next) port = null;
     stopKeepalive();
+    const errMsg = ext.runtime.lastError?.message ?? 'native host disconnected';
     for (const [id, pending] of pendingControl.entries()) {
       clearTimeout(pending.timer);
-      pending.reject(new Error(ext.runtime.lastError?.message ?? 'native host disconnected'));
+      pending.reject(new Error(errMsg));
       pendingControl.delete(id);
     }
+    const affectedTabs = [...sessionsByTabId.keys()];
     sessionsByTabId.clear();
     tabIdByPublicId.clear();
+    for (const tabId of affectedTabs) {
+      hostOfflineByTabId.set(tabId, {
+        message: errMsg,
+        browser: browserFamily === 'firefox' ? 'firefox' : 'chromium',
+      });
+      void refreshTabAction(tabId);
+      pushSnapshotToTab(tabId);
+    }
   });
 
   next.postMessage({
@@ -205,6 +298,11 @@ async function waitForTabComplete(browserTabId: number, timeoutMs: number): Prom
   return await ext.tabs.get(browserTabId);
 }
 
+async function ensureContentScriptInjected(browserTabId: number): Promise<void> {
+  if (!ext?.scripting) return;
+  await ext.scripting.executeScript({ target: { tabId: browserTabId }, files: ['content.js'] });
+}
+
 async function sendToContentScript(browserTabId: number, op: ExtensionRpcOp): Promise<ContentScriptResponse> {
   if (!ext) throw new Error('WebExtension API unavailable');
   const payload: ContentScriptRequest = { type: 'ws.content.rpc', op };
@@ -212,14 +310,39 @@ async function sendToContentScript(browserTabId: number, op: ExtensionRpcOp): Pr
     const resp = (await ext.tabs.sendMessage(browserTabId, payload)) as ContentScriptResponse | undefined;
     if (resp) return resp;
   } catch {
-    // Content script may not be injected yet on a tab that existed before extension install.
+    // Content script not yet injected on this tab.
   }
   if (ext.scripting) {
-    await ext.scripting.executeScript({ target: { tabId: browserTabId }, files: ['content.js'] });
+    await ensureContentScriptInjected(browserTabId);
     const resp = (await ext.tabs.sendMessage(browserTabId, payload)) as ContentScriptResponse | undefined;
     if (resp) return resp;
   }
   return { ok: false, error: 'content script did not respond' };
+}
+
+async function toggleSidebarOnTab(tab: BrowserTab): Promise<void> {
+  if (!ext || tab.id === undefined) return;
+  if (!isHttpUrl(tab.url)) {
+    await refreshTabAction(tab.id, tab.url);
+    return;
+  }
+  const msg = { type: 'ws.content.toggle', snapshot: getTabSnapshot(tab.id) };
+  try {
+    const resp = (await ext.tabs.sendMessage(tab.id, msg)) as { open?: boolean } | undefined;
+    if (resp && typeof resp.open === 'boolean') {
+      if (resp.open) sidebarOpenTabs.add(tab.id);
+      else sidebarOpenTabs.delete(tab.id);
+      await refreshTabAction(tab.id, tab.url);
+      return;
+    }
+  } catch {
+    // Inject content script lazily on first click.
+  }
+  await ensureContentScriptInjected(tab.id);
+  const resp = (await ext.tabs.sendMessage(tab.id, msg).catch(() => undefined)) as { open?: boolean } | undefined;
+  if (resp?.open) sidebarOpenTabs.add(tab.id);
+  else sidebarOpenTabs.delete(tab.id);
+  await refreshTabAction(tab.id, tab.url);
 }
 
 async function executeRpcOnTab(session: SharedTabSession, op: ExtensionRpcOp): Promise<ContentScriptResponse> {
@@ -232,13 +355,18 @@ async function executeRpcOnTab(session: SharedTabSession, op: ExtensionRpcOp): P
   }
   const currentOrigin = parseHttpOrigin(tab.url);
   if (!currentOrigin || currentOrigin !== session.origin) {
-    revokeLocallyAndNotify(session.browserTabId, 'origin-changed');
+    revokeLocallyAndNotify(session.browserTabId, 'origin-changed', currentOrigin ?? tab.url ?? 'unknown');
     return {
       ok: false,
       code: 'ORIGIN_CHANGED',
       error: `tab left its bound origin (${session.origin})`,
     };
   }
+
+  session.commandCount += 1;
+  session.lastAction = summarizeRpcAction(op);
+  session.lastActionAt = Date.now();
+  pushSnapshotToTab(session.browserTabId);
 
   if (op.method === 'goto') {
     const nextOrigin = parseHttpOrigin(op.url);
@@ -249,7 +377,7 @@ async function executeRpcOnTab(session: SharedTabSession, op: ExtensionRpcOp): P
     const settled = await waitForTabComplete(session.browserTabId, op.timeoutMs ?? 30_000);
     const settledOrigin = parseHttpOrigin(settled.url);
     if (!settledOrigin || settledOrigin !== session.origin) {
-      revokeLocallyAndNotify(session.browserTabId, 'origin-changed');
+      revokeLocallyAndNotify(session.browserTabId, 'origin-changed', settledOrigin ?? settled.url ?? 'unknown');
       return { ok: false, code: 'ORIGIN_CHANGED', error: `navigation left bound origin (${session.origin})` };
     }
     session.url = settled.url ?? op.url;
@@ -272,7 +400,7 @@ async function executeRpcOnTab(session: SharedTabSession, op: ExtensionRpcOp): P
     const settled = await waitForTabComplete(session.browserTabId, op.timeoutMs ?? 30_000);
     const settledOrigin = parseHttpOrigin(settled.url);
     if (!settledOrigin || settledOrigin !== session.origin) {
-      revokeLocallyAndNotify(session.browserTabId, 'origin-changed');
+      revokeLocallyAndNotify(session.browserTabId, 'origin-changed', settledOrigin ?? settled.url ?? 'unknown');
       return { ok: false, code: 'ORIGIN_CHANGED', error: `back navigation left bound origin (${session.origin})` };
     }
     session.url = settled.url ?? session.url;
@@ -317,9 +445,20 @@ async function executeRpcOnTab(session: SharedTabSession, op: ExtensionRpcOp): P
   return await sendToContentScript(session.browserTabId, op);
 }
 
-function revokeLocallyAndNotify(browserTabId: number, reason: ExtensionRevokeReason): void {
+function revokeLocallyAndNotify(
+  browserTabId: number,
+  reason: ExtensionRevokeReason,
+  newOrigin?: string,
+): void {
   const session = sessionsByTabId.get(browserTabId);
   if (!session) return;
+  if (reason === 'origin-changed') {
+    originRevokedByTabId.set(browserTabId, {
+      previousOrigin: session.origin,
+      currentOrigin: newOrigin ?? 'another origin',
+      token: session.token,
+    });
+  }
   if (port) {
     port.postMessage({
       type: 'ext.revoke',
@@ -328,6 +467,8 @@ function revokeLocallyAndNotify(browserTabId: number, reason: ExtensionRevokeRea
     } satisfies ExtensionToDaemonMessage);
   }
   dropSession(browserTabId, true);
+  void refreshTabAction(browserTabId);
+  pushSnapshotToTab(browserTabId);
 }
 
 async function handleDaemonMessage(msg: DaemonToExtensionMessage): Promise<void> {
@@ -357,6 +498,8 @@ async function handleDaemonMessage(msg: DaemonToExtensionMessage): Promise<void>
           if (msg.claimExpiresAt !== undefined) session.claimExpiresAt = msg.claimExpiresAt;
           if (msg.url !== undefined) session.url = msg.url;
           if (msg.title !== undefined) session.title = msg.title;
+          void refreshTabAction(tabId, session.url);
+          pushSnapshotToTab(tabId);
         }
       }
       if (msg.requestId) {
@@ -373,7 +516,16 @@ async function handleDaemonMessage(msg: DaemonToExtensionMessage): Promise<void>
     case 'ext.session.expired': {
       const tabId = tabIdByPublicId.get(msg.publicTabId);
       if (tabId !== undefined) {
-        dropSession(tabId);
+        const dropped = dropSession(tabId);
+        if (dropped && msg.reason === 'claim-expired') {
+          expiredByTabId.set(tabId, {
+            token: dropped.token,
+            mode: dropped.mode,
+            scope: dropped.scope,
+          });
+        }
+        void refreshTabAction(tabId);
+        pushSnapshotToTab(tabId);
       }
       break;
     }
@@ -460,10 +612,16 @@ export async function shareBrowserTab(opts: {
     claimExpiresAt: shared.claimExpiresAt,
     mode: shared.mode,
     scope: shared.scope,
+    commandCount: 0,
   };
   sessionsByTabId.set(tab.id, session);
   tabIdByPublicId.set(shared.publicTabId, tab.id);
+  expiredByTabId.delete(tab.id);
+  originRevokedByTabId.delete(tab.id);
+  hostOfflineByTabId.delete(tab.id);
   ensureKeepalive();
+  await refreshTabAction(tab.id, url);
+  pushSnapshotToTab(tab.id);
   return session;
 }
 
@@ -484,6 +642,8 @@ export async function updateSharedTab(opts: {
     ...(opts.mode !== undefined ? { mode: opts.mode } : {}),
     ...(opts.scope !== undefined ? { scope: opts.scope } : {}),
   });
+  await refreshTabAction(tab.id, session.url);
+  pushSnapshotToTab(tab.id);
   return session;
 }
 
@@ -498,25 +658,57 @@ export async function rotateSharedTab(tabId?: number): Promise<SharedTabSession>
     requestId,
     publicTabId: session.publicTabId,
   });
+  await refreshTabAction(tab.id, session.url);
+  pushSnapshotToTab(tab.id);
   return session;
 }
 
 export async function revokeSharedTab(tabId?: number): Promise<void> {
   const tab = await resolveTargetTab(tabId);
   if (tab.id === undefined) return;
+  expiredByTabId.delete(tab.id);
+  originRevokedByTabId.delete(tab.id);
   revokeLocallyAndNotify(tab.id, 'user-disconnected');
 }
 
 // Wire browser event listeners when running inside the WebExtension background context.
 if (ext) {
+  ext.action?.onClicked?.addListener((tab) => {
+    void toggleSidebarOnTab(tab);
+  });
+
+  ext.commands?.onCommand.addListener((command, tab) => {
+    if (command !== 'toggle-sidebar') return;
+    if (tab && tab.id !== undefined) {
+      void toggleSidebarOnTab(tab);
+    } else {
+      void resolveTargetTab().then((active) => toggleSidebarOnTab(active)).catch(() => {});
+    }
+  });
+
+  ext.tabs.onActivated?.addListener(({ tabId }) => {
+    void refreshTabAction(tabId);
+  });
+
+  ext.tabs.onCreated?.addListener((tab) => {
+    if (tab.id !== undefined) {
+      void refreshTabAction(tab.id, tab.url);
+    }
+  });
+
   ext.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    const nextUrl = changeInfo.url ?? tab.url;
+    if (changeInfo.url !== undefined || changeInfo.status === 'complete') {
+      void refreshTabAction(tabId, nextUrl);
+    }
+
     const session = sessionsByTabId.get(tabId);
     if (!session) return;
-    const nextUrl = changeInfo.url ?? tab.url;
+
     if (nextUrl) {
       const nextOrigin = parseHttpOrigin(nextUrl);
       if (!nextOrigin || nextOrigin !== session.origin) {
-        revokeLocallyAndNotify(tabId, 'origin-changed');
+        revokeLocallyAndNotify(tabId, 'origin-changed', nextOrigin ?? nextUrl);
         return;
       }
       if (nextUrl !== session.url || (changeInfo.title && changeInfo.title !== session.title)) {
@@ -532,35 +724,89 @@ if (ext) {
           } satisfies ExtensionToDaemonMessage);
         }
       }
+      // Re-inject content script lazily on same-origin navigation while shared.
+      if (changeInfo.status === 'complete') {
+        void ensureContentScriptInjected(tabId)
+          .then(() => pushSnapshotToTab(tabId))
+          .catch(() => {});
+      }
     }
   });
 
   ext.tabs.onRemoved.addListener((tabId) => {
+    sidebarOpenTabs.delete(tabId);
+    expiredByTabId.delete(tabId);
+    originRevokedByTabId.delete(tabId);
+    hostOfflineByTabId.delete(tabId);
     if (sessionsByTabId.has(tabId)) {
       revokeLocallyAndNotify(tabId, 'tab-closed');
     }
   });
 
   ext.runtime.onMessage.addListener((raw, sender, sendResponse) => {
-    const msg = raw as { type?: string; tabId?: number; mode?: ExtensionMode; scope?: ExtensionScope } | null;
+    const msg = raw as {
+      type?: string;
+      tabId?: number;
+      mode?: ExtensionMode;
+      scope?: ExtensionScope;
+      open?: boolean;
+    } | null;
     if (!msg || typeof msg.type !== 'string' || !msg.type.startsWith('ws.ext.')) return;
 
     const targetTabId = msg.tabId ?? sender.tab?.id;
     const handle = async (): Promise<unknown> => {
       switch (msg.type) {
         case 'ws.ext.share':
-          return { ok: true, session: await shareBrowserTab({ tabId: targetTabId, mode: msg.mode, scope: msg.scope }) };
+          return {
+            ok: true,
+            session: await shareBrowserTab({ tabId: targetTabId, mode: msg.mode, scope: msg.scope }),
+          };
         case 'ws.ext.update':
-          return { ok: true, session: await updateSharedTab({ tabId: targetTabId, mode: msg.mode, scope: msg.scope }) };
+          return {
+            ok: true,
+            session: await updateSharedTab({ tabId: targetTabId, mode: msg.mode, scope: msg.scope }),
+          };
         case 'ws.ext.rotate':
           return { ok: true, session: await rotateSharedTab(targetTabId) };
         case 'ws.ext.revoke':
           await revokeSharedTab(targetTabId);
+          return {
+            ok: true,
+            snapshot: targetTabId !== undefined ? getTabSnapshot(targetTabId) : undefined,
+          };
+        case 'ws.ext.sidebarState':
+          if (targetTabId !== undefined) {
+            if (msg.open) sidebarOpenTabs.add(targetTabId);
+            else sidebarOpenTabs.delete(targetTabId);
+            await refreshTabAction(targetTabId);
+          }
+          return { ok: true };
+        case 'ws.ext.dismissOriginRevoked':
+          if (targetTabId !== undefined) {
+            originRevokedByTabId.delete(targetTabId);
+            await refreshTabAction(targetTabId);
+            return { ok: true, snapshot: getTabSnapshot(targetTabId) };
+          }
+          return { ok: true };
+        case 'ws.ext.retryHost':
+          if (targetTabId !== undefined) {
+            try {
+              ensurePort();
+              hostOfflineByTabId.delete(targetTabId);
+            } catch (err: unknown) {
+              hostOfflineByTabId.set(targetTabId, {
+                message: err instanceof Error ? err.message : String(err),
+                browser: browserFamily === 'firefox' ? 'firefox' : 'chromium',
+              });
+            }
+            return { ok: true, snapshot: getTabSnapshot(targetTabId) };
+          }
           return { ok: true };
         case 'ws.ext.status':
           return {
             ok: true,
             session: targetTabId !== undefined ? (sessionsByTabId.get(targetTabId) ?? null) : null,
+            snapshot: targetTabId !== undefined ? getTabSnapshot(targetTabId) : undefined,
             sessions: [...sessionsByTabId.values()],
           };
         default:
@@ -580,6 +826,9 @@ if (ext) {
     updateSharedTab,
     rotateSharedTab,
     revokeSharedTab,
+    toggleSidebarOnTab,
+    getTabSnapshot,
+    computeToolbarState,
     getSessions: () => [...sessionsByTabId.values()],
   };
 }

@@ -15,38 +15,63 @@ const STYLE_TEXT = `
 .ws-visuals-flash {
   position: absolute;
   border: 2px solid #9184d9;
-  background: rgba(145, 132, 217, 0.16);
+  box-shadow: 0 0 0 6px rgba(145, 132, 217, 0.26);
+  background: rgba(145, 132, 217, 0.14);
   border-radius: 4px;
   pointer-events: none;
   box-sizing: border-box;
-  animation: ws-fade-out 0.25s forwards;
+  animation: ws-fade-out 0.65s forwards;
 }
 .ws-visuals-label {
   position: absolute;
-  top: -20px;
-  left: 0;
-  background: #9184d9;
-  color: #ffffff;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 1px 4px;
-  border-radius: 2px;
+  right: 0;
+  top: calc(100% + 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #161826;
+  color: #e9e9ed;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 14px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px #9fdcbc, 0 6px 16px rgba(0, 0, 0, 0.35);
   white-space: nowrap;
+}
+.ws-visuals-label-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9fdcbc;
+  flex: none;
 }
 .ws-visuals-ripple {
   position: absolute;
-  width: 32px;
-  height: 32px;
-  border: 2px solid #9184d9;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #9fdcbc;
+  background: rgba(159, 220, 188, 0.25);
   border-radius: 50%;
   pointer-events: none;
-  transform: translate(-50%, -50%) scale(0.2);
-  animation: ws-ripple-anim 0.4s ease-out forwards;
+  transform: translate(-50%, -50%) scale(0.35);
+  animation: ws-ripple-anim 0.5s ease-out forwards;
+}
+.ws-visuals-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9fdcbc;
+  box-shadow: 0 0 8px #9fdcbc;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: ws-fade-out 0.5s forwards;
 }
 @keyframes ws-ripple-anim {
-  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.9; }
-  100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+  0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
 }
 @keyframes ws-fade-out {
   0% { opacity: 1; }
@@ -60,7 +85,7 @@ export interface VisualOverlay {
   ripple(x: number, y: number): void;
 }
 
-/** Closed-shadow-root `<webscoop-visuals>` overlay for extension interactive actions. */
+/** Closed-shadow-root `<webscoop-visuals>` overlay for extension interactive actions (`C4b`). */
 export function createVisualOverlay(doc: Document): VisualOverlay {
   let host: HTMLElement | null = null;
   let container: HTMLDivElement | null = null;
@@ -89,6 +114,7 @@ export function createVisualOverlay(doc: Document): VisualOverlay {
       if (!root) return;
       const el = doc.createElement('div');
       el.className = 'ws-visuals-flash';
+      el.dataset.ws = 'agent-action-flash';
       el.style.left = `${rect.x}px`;
       el.style.top = `${rect.y}px`;
       el.style.width = `${rect.w}px`;
@@ -96,21 +122,32 @@ export function createVisualOverlay(doc: Document): VisualOverlay {
       if (label) {
         const tag = doc.createElement('span');
         tag.className = 'ws-visuals-label';
-        tag.textContent = label;
+        tag.dataset.ws = 'agent-action-tag';
+        const dot = doc.createElement('span');
+        dot.className = 'ws-visuals-label-dot';
+        tag.append(dot, doc.createTextNode(label));
         el.appendChild(tag);
       }
       root.appendChild(el);
-      setTimeout(() => el.remove(), 250);
+      setTimeout(() => el.remove(), 650);
     },
     ripple(x: number, y: number): void {
       const root = ensureMounted();
       if (!root) return;
-      const el = doc.createElement('div');
-      el.className = 'ws-visuals-ripple';
-      el.style.left = `${x}px`;
-      el.style.top = `${y}px`;
-      root.appendChild(el);
-      setTimeout(() => el.remove(), 400);
+      const ring = doc.createElement('div');
+      ring.className = 'ws-visuals-ripple';
+      ring.dataset.ws = 'agent-action-ripple';
+      ring.style.left = `${x}px`;
+      ring.style.top = `${y}px`;
+      const dot = doc.createElement('div');
+      dot.className = 'ws-visuals-dot';
+      dot.style.left = `${x}px`;
+      dot.style.top = `${y}px`;
+      root.append(ring, dot);
+      setTimeout(() => {
+        ring.remove();
+        dot.remove();
+      }, 500);
     },
   };
 }
