@@ -7,7 +7,7 @@ Defines the `webscoop` command line interface: the commands users and cron jobs 
 ## Requirements
 
 ### Requirement: One process per invocation
-The CLI SHALL perform one command per invocation and exit when it completes. `run` and `test` SHALL execute in the browser daemon, which MAY keep running, with its browsers, after the command exits, as defined by the browser-daemon capability. Every other command SHALL NOT leave a daemon, server, or browser process running after exit.
+The CLI SHALL perform one command per invocation and exit when it completes. `run`, `test`, `tab`, `tabs`, and `native-host` SHALL communicate with the browser daemon, which MAY keep running, with its browsers or attached extension sessions, after the command exits, as defined by the browser-daemon capability. `native-host` SHALL stay running for the lifetime of the browser's Native Messaging standard input stream and exit once standard input closes. Every other command SHALL NOT leave a daemon, server, or browser process running after exit.
 
 #### Scenario: Process exits after run
 - **WHEN** `webscoop run <recipe>` completes
@@ -16,6 +16,10 @@ The CLI SHALL perform one command per invocation and exit when it completes. `ru
 #### Scenario: Export leaves nothing behind
 - **WHEN** `webscoop export shop` completes
 - **THEN** no process started by it remains
+
+#### Scenario: Native host exits on stdin EOF
+- **WHEN** `webscoop native-host` is started and standard input is closed immediately
+- **THEN** `webscoop native-host` exits 0 without leaving a native-host child process behind
 
 ### Requirement: Exit codes
 The CLI SHALL exit with:
@@ -754,9 +758,31 @@ The CLI SHALL provide a `tab` command suite accepting subcommands for interactiv
 - **THEN** both actions execute in the daemon in order and the command exits 0
 
 ### Requirement: `tabs` command
-The CLI SHALL provide a `tabs` command (and alias `tab list`) that queries the browser daemon and lists all currently open interactive tabs and popups across profiles. When `--json` is passed, the output SHALL be a JSON array of tab summary objects.
+The CLI SHALL provide a `tabs` command (and alias `tab list`) that queries the browser daemon and lists all currently open interactive tabs and popups across profiles alongside any attached browser extension tabs (`unclaimed` or `active`). Attached extension tabs SHALL display their public `ext_<n>` identifier, a locked/token-required marker, browser family, permission mode, scope summary, URL, and title, without printing the `ws_...` capability token. When `--json` is passed, the output SHALL be a JSON array of tab summary objects.
 
 #### Scenario: Listing open tabs
 - **WHEN** `webscoop tabs --json` is run with two interactive tabs open
 - **THEN** stdout outputs a JSON array containing two tab summary objects with their `tabId`, `url`, `title`, and `profile`
+
+#### Scenario: Listing includes locked extension tab
+- **WHEN** `webscoop tabs` is run while an extension tab is shared in `read-only` whitelist mode
+- **THEN** stdout shows `ext_1` marked as requiring a token with its mode, scope, URL, and title, and omits the `ws_...` token
+
+### Requirement: `native-host --print-manifest` command
+`webscoop native-host --print-manifest <browser> [--extension-id <id>] [--binary <path>]` SHALL print a `dev.wochap.webscoop` Native Messaging manifest JSON to stdout and exit 0 without starting a daemon. `<browser>` SHALL accept `firefox` (default ID `webscoop@wochap.dev`) and `chrome`, `chromium`, or `brave` (default pinned Chromium ID); unknown browsers or relative `--binary` paths SHALL exit 1. `_webscoop` completions SHALL offer `native-host` and its flags.
+
+#### Scenario: Print Firefox native messaging manifest
+- **WHEN** `webscoop native-host --print-manifest firefox --binary /home/user/.nix-profile/bin/webscoop-native-host` is run
+- **THEN** stdout contains JSON with `"name": "dev.wochap.webscoop"`, `"path": "/home/user/.nix-profile/bin/webscoop-native-host"`, `"type": "stdio"`, and `"allowed_extensions": ["webscoop@wochap.dev"]`, and exits 0
+
+#### Scenario: Unknown browser rejected
+- **WHEN** `webscoop native-host --print-manifest safari` is run
+- **THEN** stderr names `firefox`, `chrome`, `chromium`, and `brave`, and the exit code is 1
+
+### Requirement: `native-host` stdio mode
+Invoking `webscoop native-host` without `--print-manifest` SHALL enter Native Messaging stdio mode, accepting any positional arguments passed by Firefox or Chromium (manifest path and extension origin/ID) and bridging 4-byte length-prefixed JSON messages between stdin/stdout and `daemon.sock`.
+
+#### Scenario: Positional browser arguments accepted in stdio mode
+- **WHEN** Firefox or Chrome invokes `webscoop native-host /path/to/dev.wochap.webscoop.json webscoop@wochap.dev` with closed stdin
+- **THEN** the command accepts the positional arguments without error and exits 0 on EOF
 

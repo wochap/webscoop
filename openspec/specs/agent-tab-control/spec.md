@@ -98,3 +98,29 @@ The system SHALL support intercepting and aborting network requests on an intera
 - **WHEN** an agent routes `*analytics*` with `--abort` on a tab
 - **THEN** subsequent requests matching the pattern are blocked by the browser session
 
+### Requirement: Capability token addressing for attached extension tabs
+The system SHALL resolve attached browser extension tabs across `tab` action commands ONLY when addressed by their valid `ws_...` capability token, never by their public `ext_<n>` identifier. Any `tab` action or `tab close` command passed `ext_<n>` SHALL fail immediately stating that the tab requires its capability token.
+
+#### Scenario: Action with public ext_id is rejected
+- **WHEN** an agent runs `webscoop tab outline ext_1` without the capability token
+- **THEN** the command exits non-zero stating that `ext_1` requires a capability token
+
+#### Scenario: Action with valid ws token succeeds
+- **WHEN** an agent runs `webscoop tab outline ws_secret123` on an attached tab
+- **THEN** the system resolves `ws_secret123` to that extension tab and returns its outline
+
+### Requirement: Locked extension tab discovery and safe disconnect
+Listing tabs (`tabs` / `tab list`) SHALL include attached extension tabs as locked metadata (`tabId` `ext_<n>`, `requiresToken: true`, `browser`, `mode`, `scope`, `url`, and `title`) and SHALL NEVER expose the `ws_...` token. Running `tab close <ws_token>` SHALL revoke the capability session without closing the user's browser tab, and `tab close --all` SHALL close daemon-managed Playwright tabs only.
+
+#### Scenario: Listing shows attached extension tab without leaking token
+- **WHEN** a Firefox tab is shared via the extension with token `ws_secret123` and an agent runs `webscoop tabs --json`
+- **THEN** the output lists `ext_1` with `"requiresToken": true` and `"browser": "firefox"`, and `ws_secret123` does not appear anywhere in stdout
+
+#### Scenario: Closing a capability token leaves user browser tab open
+- **WHEN** an agent runs `webscoop tab close ws_secret123`
+- **THEN** `ws_secret123` is revoked in the daemon and extension, while the user's open tab in Firefox remains open
+
+#### Scenario: Close all ignores attached extension tabs
+- **WHEN** an agent runs `webscoop tab close --all` while `ext_1` (`ws_secret123`) and Playwright `tab_1` are open
+- **THEN** `tab_1` is closed while `ws_secret123` remains attached and open
+

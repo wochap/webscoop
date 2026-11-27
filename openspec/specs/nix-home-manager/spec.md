@@ -48,3 +48,17 @@ With `enable` true the module SHALL install `programs.webscoop.package` (default
 #### Scenario: Check passes
 - **WHEN** `nix flake check` runs on a clean checkout
 - **THEN** the home-manager evaluation check succeeds
+
+### Requirement: Extension bundles and native-host wrapper in Nix package
+The Nix package (`nix/package.nix`) SHALL install `bin/webscoop-native-host` (invoking `webscoop native-host "$@"`) alongside `bin/webscoop`, plus WebExtension builds at `$out/share/webscoop/extension/firefox` and `$out/share/webscoop/extension/chromium`. When `programs.webscoop.environment` is set, `bin/webscoop-native-host` SHALL receive the same wrapper variables as `bin/webscoop`.
+
+#### Scenario: Package outputs extension bundles and native host wrapper
+- **WHEN** the Nix package is built with `nix build`
+- **THEN** `$out/bin/webscoop-native-host`, `$out/share/webscoop/extension/firefox/manifest.json`, and `$out/share/webscoop/extension/chromium/manifest.json` exist
+
+### Requirement: Declarative native messaging hosts in Home Manager
+`programs.webscoop.nativeMessaging` in `nix/hm-module.nix` SHALL provide boolean options `firefox`, `chrome`, `chromium`, and `brave` (all default `false`), plus `firefoxExtensionId` and `chromiumExtensionId` overrides. Each enabled browser SHALL generate its `dev.wochap.webscoop.json` Native Messaging host manifest pointing to `${cliPackage}/bin/webscoop-native-host`, verified by `nix flake check`.
+
+#### Scenario: Firefox and Chrome native hosts enabled in Home Manager
+- **WHEN** a Home Manager configuration sets `programs.webscoop = { enable = true; nativeMessaging = { firefox = true; chrome = true; }; }`
+- **THEN** `.mozilla/native-messaging-hosts/dev.wochap.webscoop.json` and `$XDG_CONFIG_HOME/google-chrome/NativeMessagingHosts/dev.wochap.webscoop.json` are generated pointing to `webscoop-native-host`, and `nix flake check` passes

@@ -60,19 +60,21 @@ The skill body SHALL tell the agent the following:
 - **THEN** the skill tells it to ask the user whether to allow the submit, and not to retry with `--submit allow` on its own
 
 ### Requirement: Interactive tab control skill file
-The repository SHALL contain `skills/webscoop-control-tab/SKILL.md`, a Markdown file with YAML frontmatter holding `name: webscoop-control-tab` and a `description` explaining how to interactively drive browser tabs with webscoop commands. The body SHALL instruct the agent to:
+The repository SHALL contain `skills/webscoop-control-tab/SKILL.md`, a Markdown file with YAML frontmatter holding `name: webscoop-control-tab` and a `description` explaining how to interactively drive browser tabs with webscoop commands (including user-shared Firefox/Chrome extension tabs via capability tokens). The body SHALL instruct the agent to:
 - list active tabs with `webscoop tabs --json` and open new tabs with `webscoop tab open <url> [--label <name>] --json`;
-- open multiple tabs in parallel to execute concurrent filtering or scraping across independent categories or queries, addressing tabs by id or label;
+- recognize user-provided `ws_...` capability tokens from the webscoop browser extension and pass `<token>` directly as the `<tab>` argument (for example, `webscoop tab outline ws_...`), knowing that `ext_<n>` entries with `requiresToken: true` in `webscoop tabs --json` cannot be controlled without asking the user for their `ws_...` token;
+- respect extension tab capabilities: in `read-only` mode only inspection/wait commands (`outline`, `find`, `html`, `get`, `wait`) are allowed; when a `whitelist` or `blacklist` DOM scope is active, out-of-scope targets and `webscoop tab eval` are rejected (use `outline`, `find`, `get`, and `html` instead), and cross-origin navigation revokes the token;
+- open multiple tabs in parallel to execute concurrent filtering or scraping across independent categories or queries, addressing tabs by id, label, or `ws_...` capability token;
 - inspect page structure using `webscoop tab outline <tab>` with optional `-i` (interactive only) and `-s` (scope selector), referencing bracketed refs `e<n>`;
 - perform interactions using `click`, `fill`, `press`, `scroll`, and `find`;
 - extract element text, attributes, and input values directly via `webscoop tab get text|attr|value <tab> <target>`;
 - batch sequential commands via `webscoop tab batch <tab> "<cmd1>" "<cmd2>"`;
 - await text or URL milestones using `webscoop tab wait <tab> --text|--url`;
 - block heavy ads or trackers with `webscoop tab route <tab> <pattern> --abort`;
-- evaluate JavaScript in the tab document context via `webscoop tab eval <tab> "<expression>"` for structured data and table extraction;
+- evaluate JavaScript in the tab document context via `webscoop tab eval <tab> "<expression>"` for structured data and table extraction when permitted;
 - trigger direct file downloads with `webscoop tab download <tab> <target> --out <filepath>`;
 - handle login challenges or captchas with `webscoop tab attend <tab>`;
-- close tabs with `webscoop tab close <tab>` upon completing a task.
+- close daemon tabs (or disconnect extension capability tokens without closing the user's browser tab) with `webscoop tab close <tab>` upon completing a task.
 
 #### Scenario: Tab control skill frontmatter
 - **WHEN** `skills/webscoop-control-tab/SKILL.md` is parsed
@@ -81,6 +83,10 @@ The repository SHALL contain `skills/webscoop-control-tab/SKILL.md`, a Markdown 
 #### Scenario: Tab control CLI validation
 - **WHEN** the CLI test suite validates `skills/webscoop-control-tab/SKILL.md`
 - **THEN** every `webscoop` command, subcommand, and option mentioned in the skill is defined by the CLI parser
+
+#### Scenario: Extension capability token guidance present
+- **WHEN** an agent reads `skills/webscoop-control-tab/SKILL.md`
+- **THEN** the instructions explain how to use `ws_...` capability tokens, what `requiresToken: true` means in `webscoop tabs --json`, and why `eval` or mutating commands fail on `read-only` or scoped extension tabs
 
 ### Requirement: Recipe skill suggests tab control fallback
 When `skills/webscoop-use-recipe/SKILL.md` instructs an agent on what to do when no saved recipe fits a request, it SHALL direct the agent to interactively inspect and drive the site using the `webscoop-control-tab` skill instead of giving up.

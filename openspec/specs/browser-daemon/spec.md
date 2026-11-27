@@ -7,15 +7,19 @@ Lets many `webscoop run` and `webscoop test` invocations share one warm, headed 
 ## Requirements
 
 ### Requirement: Daemon lifecycle
-`run` and `test` SHALL execute their recipe in a background daemon. When no daemon answers on the socket, the command SHALL start one detached from its terminal and connect to it. At most one daemon SHALL serve a socket; when two commands start one at the same moment, one daemon SHALL remain and both commands SHALL use it. The socket SHALL be `$WEBSCOOP_HOME/run/daemon.sock` when `WEBSCOOP_HOME` is set, else `$XDG_RUNTIME_DIR/webscoop/daemon.sock`, else `/tmp/webscoop-<uid>/daemon.sock`, and SHALL be accessible only by the user. The daemon SHALL write its log to `daemon.log` in the webscoop state directory. The daemon SHALL exit when it has no browser open and no job.
+`run` and `test` SHALL execute their recipe in a background daemon. When no daemon answers on the socket, the command (including `webscoop native-host` when bridging an extension tab) SHALL start one detached from its terminal and connect to it. At most one daemon SHALL serve a socket; when two commands start one at the same moment, one daemon SHALL remain and both commands SHALL use it. The socket SHALL be `$WEBSCOOP_HOME/run/daemon.sock` when `WEBSCOOP_HOME` is set, else `$XDG_RUNTIME_DIR/webscoop/daemon.sock`, else `/tmp/webscoop-<uid>/daemon.sock`, and SHALL be accessible only by the user. The daemon SHALL write its log to `daemon.log` in the webscoop state directory. The daemon SHALL exit when it has no browser open, no job, and no attached extension tab session.
 
 #### Scenario: First run starts the daemon
 - **WHEN** no daemon runs and `webscoop run shop` is executed
 - **THEN** a daemon starts, runs the recipe, the command exits with the run's exit code, and the daemon keeps running
 
 #### Scenario: Daemon exits when idle
-- **WHEN** `daemon.idleMs` is 60000 and the last job on the last browser ended 60 seconds ago
+- **WHEN** `daemon.idleMs` is 60000, no extension tabs are attached, and the last job on the last browser ended 60 seconds ago
 - **THEN** that browser closes and the daemon exits
+
+#### Scenario: Attached extension tab keeps daemon alive without a Playwright browser
+- **WHEN** no Playwright browser is open and an extension tab session is pending claim or active
+- **THEN** the daemon remains running until the extension tab session disconnects or expires
 
 #### Scenario: Racing starts
 - **WHEN** two `webscoop run` commands start at the same moment with no daemon running
@@ -209,9 +213,13 @@ The prompt SHALL be withdrawn when attention resolves by any path, and SHALL be 
 - **THEN** the submit is allowed and the run continues
 
 ### Requirement: Interactive tab status reporting
-The daemon status report SHALL include all active interactive tabs and their popups across open profile browsers. For each tab, the status report SHALL indicate its `tabId`, profile name, current URL, title, and whether it is a popup.
+The daemon status report SHALL include all active interactive tabs and their popups across open profile browsers, as well as any attached browser extension tab sessions (`unclaimed` or `active`). For each Playwright tab, the status report SHALL indicate its `tabId`, profile name, current URL, title, and whether it is a popup. For each attached extension tab, the status report SHALL indicate its public `tabId` (`ext_<n>`), browser family, permission mode, scope summary, claim state (`unclaimed` or `active`), current URL, and title, without exposing its `ws_...` capability token.
 
 #### Scenario: Daemon status with active interactive tabs
 - **WHEN** `webscoop daemon status` is executed while interactive tabs are open
 - **THEN** the output lists each open interactive tab with its identifier, URL, and page title
+
+#### Scenario: Daemon status with attached extension tab
+- **WHEN** `webscoop daemon status --json` is executed while a Firefox tab is shared via the extension
+- **THEN** the JSON output lists the attached extension tab with its `ext_<n>` identifier, mode, scope, URL, and title, and omits the `ws_...` token
 
