@@ -164,6 +164,8 @@ export const ConfigSchema = z.object({
         .default({ total: 1, recipes: {} }),
       /** Milliseconds an idle browser stays open; 0 closes it after its last job. Default 600000. */
       idleMs: z.number().int().nonnegative().default(DEFAULT_IDLE_MS),
+      /** Milliseconds an idle interactive or extension tab stays open before reaping. Default 1800000. */
+      idleTabTimeoutMs: z.number().int().positive().optional(),
     })
     .default({ concurrency: { total: 1, recipes: {} }, idleMs: DEFAULT_IDLE_MS }),
   /** False sends no desktop notification when a guard needs you; `--notify` or `--no-notify` overrides it. Default true. */

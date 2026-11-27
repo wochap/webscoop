@@ -19,6 +19,8 @@ export interface DaemonServerOptions {
   startupGraceMs?: number;
   /** Replaces every job's `daemon.idleMs`. */
   idleMs?: number;
+  /** Idle interactive tab timeout in ms. Default 1800000. */
+  idleTabTimeoutMs?: number;
   /** Unclaimed extension capability token TTL in ms. Default 180000. */
   extensionClaimTtlMs?: number;
   /** Idle active extension tab timeout in ms. */
@@ -43,7 +45,11 @@ export class DaemonServer {
   private everSubmitted = false;
 
   constructor(private readonly opts: DaemonServerOptions) {
-    this.scheduler = new Scheduler({ onEmpty: () => this.maybeExit(), ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}) });
+    this.scheduler = new Scheduler({
+      onEmpty: () => this.maybeExit(),
+      ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}),
+      ...(opts.idleTabTimeoutMs !== undefined ? { idleTabTimeoutMs: opts.idleTabTimeoutMs } : {}),
+    });
     this.extensions = new ExtensionRegistry({
       onEmpty: () => this.maybeExit(),
       onAttached: () => {

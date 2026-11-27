@@ -428,4 +428,41 @@ describe('CLI tabs and daemon status formatters for attached extension tabs', ()
 
     await server.stop(true);
   });
+
+  it('forwards visual: false on --no-visual and hints caller token on stale refs', async () => {
+    const daemon = sharedDaemon();
+    const ioSetup = testIo({ daemon });
+    ioSetup.daemon!.spawn();
+    const server = daemon.server!;
+
+    const [extLink, serverLink] = linkPair();
+    server.accept(serverLink);
+    const seen = attachRpcResponder(extLink);
+    const { token } = await shareTab(extLink, {
+      browser: 'firefox',
+      mode: 'interactive',
+      scope: { kind: 'all' },
+      url: 'https://portal.example.test/orders',
+      title: 'Orders',
+    });
+
+    // Stale ref before outline hints the caller's capability token, not ext_1.
+    const ioStale = testIo({ daemon });
+    expect(await main(['tab', 'click', token, 'e1'], ioStale)).toBe(ExitCode.Error);
+    expect(ioStale.err()).toContain(`webscoop tab outline ${token}`);
+    expect(ioStale.err()).not.toContain('webscoop tab outline ext_1');
+
+    // --no-visual passes visual: false on click and fill RPCs.
+    const ioClick = testIo({ daemon });
+    expect(await main(['tab', 'click', token, 'css=#go', '--no-visual'], ioClick)).toBe(ExitCode.Ok);
+    const ioFill = testIo({ daemon });
+    expect(await main(['tab', 'fill', token, 'css=#q', 'abc', '--no-visual'], ioFill)).toBe(ExitCode.Ok);
+
+    const clickRpc = seen.find((op) => op.method === 'click');
+    const fillRpc = seen.find((op) => op.method === 'fill');
+    expect(clickRpc).toMatchObject({ method: 'click', visual: false, label: 'css=#go' });
+    expect(fillRpc).toMatchObject({ method: 'fill', visual: false, label: 'css=#q' });
+
+    await server.stop(true);
+  });
 });

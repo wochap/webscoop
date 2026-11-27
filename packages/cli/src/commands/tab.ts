@@ -29,7 +29,7 @@ export interface TabOutlineOptions extends TabCommonOptions {
   depth?: number;
 }
 
-export interface TabGetOptions extends TabCommonOptions {}
+export type TabGetOptions = TabCommonOptions;
 
 export interface TabBatchOptions extends TabCommonOptions {
   visual?: boolean;
@@ -46,7 +46,7 @@ export interface TabRouteOptions extends TabCommonOptions {
   abort?: boolean;
 }
 
-export interface TabUnrouteOptions extends TabCommonOptions {}
+export type TabUnrouteOptions = TabCommonOptions;
 
 export interface TabDownloadOptions extends TabCommonOptions {
   out: string;

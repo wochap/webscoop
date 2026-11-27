@@ -69,20 +69,38 @@ function detectBrowserFamily(): ExtensionBrowserFamily {
   return 'chrome';
 }
 
+const PRIMARY_AGENT_RPC_METHODS = new Set<ExtensionRpcOp['method']>([
+  'snapshot',
+  'read',
+  'click',
+  'fill',
+  'press',
+  'scroll',
+  'wait',
+  'goto',
+  'back',
+  'eval',
+]);
+
 function summarizeRpcAction(op: ExtensionRpcOp): string {
   switch (op.method) {
     case 'snapshot':
       return 'outline';
     case 'click':
-      return op.label ? `click "${op.label}"` : 'click';
+      return op.label ? `click "${op.label}"` : `click ${op.domRefId}`;
     case 'fill':
-      return op.label ? `fill "${op.label}"` : 'fill';
+      return op.label ? `fill "${op.label}"` : `fill ${op.domRefId}`;
     case 'press':
-      return `press ${op.key}`;
+      return op.label ? `press ${op.key} "${op.label}"` : `press ${op.key}`;
     case 'scroll':
       return `scroll ${op.direction}`;
     case 'read':
       return `get ${op.mode}`;
+    case 'wait':
+      if (op.text !== undefined) return `wait "${op.text}"`;
+      if (op.url !== undefined) return `wait ${op.url}`;
+      if (op.ms !== undefined) return `wait ${op.ms}ms`;
+      return 'wait';
     case 'goto':
       return 'goto';
     case 'back':
@@ -363,10 +381,57 @@ async function executeRpcOnTab(session: SharedTabSession, op: ExtensionRpcOp): P
     };
   }
 
-  session.commandCount += 1;
-  session.lastAction = summarizeRpcAction(op);
-  session.lastActionAt = Date.now();
-  pushSnapshotToTab(session.browserTabId);
+  if (PRIMARY_AGENT_RPC_METHODS.has(op.method)) {
+    session.commandCount += 1;
+    session.lastAction = summarizeRpcAction(op);
+    session.lastActionAt = Date.now();
+    pushSnapshotToTab(session.browserTabId);
+  }
+
+  if (op.method === 'wait' && op.url !== undefined) {
+    const timeoutMs = op.timeoutMs ?? 30_000;
+    const deadline = Date.now() + timeoutMs;
+    while (true) {
+      const current = await ext.tabs.get(session.browserTabId).catch(() => null);
+      if (!current) {
+        revokeLocallyAndNotify(session.browserTabId, 'tab-closed');
+        return { ok: false, error: 'browser tab was closed' };
+      }
+      const origin = parseHttpOrigin(current.url);
+      if (!origin || origin !== session.origin) {
+        revokeLocallyAndNotify(session.browserTabId, 'origin-changed', origin ?? current.url ?? 'unknown');
+        return {
+          ok: false,
+          code: 'ORIGIN_CHANGED',
+          error: `tab left its bound origin (${session.origin})`,
+        };
+      }
+      if ((current.url ?? '').includes(op.url)) {
+        const remainingForComplete = Math.max(100, deadline - Date.now());
+        const settled =
+          current.status === 'complete'
+            ? current
+            : await waitForTabComplete(session.browserTabId, remainingForComplete).catch(() => current);
+        const settledOrigin = parseHttpOrigin(settled.url);
+        if (!settledOrigin || settledOrigin !== session.origin) {
+          revokeLocallyAndNotify(session.browserTabId, 'origin-changed', settledOrigin ?? settled.url ?? 'unknown');
+          return {
+            ok: false,
+            code: 'ORIGIN_CHANGED',
+            error: `tab left its bound origin (${session.origin})`,
+          };
+        }
+        session.url = settled.url ?? current.url ?? session.url;
+        session.title = settled.title ?? current.title ?? session.title;
+        return { ok: true, result: { url: session.url, title: session.title, status: 200 } };
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return { ok: false, error: `timed out after ${timeoutMs} ms waiting for URL "${op.url}"` };
+      }
+      await new Promise((r) => setTimeout(r, Math.min(100, remaining)));
+    }
+  }
 
   if (op.method === 'goto') {
     const nextOrigin = parseHttpOrigin(op.url);

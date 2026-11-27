@@ -329,7 +329,7 @@ export function buildOutline(
 ): Outline {
   if (tree.type !== 'element') return emptyOutline();
   const options: OutlineOptions =
-    optionsOrSecrets && 'get' in optionsOrSecrets && typeof (optionsOrSecrets as any).get === 'function'
+    optionsOrSecrets && 'get' in optionsOrSecrets && typeof (optionsOrSecrets as Secrets).get === 'function'
       ? { secrets: optionsOrSecrets as Secrets }
       : ((optionsOrSecrets as OutlineOptions) ?? {});
   const secrets = options.secrets;

@@ -1,5 +1,6 @@
+import { accessSync, constants as fsConstants, existsSync } from 'node:fs';
 import { endianness } from 'node:os';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import {
   DEFAULT_CHROMIUM_EXTENSION_ID,
@@ -99,8 +100,40 @@ export function buildNativeManifest(
   return { ...base, allowed_origins: [origin] };
 }
 
+function findExecutableInPath(name: string, env: Record<string, string | undefined>): string | null {
+  const pathEnv = env.PATH;
+  if (!pathEnv) return null;
+  for (const entry of pathEnv.split(delimiter)) {
+    if (!entry) continue;
+    const candidate = resolve(entry, name);
+    if (!isAbsolute(candidate)) continue;
+    try {
+      accessSync(candidate, fsConstants.X_OK);
+      return candidate;
+    } catch {
+      // Not executable or missing; keep searching.
+    }
+  }
+  return null;
+}
+
 function defaultBinaryPath(io: CliIo): string {
   const programPath = io.daemon?.programPath ?? process.argv[1];
+  if (programPath && isAbsolute(programPath)) {
+    const dir = dirname(programPath);
+    const candidates = [
+      resolve(dir, 'webscoop-native-host'),
+      // Nix package layout: $out/lib/webscoop/dist/webscoop.js -> $out/bin/webscoop-native-host
+      resolve(dir, '../../../bin/webscoop-native-host'),
+      // Dev workspace layout: packages/cli/dist/webscoop.js -> packages/cli/bin/webscoop-native-host
+      resolve(dir, '../bin/webscoop-native-host'),
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  const fromPath = findExecutableInPath('webscoop-native-host', io.env);
+  if (fromPath) return fromPath;
   if (programPath && isAbsolute(programPath)) {
     return resolve(dirname(programPath), 'webscoop-native-host');
   }

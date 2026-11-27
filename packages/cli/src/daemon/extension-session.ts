@@ -159,12 +159,14 @@ export class RemoteExtensionSession implements InteractiveSession {
     return null;
   }
 
-  async click(ref: ElementRef): Promise<void> {
+  async click(ref: ElementRef, opts?: { visual?: boolean; label?: string }): Promise<void> {
     await this.ctx.callRpc({
       method: 'click',
       scope: this.ctx.getScope(),
       boundOrigin: this.ctx.getOrigin(),
       domRefId: this.domRefIdOf(ref),
+      ...(opts?.visual !== undefined ? { visual: opts.visual } : {}),
+      ...(opts?.label !== undefined ? { label: opts.label } : {}),
     });
   }
 
@@ -172,17 +174,19 @@ export class RemoteExtensionSession implements InteractiveSession {
     // No-op on synthetic extension session.
   }
 
-  async fill(ref: ElementRef, value: string, _opts?: FillOptions): Promise<void> {
+  async fill(ref: ElementRef, value: string, opts?: FillOptions & { visual?: boolean; label?: string }): Promise<void> {
     await this.ctx.callRpc({
       method: 'fill',
       scope: this.ctx.getScope(),
       boundOrigin: this.ctx.getOrigin(),
       domRefId: this.domRefIdOf(ref),
       value,
+      ...(opts?.visual !== undefined ? { visual: opts.visual } : {}),
+      ...(opts?.label !== undefined ? { label: opts.label } : {}),
     });
   }
 
-  async press(key: string, ref?: ElementRef): Promise<void> {
+  async press(key: string, ref?: ElementRef, opts?: { visual?: boolean; label?: string }): Promise<void> {
     const domRefId = ref ? this.domRefIdOf(ref) : undefined;
     await this.ctx.callRpc({
       method: 'press',
@@ -190,6 +194,8 @@ export class RemoteExtensionSession implements InteractiveSession {
       boundOrigin: this.ctx.getOrigin(),
       key,
       ...(domRefId ? { domRefId } : {}),
+      ...(opts?.visual !== undefined ? { visual: opts.visual } : {}),
+      ...(opts?.label !== undefined ? { label: opts.label } : {}),
     });
   }
 
@@ -279,28 +285,6 @@ export class RemoteExtensionSession implements InteractiveSession {
       boundOrigin: this.ctx.getOrigin(),
       domRefId: this.domRefIdOf(ref),
     });
-  }
-
-  async flashVisual(ref: ElementRef, label?: string): Promise<void> {
-    await this.ctx
-      .callRpc({
-        method: 'visual.flash',
-        boundOrigin: this.ctx.getOrigin(),
-        domRefId: this.domRefIdOf(ref),
-        ...(label !== undefined ? { label } : {}),
-      })
-      .catch(() => {});
-  }
-
-  async rippleVisual(x: number, y: number): Promise<void> {
-    await this.ctx
-      .callRpc({
-        method: 'visual.ripple',
-        boundOrigin: this.ctx.getOrigin(),
-        x,
-        y,
-      })
-      .catch(() => {});
   }
 
   async evaluate(source: string): Promise<unknown> {

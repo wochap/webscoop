@@ -275,6 +275,15 @@ describe.skipIf(!HAS_DISPLAY)('Chromium MV3 extension sidebar UI end-to-end', ()
       const activeView = await inspectExt(sw, tabId, '[data-ws="active-rw-view"]');
       expect(activeView.found).toBe(true);
 
+      const lastAction = await inspectExt(sw, tabId, '[data-ws="last-action"]');
+      expect(lastAction.found).toBe(true);
+      expect(lastAction.text).toContain('click');
+      expect(lastAction.text).not.toContain('pageInfo');
+
+      const cmdStats = await inspectExt(sw, tabId, '[data-ws="cmd-stats"]');
+      expect(cmdStats.found).toBe(true);
+      expect(cmdStats.text).toContain('2 cmds');
+
       const disconnectBtn = await inspectExt(sw, tabId, '[data-ws="disconnect-btn"]');
       expect(disconnectBtn.found).toBe(true);
       await page.mouse.click(

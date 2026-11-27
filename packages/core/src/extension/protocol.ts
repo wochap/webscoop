@@ -76,9 +76,7 @@ export type ExtensionRpcOp =
   | { method: 'pageText'; scope: ExtensionScope; boundOrigin: string }
   | { method: 'goto'; boundOrigin: string; url: string; timeoutMs?: number }
   | { method: 'back'; boundOrigin: string; timeoutMs?: number }
-  | { method: 'eval'; boundOrigin: string; expression: string }
-  | { method: 'visual.flash'; boundOrigin: string; domRefId: string; label?: string }
-  | { method: 'visual.ripple'; boundOrigin: string; x: number; y: number };
+  | { method: 'eval'; boundOrigin: string; expression: string };
 
 export interface ExtensionResolvedRef {
   domRefId: string;
@@ -102,8 +100,6 @@ export type ExtensionRpcResultMap = {
   goto: PageInfo;
   back: PageInfo;
   eval: unknown;
-  'visual.flash': void;
-  'visual.ripple': void;
 };
 
 /** Messages sent from the WebExtension (via `native-host`) to the daemon. */

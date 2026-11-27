@@ -307,7 +307,7 @@ export class ContentDomSession {
     }
   }
 
-  private prunedPageText(scope: ExtensionScope, joined: string): string {
+  private fullPrunedPageText(scope: ExtensionScope, joined: string): string {
     const root = this.doc.body ?? this.doc.documentElement;
     if (!root) return '';
     const tree = this.serializeElement(root, scope, joined, scope.kind !== 'whitelist');
@@ -318,7 +318,11 @@ export class ContentDomSession {
       else n.children.forEach(walk);
     };
     walk(tree);
-    return normalizeText(parts.join(' ')).slice(0, PAGE_TEXT_LIMIT);
+    return normalizeText(parts.join(' '));
+  }
+
+  private prunedPageText(scope: ExtensionScope, joined: string): string {
+    return this.fullPrunedPageText(scope, joined).slice(0, PAGE_TEXT_LIMIT);
   }
 
   async execute(op: ExtensionRpcOp): Promise<unknown> {
@@ -479,13 +483,38 @@ export class ContentDomSession {
       }
 
       case 'press': {
+        const joined = this.validateScopeSelectors(op.scope);
         let target: Element | null;
         if (op.domRefId) {
           const resolved = this.requireInScopeElement(op.domRefId, op.scope);
           target = resolved.el;
+          if (op.visual !== false) {
+            const rect = target.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              const labelText = op.label ?? describeElement(target);
+              this.visuals.flashRect(
+                {
+                  x: Math.round(rect.left),
+                  y: Math.round(rect.top),
+                  w: Math.round(rect.width),
+                  h: Math.round(rect.height),
+                },
+                `agent · press ${op.key} ${labelText}`,
+              );
+            }
+          }
           (target as HTMLElement).focus?.();
+        } else if (op.scope.kind === 'whitelist') {
+          const active = this.doc.activeElement;
+          if (!active || !this.isInScope(active, op.scope, joined)) {
+            throw new ScopeError('active element is outside the allowed whitelist DOM scope');
+          }
+          target = active;
         } else {
           target = this.doc.activeElement ?? this.doc.body ?? this.doc.documentElement;
+          if (target && !this.isInScope(target, op.scope, joined)) {
+            throw new ScopeError(`element ${describeElement(target)} is outside the allowed ${op.scope.kind} DOM scope`);
+          }
         }
         if (!target) return undefined;
         const win = this.doc.defaultView;
@@ -535,18 +564,36 @@ export class ContentDomSession {
           this.assertOrigin(op.boundOrigin);
         } else if (op.url !== undefined) {
           const deadline = Date.now() + timeoutMs;
-          while (Date.now() < deadline) {
+          let matched = false;
+          while (true) {
             this.assertOrigin(op.boundOrigin);
-            if (this.getHref().includes(op.url)) break;
-            await new Promise((r) => setTimeout(r, 100));
+            if (this.getHref().includes(op.url)) {
+              matched = true;
+              break;
+            }
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) break;
+            await new Promise((r) => setTimeout(r, Math.min(100, remaining)));
+          }
+          if (!matched) {
+            throw new Error(`timed out after ${timeoutMs} ms waiting for URL "${op.url}"`);
           }
         } else if (op.text !== undefined) {
           const joined = this.validateScopeSelectors(op.scope);
           const deadline = Date.now() + timeoutMs;
-          while (Date.now() < deadline) {
+          let matched = false;
+          while (true) {
             this.assertOrigin(op.boundOrigin);
-            if (this.prunedPageText(op.scope, joined).includes(op.text)) break;
-            await new Promise((r) => setTimeout(r, 100));
+            if (this.fullPrunedPageText(op.scope, joined).includes(op.text)) {
+              matched = true;
+              break;
+            }
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) break;
+            await new Promise((r) => setTimeout(r, Math.min(100, remaining)));
+          }
+          if (!matched) {
+            throw new Error(`timed out after ${timeoutMs} ms waiting for text "${op.text}"`);
           }
         }
         return {
@@ -556,30 +603,8 @@ export class ContentDomSession {
         };
       }
 
-      case 'visual.flash': {
-        const el = this.lookupElement(op.domRefId);
-        const rect = el.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          this.visuals.flashRect(
-            {
-              x: Math.round(rect.left),
-              y: Math.round(rect.top),
-              w: Math.round(rect.width),
-              h: Math.round(rect.height),
-            },
-            op.label,
-          );
-        }
-        return undefined;
-      }
-
-      case 'visual.ripple': {
-        this.visuals.ripple(op.x, op.y);
-        return undefined;
-      }
-
       default:
-        throw new Error(`unsupported content-script RPC method: ${op.method}`);
+        throw new Error(`unsupported content-script RPC method: ${(op as { method: string }).method}`);
     }
   }
 }

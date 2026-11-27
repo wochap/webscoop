@@ -185,12 +185,195 @@ describe('ContentDomSession scope pruning and DOM execution', () => {
     expect((doc.getElementById('agree') as HTMLInputElement).checked).toBe(true);
     expect((doc.getElementById('tier') as HTMLSelectElement).value).toBe('pro');
     expect(keyPressed).toBe('Enter');
+  });
 
-    // Visual ripple mounts closed-shadow-root <webscoop-visuals> without breaking snapshots.
-    await session.execute({ method: 'visual.ripple', boundOrigin: ORIGIN, x: 50, y: 50 });
+  it('mounts zero visuals when visual: false and exactly one flash/ripple when visual: true', async () => {
+    const { dom, doc, session } = createDom(`<!doctype html>
+      <html>
+        <body>
+          <button id="act">Action</button>
+          <input id="field" type="text" />
+        </body>
+      </html>`);
+    const scope = { kind: 'all' as const };
+
+    // Intercept closed shadow root attachment in JSDOM so we can inspect mounted visual elements.
+    let capturedShadow: ShadowRoot | null = null;
+    const origAttachShadow = dom.window.HTMLElement.prototype.attachShadow;
+    dom.window.HTMLElement.prototype.attachShadow = function (init: ShadowRootInit) {
+      const root = origAttachShadow.call(this, init);
+      if (this.tagName.toLowerCase() === 'webscoop-visuals') {
+        capturedShadow = root;
+      }
+      return root;
+    };
+
+    const mockRect = () =>
+      ({ left: 10, top: 20, width: 80, height: 30, right: 90, bottom: 50, x: 10, y: 20, toJSON: () => ({}) }) as DOMRect;
+    doc.getElementById('act')!.getBoundingClientRect = mockRect;
+    doc.getElementById('field')!.getBoundingClientRect = mockRect;
+
+    const btnRef = ((await session.execute({
+      method: 'resolve',
+      scope,
+      boundOrigin: ORIGIN,
+      candidate: { strategy: 'css', value: '#act', stability: 'stable' },
+    })) as ExtensionResolvedRef[])[0]!.domRefId;
+    const fieldRef = ((await session.execute({
+      method: 'resolve',
+      scope,
+      boundOrigin: ORIGIN,
+      candidate: { strategy: 'css', value: '#field', stability: 'stable' },
+    })) as ExtensionResolvedRef[])[0]!.domRefId;
+
+    // With visual: false (--no-visual), nothing is mounted.
+    await session.execute({ method: 'click', scope, boundOrigin: ORIGIN, domRefId: btnRef, visual: false });
+    await session.execute({ method: 'fill', scope, boundOrigin: ORIGIN, domRefId: fieldRef, value: 'hi', visual: false });
+    expect(doc.querySelector('webscoop-visuals')).toBeNull();
+    expect(capturedShadow).toBeNull();
+
+    // With visual: true on click, mounts closed-shadow-root <webscoop-visuals> with 1 flash and 1 ripple.
+    await session.execute({ method: 'click', scope, boundOrigin: ORIGIN, domRefId: btnRef, visual: true, label: '#act' });
     const host = doc.querySelector('webscoop-visuals');
     expect(host).not.toBeNull();
-    expect(host!.shadowRoot).toBeNull(); // closed shadow root!
+    expect(host!.shadowRoot).toBeNull();
+    expect(capturedShadow).not.toBeNull();
+    expect(capturedShadow!.querySelectorAll('.ws-visuals-flash')).toHaveLength(1);
+    expect(capturedShadow!.querySelectorAll('.ws-visuals-ripple')).toHaveLength(1);
+
+    // With visual: true on fill, adds 1 flash and no extra ripple.
+    await session.execute({ method: 'fill', scope, boundOrigin: ORIGIN, domRefId: fieldRef, value: 'ok', visual: true });
+    expect(capturedShadow!.querySelectorAll('.ws-visuals-flash')).toHaveLength(2);
+    expect(capturedShadow!.querySelectorAll('.ws-visuals-ripple')).toHaveLength(1);
+  });
+
+  it('enforces whitelist and blacklist scope on untargeted press (Enter)', async () => {
+    const { doc, session } = createDom(`<!doctype html>
+      <html>
+        <body>
+          <form id="outside-form">
+            <input id="outside-input" type="text" />
+          </form>
+          <section id="allowed">
+            <form id="inside-form">
+              <input id="inside-input" type="text" />
+            </form>
+          </section>
+          <aside class="blocked">
+            <form id="blocked-form">
+              <input id="blocked-input" type="text" />
+            </form>
+          </aside>
+        </body>
+      </html>`);
+
+    const wireForm = (formId: string, inputId: string) => {
+      let keydowns = 0;
+      let submits = 0;
+      const input = doc.getElementById(inputId) as HTMLInputElement;
+      const form = doc.getElementById(formId) as HTMLFormElement;
+      input.addEventListener('keydown', () => {
+        keydowns += 1;
+      });
+      form.requestSubmit = () => {
+        submits += 1;
+      };
+      return {
+        input,
+        get keydowns() {
+          return keydowns;
+        },
+        get submits() {
+          return submits;
+        },
+      };
+    };
+
+    const outside = wireForm('outside-form', 'outside-input');
+    const inside = wireForm('inside-form', 'inside-input');
+    const blocked = wireForm('blocked-form', 'blocked-input');
+
+    const whitelist = { kind: 'whitelist' as const, selectors: ['#allowed'] };
+    const blacklist = { kind: 'blacklist' as const, selectors: ['.blocked'] };
+
+    // Focus outside whitelist -> rejects with ScopeError, no keydown or submit.
+    outside.input.focus();
+    await expect(
+      session.execute({ method: 'press', scope: whitelist, boundOrigin: ORIGIN, key: 'Enter' }),
+    ).rejects.toThrow(ScopeError);
+    expect(outside.keydowns).toBe(0);
+    expect(outside.submits).toBe(0);
+
+    // Focus inside blacklist -> rejects with ScopeError, no keydown or submit.
+    blocked.input.focus();
+    await expect(
+      session.execute({ method: 'press', scope: blacklist, boundOrigin: ORIGIN, key: 'Enter' }),
+    ).rejects.toThrow(ScopeError);
+    expect(blocked.keydowns).toBe(0);
+    expect(blocked.submits).toBe(0);
+
+    // Focus inside whitelist -> succeeds and fires keydown + submit.
+    inside.input.focus();
+    await session.execute({ method: 'press', scope: whitelist, boundOrigin: ORIGIN, key: 'Enter' });
+    expect(inside.keydowns).toBe(1);
+    expect(inside.submits).toBe(1);
+  });
+
+  it('wait --text searches past 4000 chars, respects scope, and rejects on timeout; wait --url rejects on timeout', async () => {
+    const padding = 'lorem ipsum '.repeat(450); // > 5000 chars
+    const { session } = createDom(`<!doctype html>
+      <html>
+        <body>
+          <main id="content">
+            <p>${padding}</p>
+            <p>FAR_DOWN_MARKER_999</p>
+          </main>
+          <aside class="secret"><p>BLACKLISTED_TEXT_777</p></aside>
+        </body>
+      </html>`);
+
+    // Finds text past 4000 characters in scope.
+    const found = await session.execute({
+      method: 'wait',
+      scope: { kind: 'whitelist', selectors: ['#content'] },
+      boundOrigin: ORIGIN,
+      text: 'FAR_DOWN_MARKER_999',
+      timeoutMs: 250,
+    });
+    expect(found).toMatchObject({ status: 200 });
+
+    // Ignores blacklisted text and rejects on timeout.
+    await expect(
+      session.execute({
+        method: 'wait',
+        scope: { kind: 'blacklist', selectors: ['.secret'] },
+        boundOrigin: ORIGIN,
+        text: 'BLACKLISTED_TEXT_777',
+        timeoutMs: 120,
+      }),
+    ).rejects.toThrow(/timed out/i);
+
+    // Rejects on timeout when text outside whitelist never appears in scope.
+    await expect(
+      session.execute({
+        method: 'wait',
+        scope: { kind: 'whitelist', selectors: ['#content'] },
+        boundOrigin: ORIGIN,
+        text: 'BLACKLISTED_TEXT_777',
+        timeoutMs: 120,
+      }),
+    ).rejects.toThrow(/timed out/i);
+
+    // Rejects on timeout when URL never matches.
+    await expect(
+      session.execute({
+        method: 'wait',
+        scope: { kind: 'all' },
+        boundOrigin: ORIGIN,
+        url: '/never-arrives',
+        timeoutMs: 120,
+      }),
+    ).rejects.toThrow(/timed out/i);
   });
 
   it('rejects any RPC with ORIGIN_CHANGED when document origin mismatches boundOrigin', async () => {

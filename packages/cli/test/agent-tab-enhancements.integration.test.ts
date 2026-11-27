@@ -64,10 +64,10 @@ describe('End-to-End Agent Tab Enhancements Integration Test (Task 4.1)', () => 
     const ioTabs = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, daemon });
     const codeTabs = await main(['tabs', '--json'], ioTabs);
     expect(codeTabs).toBe(ExitCode.Ok);
-    const tabsList = JSON.parse(ioTabs.out());
+    const tabsList = JSON.parse(ioTabs.out()) as Array<{ label?: string }>;
     expect(tabsList).toHaveLength(2);
-    expect(tabsList.some((t: any) => t.label === 'calm')).toBe(true);
-    expect(tabsList.some((t: any) => t.label === 'upbeat')).toBe(true);
+    expect(tabsList.some((t) => t.label === 'calm')).toBe(true);
+    expect(tabsList.some((t) => t.label === 'upbeat')).toBe(true);
 
     // 3. Inspect page structure on "calm" using scoped, indented outline with -i and -s
     const ioOutline = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, daemon });

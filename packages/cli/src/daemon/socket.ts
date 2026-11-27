@@ -2,9 +2,10 @@ import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, createWriteStream, mkdirSync, openSync, unlinkSync } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
 import { dirname } from 'node:path';
+import { loadConfig } from '../config';
 import type { CliIo } from '../context';
 import { acquireProfileLock } from '../lock';
-import type { Env } from '../paths';
+import { resolvePaths, type Env } from '../paths';
 import { encode, LineDecoder, type ClientLink, type Link, type Message, type ServerLink } from './protocol';
 import { DaemonServer } from './server';
 
@@ -84,6 +85,8 @@ export interface ServeOptions {
  * once when another daemon holds the socket's lock.
  */
 export async function serveDaemon(opts: ServeOptions): Promise<boolean> {
+  const config = await loadConfig(resolvePaths(opts.base.env, opts.base.homedir)).catch(() => null);
+  const idleTabTimeoutMs = config?.daemon.idleTabTimeoutMs;
   const dir = dirname(opts.socketPath);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
@@ -102,7 +105,16 @@ export async function serveDaemon(opts: ServeOptions): Promise<boolean> {
   const log = createWriteStream(opts.logPath, { flags: 'a', mode: 0o600 });
   let finish!: () => void;
   const finished = new Promise<void>((resolve) => (finish = resolve));
-  const daemon = new DaemonServer({ base: opts.base, version: opts.version, programPath: opts.programPath, log, onExit: () => finish() });
+  const daemon = new DaemonServer({
+    base: opts.base,
+    version: opts.version,
+    programPath: opts.programPath,
+    log,
+    onExit: () => finish(),
+    ...(idleTabTimeoutMs !== undefined
+      ? { idleTabTimeoutMs, extensionIdleTimeoutMs: idleTabTimeoutMs }
+      : {}),
+  });
   const server = createServer((socket) => daemon.accept(socketLink(socket) as ServerLink));
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

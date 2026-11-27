@@ -897,7 +897,7 @@ export class PlaywrightSession implements InteractiveSession {
 
   private readonly activeRoutes = new Set<string>();
 
-  async route(pattern: string, action: 'abort'): Promise<void> {
+  async route(pattern: string, _action: 'abort'): Promise<void> {
     this.activeRoutes.add(pattern);
     await this.page.route(pattern, (r) => r.abort());
   }

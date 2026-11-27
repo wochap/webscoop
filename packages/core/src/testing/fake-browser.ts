@@ -668,7 +668,7 @@ export class FakeSession implements Session {
 
   readonly routes = new Set<string>();
 
-  async route(pattern: string, action: 'abort'): Promise<void> {
+  async route(pattern: string, _action: 'abort'): Promise<void> {
     this.routes.add(pattern);
   }
 

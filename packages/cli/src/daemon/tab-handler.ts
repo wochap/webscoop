@@ -29,17 +29,18 @@ import { BROWSER_PID_DEADLINE_MS } from '../commands/run';
 export async function resolveTarget(
   tab: InteractiveTab,
   targetStr: string,
+  displayTabId = tab.tabId,
 ): Promise<{ ref: ElementRef; node?: AnnotatedNode }> {
   const trimmed = targetStr.trim();
   const refMatch = trimmed.match(/^\[?(e\d+)\]?$/);
   if (refMatch) {
     const refKey = refMatch[1]!;
     if (!tab.lastOutline) {
-      throw new Error(`stale reference ${refKey}: no outline cached; run \`webscoop tab outline ${tab.tabId}\` first`);
+      throw new Error(`stale reference ${refKey}: no outline cached; run \`webscoop tab outline ${displayTabId}\` first`);
     }
     const node = tab.lastOutline.node(refKey);
     if (!node) {
-      throw new Error(`stale reference ${refKey}: element not in cached outline; run \`webscoop tab outline ${tab.tabId}\``);
+      throw new Error(`stale reference ${refKey}: element not in cached outline; run \`webscoop tab outline ${displayTabId}\``);
     }
     let elementRef: ElementRef | null;
     if (node.domRefId && tab.session instanceof RemoteExtensionSession) {
@@ -48,7 +49,7 @@ export async function resolveTarget(
       elementRef = await refForNode(tab.session, node).catch(() => null);
     }
     if (!elementRef) {
-      throw new Error(`stale reference ${refKey}: DOM has changed or navigated; run \`webscoop tab outline ${tab.tabId}\``);
+      throw new Error(`stale reference ${refKey}: DOM has changed or navigated; run \`webscoop tab outline ${displayTabId}\``);
     }
     return { ref: elementRef, node };
   }
@@ -161,6 +162,11 @@ export function parseBatchAction(tabId: string, actionStr: string): TabActionReq
   }
 }
 
+interface PlaywrightLikePage {
+  waitForURL?: (url: string, opts: { timeout: number }) => Promise<void>;
+  locator?: (selector: string) => { first(): { waitFor(opts: { timeout: number }): Promise<void> } };
+}
+
 async function executeWaitOnTab(tab: InteractiveTab, req: { text?: string; url?: string; ms?: number; timeoutMs?: number }): Promise<void> {
   const timeout = req.timeoutMs ?? 30_000;
   if (req.ms !== undefined) {
@@ -169,7 +175,7 @@ async function executeWaitOnTab(tab: InteractiveTab, req: { text?: string; url?:
     if (tab.session.wait) {
       await tab.session.wait({ url: req.url, timeoutMs: timeout });
     } else {
-      const page = (tab.session as any).page;
+      const page = (tab.session as { page?: PlaywrightLikePage }).page;
       if (page?.waitForURL) {
         await page.waitForURL(req.url, { timeout });
       } else {
@@ -185,7 +191,7 @@ async function executeWaitOnTab(tab: InteractiveTab, req: { text?: string; url?:
     if (tab.session.wait) {
       await tab.session.wait({ text: req.text, timeoutMs: timeout });
     } else {
-      const page = (tab.session as any).page;
+      const page = (tab.session as { page?: PlaywrightLikePage }).page;
       if (page?.locator) {
         await page.locator(`text=${req.text}`).first().waitFor({ timeout });
       } else {
@@ -271,13 +277,6 @@ export function checkExtensionCapability(entry: AttachedExtensionTab, req: TabAc
 
 async function showVisualFlash(tab: InteractiveTab, ref: ElementRef, label: string, ripple = false): Promise<void> {
   if (tab.session instanceof RemoteExtensionSession) {
-    await tab.session.flashVisual(ref, label);
-    if (ripple) {
-      const geom = await tab.session.geometry(ref).catch(() => ({ x: 0, y: 0, w: 0, h: 0 }));
-      if (geom.w > 0 && geom.h > 0) {
-        await tab.session.rippleVisual(geom.x + geom.w / 2, geom.y + geom.h / 2);
-      }
-    }
     return;
   }
   await flashElement(tab.session, ref, label);
@@ -293,6 +292,7 @@ async function executeTabOperation(
   tab: InteractiveTab,
   req: TabActionRequest,
   visualOverride?: boolean,
+  displayTabId = tab.tabId,
 ): Promise<TabActionResponse> {
   switch (req.type) {
     case 'tab.goto': {
@@ -371,7 +371,7 @@ async function executeTabOperation(
     }
 
     case 'tab.html': {
-      const { ref, node } = await resolveTarget(tab, req.target);
+      const { ref, node } = await resolveTarget(tab, req.target, displayTabId);
       let html: string;
       if (node) {
         html = outerHtml(node as AnnotatedNode).slice(0, 2000);
@@ -382,7 +382,7 @@ async function executeTabOperation(
     }
 
     case 'tab.get': {
-      const { ref } = await resolveTarget(tab, req.target);
+      const { ref } = await resolveTarget(tab, req.target, displayTabId);
       let value: string;
       if (req.mode === 'attr') {
         if (!req.attr) throw new Error('attribute name is required for get attr');
@@ -391,9 +391,10 @@ async function executeTabOperation(
         if (tab.session instanceof RemoteExtensionSession) {
           value = await tab.session.readValue(ref);
         } else {
-          const loc = (ref as { locator?: { evaluate: (fn: (el: any) => string) => Promise<string> } }).locator;
+          type ValuedElement = { value?: unknown; getAttribute(name: string): string | null };
+          const loc = (ref as { locator?: { evaluate: (fn: (el: ValuedElement) => string) => Promise<string> } }).locator;
           if (loc) {
-            value = await loc.evaluate((el: any) => el.value !== undefined ? String(el.value) : (el.getAttribute('value') ?? ''));
+            value = await loc.evaluate((el: ValuedElement) => (el.value !== undefined ? String(el.value) : (el.getAttribute('value') ?? '')));
           } else {
             value = await tab.session.read(ref, { mode: 'text', attr: 'value' });
           }
@@ -405,12 +406,16 @@ async function executeTabOperation(
     }
 
     case 'tab.click': {
-      const { ref } = await resolveTarget(tab, req.target);
+      const { ref } = await resolveTarget(tab, req.target, displayTabId);
       const isVisual = visualOverride ?? req.visual ?? tab.visual;
-      if (isVisual) {
-        await showVisualFlash(tab, ref, req.target, true);
+      if (tab.session instanceof RemoteExtensionSession) {
+        await tab.session.click(ref, { visual: isVisual, label: req.target });
+      } else {
+        if (isVisual) {
+          await showVisualFlash(tab, ref, req.target, true);
+        }
+        await tab.session.click(ref);
       }
-      await tab.session.click(ref);
       const info = await tab.session.settle({ timeoutMs: req.timeoutMs ?? 30_000 });
       tab.title = info.title;
       tab.outlineUrl = info.url;
@@ -428,12 +433,16 @@ async function executeTabOperation(
     }
 
     case 'tab.fill': {
-      const { ref } = await resolveTarget(tab, req.target);
+      const { ref } = await resolveTarget(tab, req.target, displayTabId);
       const isVisual = visualOverride ?? req.visual ?? tab.visual;
-      if (isVisual) {
-        await showVisualFlash(tab, ref, `fill ${req.target}`);
+      if (tab.session instanceof RemoteExtensionSession) {
+        await tab.session.fill(ref, req.value, { visual: isVisual, label: req.target });
+      } else {
+        if (isVisual) {
+          await showVisualFlash(tab, ref, `fill ${req.target}`);
+        }
+        await tab.session.fill(ref, req.value);
       }
-      await tab.session.fill(ref, req.value);
       const info = await tab.session.settle({ timeoutMs: req.timeoutMs ?? 30_000 });
       tab.title = info.title;
       tab.outlineUrl = info.url;
@@ -448,15 +457,19 @@ async function executeTabOperation(
 
     case 'tab.press': {
       let ref: ElementRef | undefined;
+      const isVisual = visualOverride ?? req.visual ?? tab.visual;
       if (req.target) {
-        const resolved = await resolveTarget(tab, req.target);
+        const resolved = await resolveTarget(tab, req.target, displayTabId);
         ref = resolved.ref;
-        const isVisual = visualOverride ?? req.visual ?? tab.visual;
-        if (isVisual) {
+        if (isVisual && !(tab.session instanceof RemoteExtensionSession)) {
           await showVisualFlash(tab, ref, `press ${req.key}`);
         }
       }
-      await tab.session.press(req.key, ref);
+      if (tab.session instanceof RemoteExtensionSession) {
+        await tab.session.press(req.key, ref, { visual: isVisual, label: req.target });
+      } else {
+        await tab.session.press(req.key, ref);
+      }
       const info = await tab.session.settle({ timeoutMs: req.timeoutMs ?? 30_000 });
       tab.title = info.title;
       tab.outlineUrl = info.url;
@@ -532,7 +545,7 @@ async function executeTabOperation(
     case 'tab.download': {
       const since = tab.session.downloadMark();
       if (req.target) {
-        const { ref } = await resolveTarget(tab, req.target);
+        const { ref } = await resolveTarget(tab, req.target, displayTabId);
         const isVisual = visualOverride ?? req.visual ?? tab.visual;
         if (isVisual) {
           await flashElement(tab.session, ref, `download ${req.target}`);
@@ -576,7 +589,7 @@ async function executeTabOperation(
     }
 
     default:
-      throw new Error(`unsupported operation in tab: ${(req as any).type}`);
+      throw new Error(`unsupported operation in tab: ${(req as { type: string }).type}`);
   }
 }
 
@@ -685,6 +698,7 @@ export async function handleTabAction(
         if (!tab) return { type: 'tab.error', message: `tab not found: ${req.tabId}`, exitCode: 1 };
         if (extEntry) extensions!.claim(extEntry);
         return await runWithTabLock(tab, async () => {
+          const displayTabId = extEntry ? req.tabId : tab.tabId;
           const results: TabActionResponse[] = [];
           for (const actionStr of req.actions) {
             try {
@@ -695,7 +709,7 @@ export async function handleTabAction(
                   return { type: 'tab.batch', tabId: tab.tabId, results, error: denied };
                 }
               }
-              const res = await executeTabOperation(tab, subReq, req.visual);
+              const res = await executeTabOperation(tab, subReq, req.visual, displayTabId);
               results.push(res);
               if (res.type === 'tab.error') {
                 return { type: 'tab.batch', tabId: tab.tabId, results, error: res.message };
@@ -735,7 +749,9 @@ export async function handleTabAction(
           const denied = checkExtensionCapability(extRes.entry, req);
           if (denied) return { type: 'tab.error', message: denied, exitCode: 1 };
           extensions!.claim(extRes.entry);
-          return await runWithTabLock(extRes.entry.interactiveTab, () => executeTabOperation(extRes.entry.interactiveTab, req));
+          return await runWithTabLock(extRes.entry.interactiveTab, () =>
+            executeTabOperation(extRes.entry.interactiveTab, req, undefined, req.tabId),
+          );
         }
         const found = scheduler.getTab(req.tabId);
         if (!found) return { type: 'tab.error', message: `tab not found: ${req.tabId}`, exitCode: 1 };

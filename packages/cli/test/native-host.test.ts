@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
@@ -111,6 +112,22 @@ describe('native messaging framing', () => {
 });
 
 describe('native-host unmocked subprocess smoke tests', () => {
+  it('prints a valid existing default binary path without --binary', async () => {
+    const child = spawn(process.execPath, [DIST_CLI, 'native-host', '--print-manifest', 'firefox'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8');
+    });
+    const exitCode = await new Promise<number | null>((resolve) => child.once('exit', resolve));
+    expect(exitCode).toBe(0);
+    const manifest = JSON.parse(stdout) as { path: string; name: string };
+    expect(manifest.name).toBe(NATIVE_HOST_NAME);
+    expect(manifest.path).toBe(NATIVE_WRAPPER);
+    expect(existsSync(manifest.path)).toBe(true);
+  });
+
   it('accepts positional browser args and exits 0 on immediate stdin EOF', async () => {
     const child = spawn(process.execPath, [DIST_CLI, 'native-host', '/tmp/dev.wochap.webscoop.json', DEFAULT_FIREFOX_EXTENSION_ID], {
       stdio: ['pipe', 'pipe', 'pipe'],

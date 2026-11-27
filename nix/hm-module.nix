@@ -96,6 +96,7 @@ in
             recipes = nullable (types.attrsOf types.ints.positive) "Per-recipe job limits, by recipe name.";
           };
           idleMs = nullable types.ints.unsigned "Milliseconds an idle browser stays open (default 600000); 0 closes it after its last job.";
+          idleTabTimeoutMs = nullable types.ints.positive "Milliseconds an idle interactive or extension tab stays open before reaping (default 1800000).";
         };
       };
       default = { };
