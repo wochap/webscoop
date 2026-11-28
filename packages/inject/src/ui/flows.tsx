@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type ReactN
 import { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, STEP_KINDS, popupClosedReason, templateVariables, type AgentSubmit, type Draft, type DraftFlow, type DraftStep, type StepPatch, type VarValue } from '@webscoop/core/page';
 import type { StepRef } from '../store';
 import { useActions, useSnapshot } from './context';
+import { Dropdown, type DropdownOption } from './dropdown';
 import { ZeroMatchWarning } from './fields';
 import { dropIndex, lineClass, rowHeader, useDragList, type DragRowState } from './drag';
 import { FrameBadge } from './frame';
@@ -53,19 +54,41 @@ const SUBMIT_TEXT: Record<AgentSubmit, string> = {
   stop: 'stops before a submit (dry run)',
 };
 
+const STEP_KIND_HINT: Record<StepKind, string> = {
+  click: 'click element',
+  fill: 'type or select',
+  press: 'press a key',
+  wait: 'pause ms',
+  'await-user': 'wait for user',
+  download: 'save file',
+  agent: 'LLM goal',
+};
+
+const STEP_KIND_OPTIONS: readonly DropdownOption<StepKind>[] = STEP_KINDS.map((k) => ({
+  value: k,
+  glyph: <Icon name={KIND_ICON[k]} size={12} />,
+  name: k,
+  hint: STEP_KIND_HINT[k],
+}));
+
 export function KindSelect({ value, onChange }: { value: StepKind; onChange: (kind: StepKind) => void }) {
   return (
-    <span className={`ws-step-kind-wrap${value === 'await-user' ? ' ws-select-await' : ''}`} data-kind={value}>
-      <Icon name={KIND_ICON[value]} size={11} className="ws-step-kind-icon" />
-      <select className={`ws-step-kind-select${value === 'await-user' ? ' ws-select-await' : ''}`} value={value} aria-label="Step kind" onChange={(e) => onChange(e.target.value as StepKind)} data-ws="step-kind">
-        {STEP_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {k}
-          </option>
-        ))}
-      </select>
-      <Icon name="caret-down" size={9} className="ws-step-kind-caret" />
-    </span>
+    <Dropdown
+      value={value}
+      options={STEP_KIND_OPTIONS}
+      onChange={onChange}
+      label="Step kind"
+      testId="step-kind"
+      width={200}
+      className={`ws-step-kind-btn${value === 'await-user' ? ' ws-select-await' : ''}`}
+      renderTrigger={() => (
+        <>
+          <Icon name={KIND_ICON[value]} size={12} className="ws-step-kind-icon" />
+          <span className="ws-step-kind-label">{value}</span>
+          <Icon name="caret-down" size={8} className="ws-step-kind-caret" />
+        </>
+      )}
+    />
   );
 }
 

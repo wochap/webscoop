@@ -481,9 +481,10 @@ export function CaptureEditor({ draft, editor }: { draft: Draft; editor: Capture
   return (
     <div className="ws-card ws-col ws-capture-editor" onKeyDown={onKeyDown} data-ws="capture-editor" data-mode={editor.mode}>
       <span className="ws-row">
+        <Icon name="broadcast" size={13} className="ws-capture-live-icon" />
         <span className="ws-title">{existing ? `Edit ${existing.name}` : 'New capture'}</span>
         <span className="ws-spacer" />
-        <span className="ws-active-dot ws-active-dot-on" title="Listening" />
+        <span className="ws-live-dot" title="Listening" />
         <span className="ws-meta">live</span>
       </span>
       {editor.mode === 'new' && (
@@ -564,13 +565,13 @@ export function CaptureEditor({ draft, editor }: { draft: Draft; editor: Capture
       <div className="ws-edit-line">
         <span className="ws-edit-label">count</span>
         <span className="ws-stepper" data-ws="capture-count">
-          <button type="button" className="ws-btn ws-btn-sm" aria-label="Fewer" disabled={count <= 1} onClick={() => setCount(count - 1)} data-ws="capture-count-minus">
+          <button type="button" className="ws-stepper-btn" aria-label="Fewer" disabled={count <= 1} onClick={() => setCount(count - 1)} data-ws="capture-count-minus">
             −
           </button>
-          <span className="ws-num" data-ws="capture-count-value">
+          <span className="ws-stepper-val" data-ws="capture-count-value">
             {count}
           </span>
-          <button type="button" className="ws-btn ws-btn-sm" aria-label="More" onClick={() => setCount(count + 1)} data-ws="capture-count-plus">
+          <button type="button" className="ws-stepper-btn" aria-label="More" onClick={() => setCount(count + 1)} data-ws="capture-count-plus">
             +
           </button>
         </span>

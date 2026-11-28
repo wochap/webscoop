@@ -278,11 +278,15 @@ describe('variable kinds', () => {
 
   it('marks a variable secret, changes its type, and asks the host to check a path', () => {
     const p = renderPanel(baseState(draft()));
-    fireEvent.change(p.q('var-kind-period')!, { target: { value: 'secret' } });
+    const chooseKind = (value: string) => {
+      fireEvent.click(p.q('var-kind-period')!);
+      fireEvent.click(document.querySelector(`[data-ws="var-kind-period-option"][data-value="${value}"]`)!);
+    };
+    chooseKind('secret');
     expect(p.sent).toContainEqual({ kind: 'draft.setVarKind', name: 'period', secret: true, type: 'string', raw: false });
-    fireEvent.change(p.q('var-kind-period')!, { target: { value: 'path' } });
+    chooseKind('path');
     expect(p.sent).toContainEqual({ kind: 'draft.setVarKind', name: 'period', secret: false, type: 'path', raw: false });
-    fireEvent.change(p.q('var-kind-period')!, { target: { value: 'raw' } });
+    chooseKind('raw');
     expect(p.sent).toContainEqual({ kind: 'draft.setVarKind', name: 'period', secret: false, type: 'string', raw: true });
     expect(p.sent).toContainEqual({ kind: 'vars.checkPath', name: 'video' });
   });

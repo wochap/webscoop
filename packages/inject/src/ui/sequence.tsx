@@ -2,6 +2,7 @@ import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { STOP_RULES, type BlockPath, type Draft, type DraftBlock, type DraftInnerBlock, type DraftPagination, type PaginationPatch, type SequenceError } from '@webscoop/core/page';
 import { useActions, useSnapshot } from './context';
 import { dropIndex, lineClass, rowHeader, useDragList, type DragRowState } from './drag';
+import { Dropdown, type DropdownOption } from './dropdown';
 import { Segmented } from './flows';
 import { CaptureWaitLine } from './captures';
 import { Icon } from './icons';
@@ -124,14 +125,17 @@ function PaginateSettings({ draft, pagination }: { draft: Draft; pagination: Dra
       </div>
       <div className="ws-edit-line">
         <span className="ws-edit-label">drives</span>
-        <select className="ws-select" aria-label="Driving table" value={pagination.table ?? ''} onChange={(e) => update({ table: e.target.value === '' ? null : e.target.value })} data-ws="paginate-table">
-          <option value="">first item table</option>
-          {itemTables.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <Dropdown
+          value={pagination.table ?? ''}
+          options={[
+            { value: '', glyph: <Icon name="rows" size={12} />, name: 'first item table' },
+            ...itemTables.map((name): DropdownOption<string> => ({ value: name, glyph: <Icon name="rows" size={12} />, name })),
+          ]}
+          onChange={(v) => update({ table: v === '' ? null : v })}
+          label="Driving table"
+          testId="paginate-table"
+          width={190}
+        />
       </div>
       <div className="ws-row">
         <span className="ws-spacer" />

@@ -51,7 +51,8 @@ describe('sequence section', () => {
     expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { limit: 'all' } });
     fireEvent.click(p.q('paginate-stop-first-item-repeats')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { stopRules: ['no-new-items', 'first-item-repeats'] } });
-    fireEvent.change(p.q('paginate-table')!, { target: { value: '' } });
+    fireEvent.click(p.q('paginate-table')!);
+    fireEvent.click(document.querySelector('[data-ws="paginate-table-option"][data-value=""]')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { table: null } });
     fireEvent.click(p.q('paginate-remove')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.clearPagination' });

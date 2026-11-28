@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import { describeUrlDiff, encodeValue, fillTemplate, templateParts, templateVariables, urlDiff, type DescriptionTarget, type Draft, type RecorderState, type VarValue } from '@webscoop/core/page';
 import { useActions } from './context';
+import { Dropdown, type DropdownOption } from './dropdown';
 import { Icon } from './icons';
 import { Toggle } from './items';
 import { Section } from './section';
@@ -208,6 +209,13 @@ const KIND_ICON: Record<ShownAs, 'text-aa' | 'brackets-angle' | 'eye-slash' | 'f
   external: 'lock-simple',
 };
 
+const VAR_KIND_OPTIONS: readonly DropdownOption<Exclude<ShownAs, 'external'>>[] = [
+  { value: 'text', glyph: <Icon name="text-aa" size={12} />, name: 'text', hint: 'encoded in URL' },
+  { value: 'raw', glyph: <Icon name="brackets-angle" size={12} />, name: 'raw', hint: 'not encoded' },
+  { value: 'secret', glyph: <Icon name="eye-slash" size={12} />, name: 'secret', hint: 'masked, never saved' },
+  { value: 'path', glyph: <Icon name="file" size={12} />, name: 'path', hint: 'local file path' },
+];
+
 /**
  * One variable: name, value, how it is shown (text, secret, path, or
  * external), description, remove, and where it is used. Removing a used
@@ -305,25 +313,22 @@ export function VarTableRow({
               external
             </span>
           ) : (
-            <span className={`ws-var-kind-wrap ws-var-kind-${kind}`}>
-              <Icon name={KIND_ICON[kind]} size={11} className="ws-var-kind-icon" />
-              <select
-                className={`ws-var-kind ws-var-kind-${kind}`}
-                value={kind}
-                aria-label={`${name} shown as`}
-                data-ws={`var-kind-${name}`}
-                onChange={(e) => {
-                  const to = e.target.value as ShownAs;
-                  void actions.send({ kind: 'draft.setVarKind', name, secret: to === 'secret', type: to === 'path' ? 'path' : 'string', raw: to === 'raw' });
-                }}
-              >
-                <option value="text">text</option>
-                <option value="raw">raw</option>
-                <option value="secret">secret</option>
-                <option value="path">path</option>
-              </select>
-              <Icon name="caret-down" size={10} className="ws-var-kind-caret" />
-            </span>
+            <Dropdown
+              value={kind}
+              options={VAR_KIND_OPTIONS}
+              onChange={(to) => void actions.send({ kind: 'draft.setVarKind', name, secret: to === 'secret', type: to === 'path' ? 'path' : 'string', raw: to === 'raw' })}
+              label={`${name} shown as`}
+              testId={`var-kind-${name}`}
+              width={200}
+              className={`ws-var-kind-btn ws-var-kind-${kind}`}
+              renderTrigger={() => (
+                <>
+                  <Icon name={KIND_ICON[kind]} size={11} className="ws-var-kind-icon" />
+                  <span className="ws-var-kind-label">{kind}</span>
+                  <Icon name="caret-down" size={8} className="ws-var-kind-caret" />
+                </>
+              )}
+            />
           )}
           <button
             type="button"
