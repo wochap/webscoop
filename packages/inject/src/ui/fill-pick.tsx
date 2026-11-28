@@ -54,18 +54,23 @@ export function FillPick({ fill, flowName, disabled = false }: { fill: FillPrevi
   return (
     <div className="ws-col ws-fill-pick" data-ws="pick-fill">
       <div className="ws-row ws-fill-head">
-        <span className="ws-label">Add to flow</span>
-        <span className="ws-meta">into {flowName ?? 'a new flow'}</span>
-        <span className="ws-spacer" />
-        <span className="ws-badge" data-ws="pick-fill-kind">
-          fill · {KIND_LABELS[fill.kind]}
+        <span className="ws-caps">Add to flow</span>
+        <span className="ws-meta ws-row">
+          into <span className="ws-fill-flow-dot" />
+          <span className="ws-mono-sm">{flowName ?? 'a new flow'}</span>
         </span>
       </div>
       {fill.kind === 'file' ? (
         <>
           <div className="ws-row ws-fill-value">
-            <code className="ws-chip-var" data-ws="pick-fill-var">{`{${name}}`}</code>
-            <span className="ws-meta">path typed in the variables list</span>
+            <span className="ws-fill-kind-pill" data-ws="pick-fill-kind">
+              fill · {KIND_LABELS[fill.kind]}
+            </span>
+            <div className="ws-row ws-fill-file-box">
+              <Icon name="file" size={12} />
+              <code className="ws-chip-var" data-ws="pick-fill-var">{`{${name}}`}</code>
+              <span className="ws-meta ws-ellipsis">path typed in the variables list</span>
+            </div>
           </div>
           <span className="ws-meta" data-ws="pick-fill-note">
             File inputs take a path variable. Its default path is saved with the recipe (paths are not secret); the runner uploads that file.
@@ -74,8 +79,16 @@ export function FillPick({ fill, flowName, disabled = false }: { fill: FillPrevi
       ) : fill.password ? (
         <>
           <div className="ws-row ws-fill-value">
-            <code className="ws-chip-var" data-ws="pick-fill-var">{`{${name}}`}</code>
-            <span className="ws-meta">{value ? '••••••••' : 'empty'}</span>
+            <span className="ws-fill-kind-pill" data-ws="pick-fill-kind">
+              fill · {KIND_LABELS[fill.kind]}
+            </span>
+            <div className="ws-row ws-fill-secret-box">
+              <Icon name="lock-simple" size={12} />
+              <code className="ws-chip-var" data-ws="pick-fill-var">{`{${name}}`}</code>
+              <span className="ws-spacer" />
+              <Icon name="eye-slash" size={12} />
+              <span className="ws-meta">{value ? '••••••••' : 'empty'}</span>
+            </div>
           </div>
           <span className="ws-meta" data-ws="pick-fill-note">
             Text variable created, marked secret. Masked everywhere, kept for this session only, never saved.
@@ -84,24 +97,32 @@ export function FillPick({ fill, flowName, disabled = false }: { fill: FillPrevi
       ) : (
         <>
           <div className="ws-row ws-fill-value">
+            <span className="ws-fill-kind-pill" data-ws="pick-fill-kind">
+              fill · {KIND_LABELS[fill.kind]}
+            </span>
             {fill.kind === 'select' ? (
               <textarea className="ws-input ws-fill-input" rows={2} value={value} onChange={(e) => setValue(e.target.value)} data-ws="pick-fill-value" aria-label="Fill value" />
             ) : (
               <input className="ws-input ws-fill-input" value={value} onChange={(e) => setValue(e.target.value)} spellCheck={false} data-ws="pick-fill-value" aria-label="Fill value" />
             )}
             {variable === null ? (
-              <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => setVariable(name)} data-ws="pick-fill-make-var">
-                make variable
+              <button type="button" className="ws-fill-var-btn" onClick={() => setVariable(name)} data-ws="pick-fill-make-var">
+                <Icon name="brackets-curly" size={12} />
+                variable
               </button>
             ) : (
-              <input
-                className="ws-input ws-fill-var-name"
-                value={variable}
-                onChange={(e) => setVariable(e.target.value)}
-                spellCheck={false}
-                aria-label="Variable name"
-                data-ws="pick-fill-var-name"
-              />
+              <span className="ws-fill-var-box">
+                <span>{'{'}</span>
+                <input
+                  className="ws-fill-var-name"
+                  value={variable}
+                  onChange={(e) => setVariable(e.target.value)}
+                  spellCheck={false}
+                  aria-label="Variable name"
+                  data-ws="pick-fill-var-name"
+                />
+                <span>{'}'}</span>
+              </span>
             )}
           </div>
           <span className="ws-meta" data-ws="pick-fill-note">
@@ -112,10 +133,16 @@ export function FillPick({ fill, flowName, disabled = false }: { fill: FillPrevi
       <button type="button" className="ws-btn ws-btn-outline ws-btn-wide" onClick={add} disabled={disabled} data-ws="pick-as-fill">
         <Icon name="record" size={12} />
         Add to flow as fill
+        <kbd className="ws-kbd">Enter</kbd>
       </button>
-      <span className="ws-meta" data-ws="pick-fill-kinds">
-        Fill sets {FILL_SETS.join(' · ')}
-      </span>
+      <div className="ws-row ws-wrap ws-fill-sets" data-ws="pick-fill-kinds">
+        <span className="ws-meta">Fill sets</span>
+        {FILL_SETS.map((kind) => (
+          <span key={kind} className="ws-tag">
+            {kind}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

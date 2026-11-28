@@ -219,6 +219,7 @@ export function ScoopRoot() {
   const snap = useSnapshot();
   const actions = useActions();
   const pending = usePending();
+  const panelRef = useRef<HTMLDivElement>(null);
   const { host, ui, network } = snap;
   const mode = modeOf(snap);
 
@@ -310,8 +311,57 @@ export function ScoopRoot() {
     if (ui.picking) actions.cancelPicking();
     void actions.send({ kind: 'draft.editField', index });
   };
+  const showSequence = () => {
+    if (collapsed.sequence) collapse('sequence')(false);
+    const body = panelRef.current?.closest('.ws-body');
+    const seq = body?.querySelector<HTMLElement>('[data-ws="section-sequence"]');
+    seq?.scrollIntoView?.({ block: 'start' });
+  };
+  const pickAction =
+    !ui.picking && !host.levelPick && !host.targetEdit ? (
+      <PickModeStrip picking={false} hasSelection={Boolean(host.selected || host.editing)} onStart={actions.startPicking} onCancel={actions.cancelPicking} />
+    ) : undefined;
+  const flowsOnlyCard = (
+    <section className="ws-flows-only ws-col" data-ws="flows-only" data-captures={draft.captures.length > 0 || undefined}>
+      {draft.captures.length > 0 ? (
+        <>
+          <span className="ws-row ws-flows-only-title">
+            <Icon name="check-circle" size={16} />
+            <span>Captures only</span>
+          </span>
+          <span className="ws-flows-only-body" data-ws="captures-only-text">
+            No tables. The run opens the URL, waits until every required capture has its count, and outputs one table per capture:{' '}
+            {draft.captures.map((c, i) => (
+              <span key={c.name}>
+                {i > 0 && ', '}
+                <span className="ws-mono-sm" style={{ color: 'var(--ws-neutral-200)' }}>
+                  {c.name}
+                </span>
+              </span>
+            ))}
+            .
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="ws-row ws-flows-only-title">
+            <Icon name="check-circle" size={16} />
+            <span>Automation only</span>
+          </span>
+          <span className="ws-flows-only-body">No tables — this recipe runs its flows and extracts nothing. A run succeeds when every step completes.</span>
+        </>
+      )}
+      <span className="ws-row">
+        <button type="button" className="ws-btn" onClick={() => actions.setUi({ showTables: true })} data-ws="flows-only-add-table">
+          <Icon name="plus" size={12} />
+          Add a table
+        </button>
+        <span className="ws-meta">{draft.captures.length > 0 ? 'shows the tab bar above Captures' : 'shows the tab bar and the first table'}</span>
+      </span>
+    </section>
+  );
   return (
-    <div onKeyDown={onKeyDown} style={{ display: 'contents' }} data-ws="panel">
+    <div ref={panelRef} onKeyDown={onKeyDown} style={{ display: 'contents' }} data-ws="panel">
       <PanelShell
         header={<PanelHeader mode={mode} onEnd={() => void actions.send({ kind: 'session.end' })} />}
         bar={proposal ? <ListSetupActions proposal={proposal} /> : undefined}
@@ -332,6 +382,7 @@ export function ScoopRoot() {
               actions.setUi({ drawerOpen: true });
             }}
             onSave={() => void actions.send({ kind: 'save.request' })}
+            onShowBlocker={showSequence}
           />
         }
       >
@@ -357,80 +408,58 @@ export function ScoopRoot() {
             {!(noTables && draft.flows.length === 0) && <FlowsSection draft={draft} collapsed={collapsed.flows} onCollapse={collapse('flows')} />}
             <SequenceSection draft={draft} collapsed={collapsed.sequence} onCollapse={collapse('sequence')} />
             {noTables ? (
-              <section className="ws-card ws-col" data-ws="flows-only" data-captures={draft.captures.length > 0 || undefined}>
-                {draft.captures.length > 0 ? (
-                  <>
-                    <span className="ws-title">
-                      <Icon name="check" size={12} /> Captures only
-                    </span>
-                    <span className="ws-meta" data-ws="captures-only-text">
-                      No tables. The run opens the URL, waits until every required capture has its count, and outputs one table per capture:{' '}
-                      {draft.captures.map((c, i) => (
-                        <span key={c.name}>
-                          {i > 0 && ', '}
-                          <span className="ws-mono-sm">{c.name}</span>
-                        </span>
-                      ))}
-                      .
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="ws-title">
-                      <Icon name="check" size={12} /> Automation only
-                    </span>
-                    <span className="ws-meta">No tables — this recipe runs its flows and extracts nothing. A run succeeds when every step completes.</span>
-                  </>
-                )}
-                <span className="ws-row">
-                  <button type="button" className="ws-btn ws-btn-sm" onClick={() => actions.setUi({ showTables: true })} data-ws="flows-only-add-table">
-                    <Icon name="plus" size={11} />
-                    Add a table
-                  </button>
-                  <span className="ws-meta">{draft.captures.length > 0 ? 'shows the tab bar above Captures' : 'to extract data too'}</span>
-                </span>
-                <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick?.level ?? null} hover={ui.hover} />
-                <PickResult host={host} trail={ui.trail} />
-              </section>
+              <>
+                {draft.captures.length > 0 && <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />}
+                <div className="ws-divider" />
+                {flowsOnlyCard}
+                {(ui.picking || host.levelPick) && <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick?.level ?? null} hover={ui.hover} />}
+                {(host.targetEdit || host.selected) && <PickResult host={host} trail={ui.trail} />}
+                {draft.captures.length === 0 && <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />}
+              </>
             ) : (
               <>
-            <TabBar draft={draft} locked={locked} />
-            <TableDescription draft={draft} error={host.descriptionError} />
-            <div className="ws-col" style={{ gap: 'var(--ws-s3)' }} data-ws="table-content" data-table={table.name}>
-              <TableHeader draft={draft} locked={locked} />
-              {table.item && (
-                <Section id="rows" title="Rows" count={table.item.count ?? null} actions={<ItemActions item={table.item} locked={table.fields.length > 0} />}>
-                  <ItemSummary item={table.item} />
-                </Section>
-              )}
-              <Section id="pick" title="Pick">
-                {ui.frameEdit && <FrameEditor host={host} frameKey={ui.frameEdit} />}
-                <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick?.level ?? null} hover={ui.hover} />
-                <PickResult host={host} trail={ui.trail} />
-              </Section>
-              <Section id="fields" title="Fields" count={table.fields.length > 0 ? table.fields.length : null}>
-                <div className="ws-col" data-ws="fields">
-                  <FieldList
-                    fields={table.fields}
-                    item={table.item}
-                    frame={table.frame ?? null}
-                    focused={ui.focusedField}
-                    repick={host.repick}
-                    editing={host.editing?.index ?? null}
-                    editLocked={locked}
-                    onFocus={(focusedField) => actions.setUi({ focusedField, focusedStep: null, focusedTab: null, focusedBlock: null })}
-                    onEdit={(index) => edit(index)}
-                  />
+                <div className="ws-divider" />
+                <TabBar draft={draft} locked={locked} />
+                <TableDescription draft={draft} error={host.descriptionError} />
+                <div className="ws-col ws-table-content" data-ws="table-content" data-table={table.name}>
+                  <TableHeader draft={draft} locked={locked} />
+                  {table.item && (
+                    <>
+                      <Section id="rows" title="Rows" count={table.item.count ?? null} countStyle="plain" countDetail="on this page" className="ws-subsec ws-subsec-rows" actions={<ItemActions item={table.item} locked={table.fields.length > 0} />}>
+                        <ItemSummary item={table.item} />
+                      </Section>
+                      <div className="ws-inset-rule" />
+                    </>
+                  )}
+                  <Section id="pick" title="Pick" className="ws-subsec ws-subsec-pick" actions={pickAction}>
+                    {ui.frameEdit && <FrameEditor host={host} frameKey={ui.frameEdit} />}
+                    {(ui.picking || host.levelPick) && <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick?.level ?? null} hover={ui.hover} />}
+                    <PickResult host={host} trail={ui.trail} />
+                  </Section>
+                  <div className="ws-inset-rule" />
+                  <Section id="fields" title="Fields" count={table.fields.length > 0 ? table.fields.length : null} countStyle="plain" className="ws-subsec ws-subsec-fields">
+                    <div className="ws-col" data-ws="fields">
+                      <FieldList
+                        fields={table.fields}
+                        item={table.item}
+                        frame={table.frame ?? null}
+                        focused={ui.focusedField}
+                        repick={host.repick}
+                        editing={host.editing?.index ?? null}
+                        editLocked={locked}
+                        onFocus={(focusedField) => actions.setUi({ focusedField, focusedStep: null, focusedTab: null, focusedBlock: null })}
+                        onEdit={(index) => edit(index)}
+                      />
+                    </div>
+                  </Section>
                 </div>
-              </Section>
-            </div>
+                <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />
               </>
             )}
-            <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />
           </>
         )}
         {draft.errors.length > 0 && fieldCount > 0 && (
-          <div className="ws-col" data-ws="panel-errors">
+          <div className="ws-col ws-panel-errors" data-ws="panel-errors">
             {draft.errors.map((e, i) => (
               <span key={i} className="ws-error">
                 {e.path}: {e.message}

@@ -6,7 +6,7 @@ import { Icon } from './icons';
 export const MODE_LABEL: Record<Mode, string> = {
   idle: 'Idle',
   picking: 'Picking',
-  browsing: 'Recording steps',
+  browsing: 'Browsing · recording',
   repick: 'Re-pick',
   guard: 'Paused',
   selected: 'Selected',
@@ -23,13 +23,22 @@ export const MODE_TONE: Record<Mode, 'neutral' | 'accent' | 'ok' | 'warn'> = {
   guard: 'warn',
   selected: 'accent',
   items: 'ok',
-  editing: 'warn',
+  editing: 'accent',
   test: 'ok',
 };
 
 export function ModePill({ mode }: { mode: Mode }) {
   return (
     <span className={`ws-pill ws-tone-${MODE_TONE[mode]}`} data-ws="panel-mode" data-mode={mode}>
+      {mode === 'selected' ? (
+        <Icon name="check" weight="bold" size={10} />
+      ) : mode === 'items' ? (
+        <Icon name="rows" size={11} />
+      ) : mode === 'editing' ? (
+        <Icon name="pencil-simple" size={11} />
+      ) : (
+        <span className="ws-pill-dot" aria-hidden="true" />
+      )}
       {MODE_LABEL[mode]}
     </span>
   );
@@ -47,8 +56,8 @@ export function PanelHeader({ mode, onEnd }: { mode: Mode; onEnd: () => void }) 
       </span>
       <ModePill mode={mode} />
       <span className="ws-spacer" />
-      <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onEnd} title="End the recording session" data-ws="panel-end">
-        <Icon name="sign-out" size={12} />
+      <button type="button" className="ws-btn ws-btn-ghost" onClick={onEnd} title="End the recording session" data-ws="panel-end">
+        <Icon name="sign-out" size={13} />
         End session
       </button>
     </header>
@@ -80,6 +89,7 @@ export function PanelFooter({
   blocker = null,
   onTest,
   onSave,
+  onShowBlocker,
   savedName,
 }: {
   dirty: boolean;
@@ -96,6 +106,7 @@ export function PanelFooter({
   blocker?: string | null;
   onTest: () => void;
   onSave: () => void;
+  onShowBlocker?: () => void;
   savedName: string | null;
 }) {
   const counts =
@@ -105,13 +116,20 @@ export function PanelFooter({
   return (
     <>
       {blocker && (
-        <div className="ws-footer-blocker" role="alert" data-ws="footer-blocker">
-          <Icon name="warning" size={11} />
-          {blocker}
+        <div className="ws-footer-blocker" role="alert">
+          <Icon name="warning-circle" size={13} />
+          <span className="ws-spacer" data-ws="footer-blocker">
+            {blocker}
+          </span>
+          {onShowBlocker && (
+            <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm ws-footer-show" onClick={onShowBlocker} data-ws="footer-show">
+              Show
+            </button>
+          )}
         </div>
       )}
       <footer className="ws-footer">
-        <button type="button" className="ws-btn ws-btn-lg" onClick={onTest} disabled={!canTest || blocker !== null} title={blocker ?? undefined} data-ws="footer-test">
+        <button type="button" className="ws-btn" onClick={onTest} disabled={!canTest || blocker !== null} title={blocker ?? undefined} data-ws="footer-test">
           <Icon name="play" size={12} />
           Test run
         </button>
@@ -119,15 +137,18 @@ export function PanelFooter({
           {counts}
         </span>
         {unmatched > 0 && (
-          <span className="ws-tone-warn-text ws-meta" title="Required captures no request matched yet" data-ws="footer-unmatched">
-            <Icon name="warning" size={10} /> {unmatched} unmatched
+          <span className="ws-meta ws-tone-warn-text" title="Required captures no request matched yet" data-ws="footer-unmatched">
+            · {unmatched} unmatched
           </span>
         )}
         <span className="ws-spacer" />
-        <span className="ws-meta" data-ws="footer-status">
-          {dirty ? 'Unsaved' : savedName ? `Saved ${savedName}` : ''}
+        <span className="ws-row" style={{ gap: 5, flex: 'none' }}>
+          {dirty && <span className="ws-dirty-dot" aria-hidden="true" />}
+          <span className="ws-meta" data-ws="footer-status">
+            {dirty ? 'Unsaved' : savedName ? `Saved ${savedName}` : ''}
+          </span>
         </span>
-        <button type="button" className="ws-btn ws-btn-primary ws-btn-lg" onClick={onSave} disabled={blocker !== null} title={blocker ?? undefined} data-ws="footer-save">
+        <button type="button" className="ws-btn ws-btn-primary" onClick={onSave} disabled={blocker !== null} title={blocker ?? undefined} data-ws="footer-save">
           Save <Kbd>Ctrl S</Kbd>
         </button>
       </footer>

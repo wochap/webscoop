@@ -184,10 +184,11 @@ function BlockRow({
   const snap = useSnapshot();
   const actions = useActions();
   const kind = 'flow' in block ? 'flow' : 'extract' in block ? 'extract' : 'paginate';
-  const name = 'flow' in block ? block.flow : 'extract' in block ? block.extract : (draft.pagination?.kind ?? '');
+  const name = 'flow' in block ? block.flow : 'extract' in block ? block.extract : '';
   const own = errors.filter((e) => samePath(e.path, path));
   const detail = blockDetail(draft, block);
   const open = snap.ui.paginateOpen;
+  const tableMode = 'extract' in block ? draft.tables.find((t) => t.name === block.extract) : null;
   return (
     <div
       {...drag.props}
@@ -212,11 +213,15 @@ function BlockRow({
         <span className="ws-num" aria-hidden="true">
           {number}
         </span>
-        <Icon name={kind === 'flow' ? 'flow-arrow' : kind === 'extract' ? 'rows' : 'arrow-right'} size={11} />
-        <span className="ws-meta">{kind}</span>
-        <span className="ws-mono ws-ellipsis" data-ws="block-name">
-          {name}
+        <span className={`ws-block-icon ws-block-icon-${kind}`}>
+          <Icon name={kind === 'flow' ? 'flow-arrow' : kind === 'extract' ? (tableMode?.item ? 'rows' : 'rectangle') : 'arrow-line-right'} size={12} />
         </span>
+        <span className="ws-meta">{kind}</span>
+        {name && (
+          <span className="ws-mono ws-ellipsis" data-ws="block-name">
+            {name}
+          </span>
+        )}
         {detail && (
           <span className="ws-meta ws-ellipsis" data-ws="block-detail">
             {detail}
@@ -262,7 +267,8 @@ export function SequenceSection({ draft, collapsed, onCollapse }: { draft: Draft
   const headActions = (
     <>
       {errors.length > 0 && (
-        <span className="ws-error" data-ws="sequence-error-count">
+        <span className="ws-error ws-row" data-ws="sequence-error-count">
+          <Icon name="warning-circle" size={12} />
           {errors.length} error{errors.length === 1 ? '' : 's'}
         </span>
       )}
@@ -325,17 +331,15 @@ export function SequenceSection({ draft, collapsed, onCollapse }: { draft: Draft
           );
         })}
         {draft.captures.length > 0 && <CaptureWaitLine />}
-        {errors.filter((e) => e.path === null).map((e, i) => (
-          <span key={i} className="ws-error" data-ws="sequence-error">
-            {e.message}
-          </span>
-        ))}
         {errors.length > 0 && (
           <div className="ws-col ws-error-list" data-ws="sequence-errors">
             {errors.map((e, i) => (
-              <span key={i} className="ws-error">
-                {e.path ? `${e.path.map((n) => n + 1).join('.')}: ` : ''}
-                {e.message}
+              <span key={i} className="ws-error ws-row">
+                <Icon name="x-circle" size={12} />
+                <span>
+                  {e.path ? `${e.path.map((n) => n + 1).join('.')}: ` : ''}
+                  {e.message}
+                </span>
               </span>
             ))}
           </div>

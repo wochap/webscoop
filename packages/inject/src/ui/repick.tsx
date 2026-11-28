@@ -96,7 +96,7 @@ export function RepickPanel({
   const ref = useRef<HTMLDivElement>(null);
   useRevealOnPick(ref);
   return (
-    <div className="ws-col" ref={ref} data-ws="repick" data-reason={context.reason}>
+    <div className="ws-col ws-repick" ref={ref} data-ws="repick" data-reason={context.reason}>
       <div className={`ws-strip${picking ? ' ws-strip-active' : ''}`} data-ws="repick-prompt" data-picking={String(picking)}>
         <div className="ws-col ws-spacer">
           <span className="ws-title">

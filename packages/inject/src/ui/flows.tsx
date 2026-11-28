@@ -15,10 +15,10 @@ import { TargetEditor, sameRef } from './target-editor';
 type StepKind = DraftStep['kind'];
 
 const KIND_ICON: Record<StepKind, IconName> = {
-  click: 'crosshair-simple',
-  fill: 'text-t',
-  press: 'arrow-right',
-  wait: 'circle',
+  click: 'cursor-click',
+  fill: 'textbox',
+  press: 'keyboard',
+  wait: 'hourglass-medium',
   'await-user': 'hand',
   download: 'download-simple',
   agent: 'eye',
@@ -55,13 +55,17 @@ const SUBMIT_TEXT: Record<AgentSubmit, string> = {
 
 export function KindSelect({ value, onChange }: { value: StepKind; onChange: (kind: StepKind) => void }) {
   return (
-    <select className={`ws-select${value === 'await-user' ? ' ws-select-await' : ''}`} value={value} aria-label="Step kind" onChange={(e) => onChange(e.target.value as StepKind)} data-ws="step-kind">
-      {STEP_KINDS.map((k) => (
-        <option key={k} value={k}>
-          {k}
-        </option>
-      ))}
-    </select>
+    <span className={`ws-step-kind-wrap${value === 'await-user' ? ' ws-select-await' : ''}`} data-kind={value}>
+      <Icon name={KIND_ICON[value]} size={11} className="ws-step-kind-icon" />
+      <select className={`ws-step-kind-select${value === 'await-user' ? ' ws-select-await' : ''}`} value={value} aria-label="Step kind" onChange={(e) => onChange(e.target.value as StepKind)} data-ws="step-kind">
+        {STEP_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {k}
+          </option>
+        ))}
+      </select>
+      <Icon name="caret-down" size={9} className="ws-step-kind-caret" />
+    </span>
   );
 }
 
@@ -504,7 +508,7 @@ export function StepRow({
   return (
     <div
       {...drag.props}
-      className={`ws-field ws-step${focused || editing ? ' ws-field-focused' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
+      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
       data-ws="step"
       data-kind={step.kind}
       data-index={at.index}
@@ -523,7 +527,6 @@ export function StepRow({
         <span className="ws-num" aria-hidden="true">
           {at.index + 1}
         </span>
-        <Icon name={KIND_ICON[step.kind]} size={11} />
         <KindSelect value={step.kind} onChange={(kind) => update({ kind })} />
         {step.kind === 'agent' ? (
           <span className="ws-meta ws-ellipsis ws-spacer" title={step.goal} data-ws="step-goal-text">
@@ -534,18 +537,23 @@ export function StepRow({
             {targetLabel(step) ?? <SelectorChip candidate={step.target!.selectors[0]!} level="page" />}
           </span>
         )}
+        {repicking && !editing && (
+          <span className="ws-badge ws-tone-accent" data-ws="step-repicking">
+            re-picking…
+          </span>
+        )}
         {step.target && (
           <span className={`ws-num${step.count === 0 ? ' ws-num-zero' : ''}`} data-ws="step-count" title="Matches of the target on this page">
             {step.count ?? '…'}
           </span>
         )}
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Replay step ${at.index + 1}`} title="Run this step on the page" onClick={() => void actions.send({ kind: 'draft.replayStep', flow: at.flow, index: at.index })} data-ws="step-replay">
+        <button type="button" className="ws-icon-btn" aria-label={`Replay step ${at.index + 1}`} title="Run this step on the page" onClick={() => void actions.send({ kind: 'draft.replayStep', flow: at.flow, index: at.index })} data-ws="step-replay">
           <Icon name="play" size={11} />
         </button>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`${editing ? 'Close' : 'Edit'} step ${at.index + 1}`} aria-expanded={editing} onClick={() => edit(!editing)} data-ws="step-edit-toggle">
+        <button type="button" className="ws-icon-btn" aria-label={`${editing ? 'Close' : 'Edit'} step ${at.index + 1}`} aria-expanded={editing} onClick={() => edit(!editing)} data-ws="step-edit-toggle">
           <Icon name={editing ? 'caret-down' : 'pencil-simple'} size={11} />
         </button>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Remove step ${at.index + 1}`} onClick={() => void actions.send({ kind: 'draft.removeStep', flow: at.flow, index: at.index })} data-ws="step-remove">
+        <button type="button" className="ws-icon-btn ws-step-remove" aria-label={`Remove step ${at.index + 1}`} onClick={() => void actions.send({ kind: 'draft.removeStep', flow: at.flow, index: at.index })} data-ws="step-remove">
           <Icon name="x" size={11} />
         </button>
       </div>
@@ -553,11 +561,6 @@ export function StepRow({
       {step.error && (
         <span className="ws-error" data-ws="step-error">
           {step.error}
-        </span>
-      )}
-      {repicking && !editing && (
-        <span className="ws-meta" data-ws="step-repicking">
-          re-picking…
         </span>
       )}
       {step.count === 0 && !repicking && step.kind !== 'await-user' && step.kind !== 'agent' && (
@@ -783,7 +786,7 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
       )}
       {open && (
         <div className="ws-col ws-flow-steps" {...drag.containerProps}>
-          {(trigger || picking || triggerEdit || (flow.trigger && active)) && <TriggerEditor flow={flow} index={index} picking={picking} />}
+          {(trigger || picking || triggerEdit || Boolean(flow.trigger)) && <TriggerEditor flow={flow} index={index} picking={picking} />}
           {flow.steps.map((step, i) => {
             const at = { flow: index, index: i };
             return (
@@ -924,9 +927,10 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
   const active = draft.activeFlow !== null ? draft.flows[draft.activeFlow] : undefined;
   const called = draft.flows.map((f, i) => ({ f, i })).filter(({ f }) => !f.trigger);
   const reactive = draft.flows.map((f, i) => ({ f, i })).filter(({ f }) => f.trigger);
-  const headActions = (
+  const isCollapsed = collapsed && !ui.browsing;
+  const headActions = isCollapsed ? null : (
     <>
-      <button type="button" className="ws-btn ws-btn-sm" onClick={() => actions.setUi({ switcher: !ui.switcher })} title="Choose the flow recording goes into (Alt+F)" aria-expanded={ui.switcher} data-ws="flows-into">
+      <button type="button" className="ws-btn ws-btn-sm ws-flows-into" onClick={() => actions.setUi({ switcher: !ui.switcher })} title="Choose the flow recording goes into (Alt+F)" aria-expanded={ui.switcher} data-ws="flows-into">
         <span className={`ws-active-dot${active ? ' ws-active-dot-on' : ''}`} />
         {active ? (
           <>
@@ -950,9 +954,14 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
       count={draft.flows.length > 0 ? draft.flows.length : null}
       actions={headActions}
       collapsible
-      collapsed={collapsed && !ui.browsing}
+      collapsed={isCollapsed}
       onCollapse={onCollapse}
-      summary={<span data-ws="flows-summary">{flowsSummary(draft)}</span>}
+      summary={
+        <span className="ws-row" data-ws="flows-summary">
+          {active && <span className="ws-fill-flow-dot" />}
+          {flowsSummary(draft)}
+        </span>
+      }
     >
       <div className="ws-col" data-browsing={ui.browsing}>
         {ui.switcher && <FlowSwitcher draft={draft} onClose={() => actions.setUi({ switcher: false })} />}

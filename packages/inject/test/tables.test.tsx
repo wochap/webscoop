@@ -66,7 +66,7 @@ describe('table tab bar', () => {
     expect(p.qa('tab').map((t) => [t.dataset.table, t.querySelector<HTMLElement>('[data-ws="tab-mode-icon"]')!.dataset.mode, t.querySelector('svg')!.dataset.icon])).toEqual([
       ['results', 'list', 'rows'],
       ['summary', 'page', 'rectangle'],
-      ['table-3', 'none', 'circle'],
+      ['table-3', 'none', 'circle-dashed'],
     ]);
   });
 

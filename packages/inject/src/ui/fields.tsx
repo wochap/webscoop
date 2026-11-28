@@ -123,6 +123,8 @@ export function FieldOptionsForm({ value, onChange, nameError }: { value: FieldO
           data-ws="pick-form-attr"
           onChange={(e) => set({ attr: e.target.value })}
         />
+      </div>
+      <div className="ws-grid3">
         <span className="ws-row">
           <span className="ws-meta">optional</span>
           <Toggle on={value.optional} onChange={(optional) => set({ optional })} label="Optional" testId="pick-form-optional" />
@@ -207,16 +209,22 @@ export function FieldRow({
       onFocus={onFocus}
       onClick={onFocus}
     >
-      <div className="ws-row">
+      <div className="ws-row ws-field-line1">
         <span className="ws-handle" aria-hidden="true" title="Drag to reorder (Alt+Up, Alt+Down)">
           <Icon name="dots-six-vertical" size={12} />
         </span>
         <NameField field={field} index={index} />
         <TypeSelect value={field.type} onChange={(type) => update({ type })} />
-        <span className={`ws-num${field.count === 0 ? ' ws-num-zero' : ''}`} data-ws="field-count" title="Matches of the primary selector on this page">
-          {field.count ?? '…'}
+        <span
+          className={`ws-row ws-spacer ws-field-chip-wrap${editLocked ? '' : ' ws-clickable'}`}
+          data-ws="field-summary"
+          data-chain={chain}
+          title={editLocked ? undefined : 'Edit this field'}
+          onClick={editLocked ? undefined : onEdit}
+        >
+          <SelectorChip candidate={primary} level={field.scope === 'item' ? 'field' : 'page'} />
         </span>
-        {coverage && (
+        {coverage ? (
           <span
             className="ws-coverage"
             data-partial={coverage.matched < coverage.total}
@@ -225,10 +233,14 @@ export function FieldRow({
           >
             {coverage.matched}/{coverage.total}
           </span>
+        ) : (
+          <span className={`ws-num${field.count === 0 ? ' ws-num-zero' : ''}`} data-ws="field-count" title="Matches of the primary selector on this page">
+            {field.count ?? '…'}
+          </span>
         )}
         <button
           type="button"
-          className="ws-btn ws-btn-ghost ws-btn-sm"
+          className="ws-icon-btn"
           aria-label={`Edit field ${field.name}`}
           aria-pressed={editing}
           disabled={editLocked}
@@ -239,17 +251,12 @@ export function FieldRow({
           }}
           data-ws="field-edit"
         >
-          {editing ? 'Editing' : <Icon name="pencil-simple" size={12} />}
+          <Icon name="pencil-simple" size={11} />
         </button>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Remove field ${field.name}`} onClick={() => void actions.send({ kind: 'draft.removeField', index })} data-ws="field-remove">
+        <button type="button" className="ws-icon-btn ws-field-remove" aria-label={`Remove field ${field.name}`} onClick={() => void actions.send({ kind: 'draft.removeField', index })} data-ws="field-remove">
           <Icon name="x" size={11} />
         </button>
       </div>
-      {frame && (
-        <div className="ws-row ws-row-indent">
-          <FrameBadge frame={frame} />
-        </div>
-      )}
       {field.error && (
         <span className="ws-error" data-ws="field-error">
           {field.error}
@@ -264,36 +271,27 @@ export function FieldRow({
           </button>
         </div>
       )}
-      <div
-        className={`ws-row${editLocked ? '' : ' ws-clickable'}`}
-        data-ws="field-summary"
-        data-chain={chain}
-        title={editLocked ? undefined : 'Edit this field'}
-        onClick={editLocked ? undefined : onEdit}
-      >
-        <span className="ws-row ws-spacer">
-          <SelectorChip candidate={primary} level={field.scope === 'item' ? 'field' : 'page'} />
-        </span>
-        <span className="ws-meta ws-ellipsis" style={{ maxWidth: 140 }} title={field.sample ?? ''} data-ws="field-sample">
+      <div className="ws-row ws-field-line2">
+        {frame && <FrameBadge frame={frame} />}
+        <span className="ws-meta ws-ellipsis ws-spacer" title={field.sample ?? ''} data-ws="field-sample">
           {field.sample ?? ''}
         </span>
         {field.hover && <HoverBadge />}
-      </div>
-      <div className="ws-row">
-        <span className="ws-spacer" />
-        <span className="ws-row">
-          <span className="ws-meta">optional</span>
-          <Toggle on={field.optional} onChange={(optional) => update({ optional })} label="Optional" testId="field-optional" />
+        <span className="ws-row ws-field-toggles">
+          <span className="ws-row">
+            <span className="ws-meta">opt</span>
+            <Toggle on={field.optional} onChange={(optional) => update({ optional })} label="Optional" testId="field-optional" />
+          </span>
+          <span className="ws-row" title="In rows where the primary selector matches nothing, try the other candidates in order">
+            <span className="ws-meta">fb</span>
+            <Toggle on={field.fallback ?? false} onChange={(fallback) => update({ fallback })} label="Fallback" testId="field-fallback" />
+          </span>
+          <span className="ws-row" title="Move the mouse over the element before reading it">
+            <span className="ws-meta">hov</span>
+            <Toggle on={field.hover ?? false} onChange={(hover) => update({ hover })} label="Hover" testId="field-hover" />
+          </span>
+          <DedupKeyToggle on={field.key} onChange={(key) => update({ key })} />
         </span>
-        <span className="ws-row" title="In rows where the primary selector matches nothing, try the other candidates in order">
-          <span className="ws-meta">fallback</span>
-          <Toggle on={field.fallback ?? false} onChange={(fallback) => update({ fallback })} label="Fallback" testId="field-fallback" />
-        </span>
-        <span className="ws-row" title="Move the mouse over the element before reading it">
-          <span className="ws-meta">hover</span>
-          <Toggle on={field.hover ?? false} onChange={(hover) => update({ hover })} label="Hover" testId="field-hover" />
-        </span>
-        <DedupKeyToggle on={field.key} onChange={(key) => update({ key })} />
       </div>
       {repicking && <span className="ws-meta">Pick the element for this field on the page.</span>}
       {field.count === 0 && !repicking && (

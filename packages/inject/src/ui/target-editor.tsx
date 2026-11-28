@@ -3,6 +3,7 @@ import type { Crumb, DraftStep, TargetEdit, TargetRef } from '@webscoop/core/pag
 import { SelectorCandidateList } from './candidates';
 import { useActions } from './context';
 import { FrameCard } from './frame';
+import { Icon } from './icons';
 import { ElementInspector } from './picking';
 import { SelectorChip } from './selector-chip';
 import { SelectorInput } from './selector-input';
@@ -41,26 +42,39 @@ export function TargetEditor({
   const n = target?.selectors.length ?? 0;
   return (
     <div className="ws-col ws-spacer" data-ws={testId}>
-      <span className="ws-row" data-ws={`${testId}-chip`}>
-        {target ? <SelectorChip candidate={target.selectors[0]!} level="page" /> : <span className="ws-meta">none yet</span>}
-      </span>
+      <div className="ws-row ws-wrap">
+        <span className="ws-row" data-ws={`${testId}-chip`}>
+          {target ? <SelectorChip candidate={target.selectors[0]!} level="page" /> : <span className="ws-meta">none yet</span>}
+        </span>
+        {own && own.phase !== 'typing' ? (
+          <span className="ws-meta" data-ws={`${testId}-repicking`}>
+            re-picking…
+          </span>
+        ) : (
+          <>
+            <button type="button" className="ws-btn ws-btn-sm" disabled={disabled !== null} title={disabled ?? 'Pick the element on the page'} onClick={() => start('pick')} data-ws={`${testId}-repick`}>
+              <Icon name="crosshair-simple" size={12} />
+              Re-pick
+            </button>
+            <button
+              type="button"
+              className={`ws-btn ws-btn-sm${own?.phase === 'typing' ? ' ws-btn-outline' : ' ws-btn-ghost'}`}
+              disabled={disabled !== null}
+              aria-pressed={own?.phase === 'typing' || undefined}
+              title={disabled ?? 'Type a selector'}
+              onClick={() => (own?.phase === 'typing' ? void actions.send({ kind: 'target.edit.cancel' }) : start('type'))}
+              data-ws={`${testId}-type`}
+            >
+              <Icon name="brackets-angle" size={12} />
+              Edit selector
+            </button>
+          </>
+        )}
+      </div>
       {target && (
-        <span className="ws-meta" data-ws={`${testId}-candidates`}>
+        <span className="ws-meta ws-row" data-ws={`${testId}-candidates`}>
+          <Icon name="stack" size={11} />
           {n} candidate{n === 1 ? '' : 's'}, first used
-        </span>
-      )}
-      {own && own.phase !== 'typing' ? (
-        <span className="ws-meta" data-ws={`${testId}-repicking`}>
-          re-picking…
-        </span>
-      ) : (
-        <span className="ws-row">
-          <button type="button" className="ws-btn ws-btn-sm" disabled={disabled !== null} title={disabled ?? 'Pick the element on the page'} onClick={() => start('pick')} data-ws={`${testId}-repick`}>
-            Re-pick
-          </button>
-          <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" disabled={disabled !== null || own?.phase === 'typing'} title={disabled ?? 'Type a selector'} onClick={() => start('type')} data-ws={`${testId}-type`}>
-            Edit selector
-          </button>
         </span>
       )}
       {disabled && (
@@ -101,7 +115,11 @@ export function TypedTarget({ targetRef, initial, testId, cancel = true }: { tar
     void actions.send({ kind: 'target.edit.cancel' });
   };
   return (
-    <div className="ws-col" data-ws={`${testId}-input`}>
+    <div className="ws-col ws-typed-card" data-ws={`${testId}-input`} data-invalid={invalid || undefined}>
+      <div className="ws-row ws-row-between">
+        <span className="ws-caps">Typed selector</span>
+        <span className="ws-meta">prefilled from primary</span>
+      </div>
       <SelectorInput
         value={initial}
         label="Target selector"
@@ -126,7 +144,7 @@ export function TypedTarget({ targetRef, initial, testId, cancel = true }: { tar
             Cancel <Kbd>Esc</Kbd>
           </button>
         )}
-        <button type="button" className="ws-btn ws-btn-sm" disabled={!live.text || invalid} onClick={() => apply(live.text)} data-ws={`${testId}-use`}>
+        <button type="button" className="ws-btn ws-btn-outline ws-btn-lg" disabled={!live.text || invalid} onClick={() => apply(live.text)} data-ws={`${testId}-use`}>
           Use <Kbd>Enter</Kbd>
         </button>
       </span>
@@ -148,17 +166,24 @@ export function TargetPickPanel({ edit, trail, onBack }: { edit: TargetEdit; tra
   return (
     <div className="ws-col" ref={ref} data-ws="pick-target" data-phase={edit.phase}>
       <div className="ws-row">
+        <Icon name="crosshair-simple" size={13} />
         <span className="ws-title ws-spacer" data-ws="pick-target-title">
           {edit.title}
         </span>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onBack} data-ws="pick-target-back">
-          ← back
+        <button type="button" className="ws-link" onClick={onBack} data-ws="pick-target-back">
+          <Icon name="arrow-left" size={12} />
+          back
         </button>
       </div>
       {!selection ? (
-        <span className="ws-meta" data-ws="pick-target-waiting">
-          Click the element on the page.
-        </span>
+        <div className="ws-pick-card">
+          <div className="ws-row">
+            <span className="ws-pick-dot" />
+            <span className="ws-meta" data-ws="pick-target-waiting">
+              Click the element on the page.
+            </span>
+          </div>
+        </div>
       ) : (
         <>
           <ElementInspector selection={selection} trail={trail} onSelectPath={actions.selectPath} />
@@ -168,12 +193,12 @@ export function TargetPickPanel({ edit, trail, onBack }: { edit: TargetEdit; tra
         </>
       )}
       <span className="ws-row">
-        <span className="ws-spacer" />
-        <button type="button" className="ws-btn ws-btn-ghost" onClick={cancel} data-ws="pick-target-cancel">
-          Cancel <Kbd>Esc</Kbd>
-        </button>
-        <button type="button" className="ws-btn ws-btn-primary" disabled={!selection} onClick={() => void actions.send({ kind: 'target.edit.apply', ref: edit.ref, by: 'selection' })} data-ws="pick-target-use">
+        <button type="button" className="ws-btn ws-btn-outline ws-btn-lg ws-spacer" disabled={!selection} onClick={() => void actions.send({ kind: 'target.edit.apply', ref: edit.ref, by: 'selection' })} data-ws="pick-target-use">
+          <Icon name="check" weight="bold" size={12} />
           {edit.use} <Kbd>Enter</Kbd>
+        </button>
+        <button type="button" className="ws-btn ws-btn-lg" onClick={cancel} data-ws="pick-target-cancel">
+          Cancel <Kbd>Esc</Kbd>
         </button>
       </span>
     </div>

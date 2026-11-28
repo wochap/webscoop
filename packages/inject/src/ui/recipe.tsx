@@ -200,6 +200,14 @@ export function DescriptionInput({ value, target, label, testId, error }: { valu
   );
 }
 
+const KIND_ICON: Record<ShownAs, 'text-aa' | 'brackets-angle' | 'eye-slash' | 'file' | 'lock-simple'> = {
+  text: 'text-aa',
+  raw: 'brackets-angle',
+  secret: 'eye-slash',
+  path: 'file',
+  external: 'lock-simple',
+};
+
 /**
  * One variable: name, value, how it is shown (text, secret, path, or
  * external), description, remove, and where it is used. Removing a used
@@ -237,88 +245,111 @@ export function VarTableRow({
     ...(kind === 'path' ? ['default saved'] : []),
     ...(kind === 'external' ? [`from ${variable.origin === 'config' ? 'config' : 'CLI'} · read-only here`] : []),
   ];
+  const noteIcon =
+    kind === 'secret'
+      ? 'lock-simple'
+      : kind === 'path'
+        ? checkText?.startsWith('not found')
+          ? 'warning'
+          : 'file'
+        : kind === 'raw'
+          ? 'warning'
+          : kind === 'external'
+            ? 'plug'
+            : null;
+  const noteWarn = kind === 'secret' || kind === 'raw' || (kind === 'path' && checkText?.startsWith('not found'));
   return (
     <>
-      <div className="ws-var-row" data-ws={`var-row-${name}`}>
-        <CommitInput
-          className={`ws-var-cell ws-var-name${error ? ' ws-invalid' : ''}`}
-          value={name}
-          aria-label={`Name of ${name}`}
-          data-ws={`var-name-${name}`}
-          onCommit={(to) => void actions.send({ kind: 'draft.renameVar', from: name, to: to.trim() })}
-        />
-        {kind === 'external' ? (
-          <input
-            className="ws-var-cell ws-var-readonly"
-            value={variable.secret ? '••••••••' : variable.value}
-            readOnly
-            title={`Bound in the ${variable.origin === 'config' ? 'config file' : 'command line'}`}
-            aria-label={`Value of ${name}`}
-            data-ws={`var-input-${name}`}
-          />
-        ) : kind === 'secret' ? (
+      <div className="ws-var-item" data-ws={`var-row-${name}`}>
+        <div className="ws-var-row">
           <CommitInput
-            className="ws-var-cell"
-            type="password"
-            value=""
-            placeholder={variable.set ? '••••••••' : 'secret'}
-            autoComplete="off"
-            aria-label={`Value of ${name}`}
-            data-ws={`var-input-${name}`}
-            onCommit={(value) => void actions.send({ kind: 'draft.setVar', name, value })}
+            className={`ws-var-cell ws-var-name${error ? ' ws-invalid' : ''}`}
+            value={name}
+            aria-label={`Name of ${name}`}
+            data-ws={`var-name-${name}`}
+            onCommit={(to) => void actions.send({ kind: 'draft.renameVar', from: name, to: to.trim() })}
           />
-        ) : (
-          <CommitInput
-            className="ws-var-cell"
-            value={variable.value}
-            {...(kind === 'path' ? { placeholder: 'path/to/file' } : {})}
-            aria-label={`Value of ${name}`}
-            data-ws={`var-input-${name}`}
-            onCommit={(value) => void actions.send({ kind: 'draft.setVar', name, value })}
-          />
-        )}
-        {kind === 'external' ? (
-          <span className={`ws-var-kind ws-var-kind-${kind}`} data-ws={`var-kind-${name}`}>
-            external
-          </span>
-        ) : (
-          <select
-            className={`ws-var-kind ws-var-kind-${kind}`}
-            value={kind}
-            aria-label={`${name} shown as`}
-            data-ws={`var-kind-${name}`}
-            onChange={(e) => {
-              const to = e.target.value as ShownAs;
-              void actions.send({ kind: 'draft.setVarKind', name, secret: to === 'secret', type: to === 'path' ? 'path' : 'string', raw: to === 'raw' });
-            }}
+          {kind === 'external' ? (
+            <input
+              className="ws-var-cell ws-var-readonly"
+              value={variable.secret ? '••••••••' : variable.value}
+              readOnly
+              title={`Bound in the ${variable.origin === 'config' ? 'config file' : 'command line'}`}
+              aria-label={`Value of ${name}`}
+              data-ws={`var-input-${name}`}
+            />
+          ) : kind === 'secret' ? (
+            <CommitInput
+              className="ws-var-cell"
+              type="password"
+              value=""
+              placeholder={variable.set ? '••••••••' : 'secret'}
+              autoComplete="off"
+              aria-label={`Value of ${name}`}
+              data-ws={`var-input-${name}`}
+              onCommit={(value) => void actions.send({ kind: 'draft.setVar', name, value })}
+            />
+          ) : (
+            <CommitInput
+              className="ws-var-cell"
+              value={variable.value}
+              {...(kind === 'path' ? { placeholder: 'path/to/file' } : {})}
+              aria-label={`Value of ${name}`}
+              data-ws={`var-input-${name}`}
+              onCommit={(value) => void actions.send({ kind: 'draft.setVar', name, value })}
+            />
+          )}
+          {kind === 'external' ? (
+            <span className={`ws-var-kind ws-var-kind-${kind}`} data-ws={`var-kind-${name}`}>
+              <Icon name="lock-simple" size={11} />
+              external
+            </span>
+          ) : (
+            <span className={`ws-var-kind-wrap ws-var-kind-${kind}`}>
+              <Icon name={KIND_ICON[kind]} size={11} className="ws-var-kind-icon" />
+              <select
+                className={`ws-var-kind ws-var-kind-${kind}`}
+                value={kind}
+                aria-label={`${name} shown as`}
+                data-ws={`var-kind-${name}`}
+                onChange={(e) => {
+                  const to = e.target.value as ShownAs;
+                  void actions.send({ kind: 'draft.setVarKind', name, secret: to === 'secret', type: to === 'path' ? 'path' : 'string', raw: to === 'raw' });
+                }}
+              >
+                <option value="text">text</option>
+                <option value="raw">raw</option>
+                <option value="secret">secret</option>
+                <option value="path">path</option>
+              </select>
+              <Icon name="caret-down" size={10} className="ws-var-kind-caret" />
+            </span>
+          )}
+          <button
+            type="button"
+            className="ws-var-remove"
+            title={`Remove ${name}`}
+            aria-label={`Remove ${name}`}
+            data-ws={`var-remove-${name}`}
+            onClick={() => (used ? setConfirming(true) : void actions.send({ kind: 'draft.removeVar', name }))}
           >
-            <option value="text">text</option>
-            <option value="raw">raw</option>
-            <option value="secret">secret</option>
-            <option value="path">path</option>
-          </select>
-        )}
-        <CommitInput
-          className={`ws-var-cell ws-var-description${descriptionError ? ' ws-invalid' : ''}`}
-          value={variable.description ?? ''}
-          placeholder="description"
-          aria-label={`Description of ${name}`}
-          data-ws={`var-description-${name}`}
-          onCommit={(text) => void actions.send({ kind: 'draft.setDescription', target: { kind: 'var', name }, text })}
-        />
-        <button
-          type="button"
-          className="ws-var-remove"
-          title={`Remove ${name}`}
-          aria-label={`Remove ${name}`}
-          data-ws={`var-remove-${name}`}
-          onClick={() => (used ? setConfirming(true) : void actions.send({ kind: 'draft.removeVar', name }))}
-        >
-          <Icon name="x" size={12} />
-        </button>
+            <Icon name="x" size={12} />
+          </button>
+        </div>
+        <div className="ws-var-sub">
+          <CommitInput
+            className={`ws-var-cell ws-var-description${descriptionError ? ' ws-invalid' : ''}`}
+            value={variable.description ?? ''}
+            placeholder="description"
+            aria-label={`Description of ${name}`}
+            data-ws={`var-description-${name}`}
+            onCommit={(text) => void actions.send({ kind: 'draft.setDescription', target: { kind: 'var', name }, text })}
+          />
+        </div>
       </div>
       {(notes.length > 0 || checkText) && (
-        <span className="ws-var-note ws-var-kind-note" data-ws={`var-kind-note-${name}`}>
+        <span className={`ws-var-note ws-var-kind-note${noteWarn ? ' ws-var-note-warn' : ''}`} data-ws={`var-kind-note-${name}`}>
+          {noteIcon && <Icon name={noteIcon} size={11} />}
           {notes.join(' · ')}
           {checkText && (
             <span className={checkText.startsWith('not found') ? 'ws-error' : 'ws-var-ok'} data-ws={`var-path-check-${name}`}>
@@ -436,6 +467,7 @@ export function RecipeSummary({ draft }: { draft: Draft }) {
       <span className="ws-mono-sm" style={{ color: 'var(--ws-text)' }} data-ws="recipe-summary-name">
         {draft.name}
       </span>
+      <span className="ws-faint">·</span>
       <span className="ws-mono-sm ws-ellipsis" data-ws="recipe-summary-url">
         {templateParts(draft.url).map((part, i) =>
           'text' in part ? (
@@ -511,7 +543,6 @@ export function RecipeBar({
               <span>var</span>
               <span>value</span>
               <span>shown as</span>
-              <span>description</span>
               <span />
             </div>
           )}

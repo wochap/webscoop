@@ -261,9 +261,9 @@ ${NOCTURNE_TOKENS}
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   padding: 9px 12px;
-  height: 55px;
+  min-height: 55px;
 }
 .ws-mode-row {
   display: flex;
@@ -323,6 +323,7 @@ ${NOCTURNE_TOKENS}
   white-space: nowrap;
 }
 .ws-mode-sub {
+  flex: none;
   font-size: 10.5px;
   line-height: 1.35;
   color: var(--ws-neutral-500);

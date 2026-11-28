@@ -67,7 +67,7 @@ export const OVERLAY_CSS = `
 .ws-box-item { border: 1.5px dashed ${LEVEL_COLORS.item}; border-radius: 5px; }
 .ws-box-other-list { border: 1px dashed ${MUTED_OUTLINE}; border-radius: 5px; }
 .ws-list-label { position: absolute; top: -16px; right: -1px; padding: 0 5px; border-radius: 3px 3px 0 0; background: ${MUTED_OUTLINE}; color: #161826; font: 500 9.5px/15px '${MONO}', ui-monospace, monospace; white-space: nowrap; }
-.ws-box-list-parent .ws-list-label { background: ${LEVEL_COLORS.item}; }
+.ws-box-list-parent .ws-list-label { background: ${LEVEL_COLORS.list}; }
 .ws-box-dim { inset: 0; background: ${DIM}; border-radius: 0; }
 .ws-box-hover.ws-outside { border-color: ${WARN}; background: rgba(230, 201, 143, 0.12); }
 .ws-halo-dark.ws-box-hover, .ws-halo-dark.ws-box-sibling { box-shadow: 0 0 0 1px rgba(14, 15, 24, 0.9), inset 0 0 0 1px rgba(14, 15, 24, 0.6); }
@@ -77,7 +77,8 @@ export const OVERLAY_CSS = `
 .ws-halo-dark.ws-box-container, .ws-halo-dark.ws-box-excluded { box-shadow: 0 0 0 1px rgba(14, 15, 24, 0.8); }
 .ws-halo-light.ws-box-container, .ws-halo-light.ws-box-excluded { box-shadow: 0 0 0 1px rgba(243, 245, 254, 0.9); }
 .ws-index { position: absolute; top: -1px; left: -1px; padding: 0 4px; border-radius: 3px 0 3px 0; background: #9184d9; color: #161826; font: 500 9px/13px '${MONO}', ui-monospace, monospace; }
-.ws-tag { position: fixed; padding: 2px 6px; border-radius: 4px; background: #161826; color: #e9e9ed; font: 500 10px/14px '${MONO}', ui-monospace, monospace; box-shadow: 0 0 0 1px #9184d9; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.ws-tag { position: fixed; padding: 2px 6px; border-radius: 4px; background: #161826; color: #e9e9ed; font: 500 10px/14px '${MONO}', ui-monospace, monospace; box-shadow: 0 0 0 1px #9184d9, 0 6px 16px rgba(0, 0, 0, 0.55); white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.ws-tag:has(.ws-outside) { box-shadow: 0 0 0 1px ${WARN}, 0 6px 16px rgba(0, 0, 0, 0.55); }
 .ws-tag b { color: #b5abfc; font-weight: 500; }
 .ws-tag i { color: #b2b6ca; font-style: normal; font-family: '${SANS}', system-ui, sans-serif; }
 .ws-tag em { color: ${WARN}; font-style: normal; }

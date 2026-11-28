@@ -11,23 +11,30 @@ export function Section({
   id,
   title,
   count,
+  countDetail,
+  countStyle = 'pill',
   actions,
   collapsible = false,
   collapsed = false,
   onCollapse,
   summary,
+  className,
   children,
 }: {
   /** Used for the `data-ws` hook, `section-<id>`. */
   id: string;
   title: string;
   count?: number | null;
+  /** Quiet note next to a plain count, such as "on this page". */
+  countDetail?: string;
+  countStyle?: 'pill' | 'plain';
   actions?: ReactNode;
   collapsible?: boolean;
   collapsed?: boolean;
   onCollapse?: (collapsed: boolean) => void;
   /** The one-line summary shown while collapsed. */
   summary?: ReactNode;
+  className?: string;
   children?: ReactNode;
 }) {
   const shut = collapsible && collapsed;
@@ -35,14 +42,15 @@ export function Section({
     <>
       <span className="ws-section-title">{title}</span>
       {count !== undefined && count !== null && (
-        <span className="ws-section-count" data-ws="section-count">
+        <span className={countStyle === 'plain' ? 'ws-section-count-plain' : 'ws-section-count'} data-ws="section-count">
           {count}
         </span>
       )}
+      {countDetail && <span className="ws-section-detail">{countDetail}</span>}
     </>
   );
   return (
-    <section className="ws-section" data-ws={`section-${id}`} data-collapsed={shut || undefined}>
+    <section className={`ws-section${className ? ` ${className}` : ''}`} data-ws={`section-${id}`} data-collapsed={shut || undefined}>
       <div className="ws-section-head">
         {collapsible ? (
           <button

@@ -163,6 +163,11 @@ describe.skipIf(!HAS_DISPLAY)('Chromium MV3 extension sidebar UI end-to-end', ()
       expect(await page.evaluate(() => document.documentElement.style.marginRight)).toBe('400px');
       expect(await page.evaluate(() => document.querySelector('webscoop-ext-panel')?.shadowRoot)).toBeNull();
 
+      // Verify mode caption is not vertically clipped inside .ws-mode-block.
+      const modeSub = await inspectExt(sw, tabId, '.ws-mode-sub');
+      expect(modeSub.found).toBe(true);
+      expect(modeSub.rect!.height).toBeGreaterThanOrEqual(13);
+
       // Verify 0px vertical shift on scope buttons across All DOM -> Whitelist -> Blacklist (Task 2.1).
       const allBtn = await inspectExt(sw, tabId, '[data-ws="scope-all"]');
       const wlBtn = await inspectExt(sw, tabId, '[data-ws="scope-whitelist"]');

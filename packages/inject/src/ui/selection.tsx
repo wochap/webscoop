@@ -359,7 +359,7 @@ export function BelongsBanner({
   if (!other) return null;
   return (
     <section
-      className="ws-banner ws-banner-accent ws-col"
+      className="ws-banner ws-banner-list ws-col"
       role="status"
       data-ws="pick-belongs-banner"
       data-table={other.name}

@@ -9,12 +9,14 @@ import { Kbd } from './shell';
 
 export function PickModeStrip({
   picking,
+  hasSelection = false,
   onStart,
   onCancel,
   level,
   hover = null,
 }: {
   picking: boolean;
+  hasSelection?: boolean;
   onStart: () => void;
   onCancel: () => void;
   /** Set while picking a list level: only some elements can be picked. */
@@ -38,10 +40,9 @@ export function PickModeStrip({
     );
   }
   return (
-    <div className="ws-strip" data-ws="pick-strip" data-picking="false">
-      <span className="ws-spacer ws-meta">Pick an element on the page to inspect it.</span>
-      <button type="button" className="ws-btn ws-btn-primary" onClick={onStart} data-ws="pick-start">
-        <Icon name="crosshair-simple" size={13} />
+    <div className="ws-strip-inline" data-ws="pick-strip" data-picking="false">
+      <button type="button" className={`ws-btn ws-btn-sm${hasSelection ? '' : ' ws-btn-outline'}`} onClick={onStart} data-ws="pick-start">
+        <Icon name="crosshair-simple" size={12} />
         Pick element <Kbd>P</Kbd>
       </button>
     </div>
@@ -332,8 +333,20 @@ export function ElementInspector({
             “{selection.name}”
           </span>
         )}
+        <span className="ws-spacer" />
+        <button
+          type="button"
+          className="ws-icon-btn"
+          aria-label="Select parent element"
+          title="Select parent element"
+          disabled={(trail.length > 0 ? trail : selection.ancestors).length < 2 || selection.path.length === 0}
+          onClick={() => onSelectPath(selection.path.slice(0, -1))}
+          data-ws="pick-walk-up"
+        >
+          <Icon name="arrow-up" size={11} />
+        </button>
         {onClear && (
-          <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" style={{ marginLeft: 'auto' }} aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear} data-ws="pick-clear">
+          <button type="button" className="ws-icon-btn" aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear} data-ws="pick-clear">
             <Icon name="x" size={11} />
           </button>
         )}

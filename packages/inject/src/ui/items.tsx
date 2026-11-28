@@ -462,11 +462,11 @@ export function ListSetupActions({ proposal }: { proposal: ProposalView }) {
   const count = proposal.proposed.count ?? 0;
   return (
     <div className="ws-setup-bar" data-ws="list-actions">
-      <button type="button" className="ws-btn ws-btn-outline ws-spacer" disabled={count === 0} onClick={() => pending.applyPending('list-setup') && void actions.send({ kind: 'draft.confirmItems' })} data-ws="list-accept">
-        <Icon name="check" size={12} />
+      <button type="button" className="ws-btn ws-btn-outline ws-btn-lg ws-spacer" disabled={count === 0} onClick={() => pending.applyPending('list-setup') && void actions.send({ kind: 'draft.confirmItems' })} data-ws="list-accept">
+        <Icon name="check" weight="bold" size={12} />
         {proposal.origin === 'edit' ? 'Update list' : `Accept ${count} items`} <Kbd>Enter</Kbd>
       </button>
-      <button type="button" className="ws-btn" onClick={() => void actions.send({ kind: 'draft.cancelItems' })} data-ws="list-cancel">
+      <button type="button" className="ws-btn ws-btn-lg" onClick={() => void actions.send({ kind: 'draft.cancelItems' })} data-ws="list-cancel">
         Cancel <Kbd>Esc</Kbd>
       </button>
     </div>

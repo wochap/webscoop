@@ -4,7 +4,7 @@ import { SelectorChip, type SelectorLevel } from './selector-chip';
 
 export function StabilityBadge({ stability }: { stability: ProtocolCandidate['stability'] }) {
   return (
-    <span className={`ws-badge ws-${stability}`} data-ws="pick-candidate-stability" data-stability={stability}>
+    <span className={`ws-badge ws-badge-caps ws-${stability}`} data-ws="pick-candidate-stability" data-stability={stability}>
       {stability}
     </span>
   );
@@ -45,6 +45,7 @@ export function SelectorRow({
       data-hit={candidate.hit === undefined ? undefined : String(candidate.hit)}
     >
       <span className="ws-row ws-spacer">
+        <Icon name={primary ? 'radio-button' : 'circle'} weight={primary ? 'fill' : 'regular'} size={13} className={primary ? 'ws-cand-radio-on' : 'ws-cand-radio'} />
         <SelectorChip candidate={candidate} level={level} />
       </span>
       <span className={`ws-num${count === 0 ? ' ws-num-zero' : ''}`} data-ws="pick-candidate-count" title="Matches on this page, counted by the browser">
@@ -56,7 +57,7 @@ export function SelectorRow({
         </span>
       )}
       {candidate.hit === false && (
-        <span className="ws-badge ws-tone-warn" data-ws="pick-candidate-miss" title="Its first match is not the element you picked">
+        <span className="ws-badge ws-badge-caps ws-tone-warn" data-ws="pick-candidate-miss" title="Its first match is not the element you picked">
           reads another element
         </span>
       )}
@@ -71,6 +72,8 @@ export function SelectorCandidateList({
   onPrimary,
   containers = null,
   level = 'field',
+  hideHeader = false,
+  subtitle = 'ranked by stability',
 }: {
   candidates: ProtocolCandidate[];
   primary: number;
@@ -78,14 +81,20 @@ export function SelectorCandidateList({
   level?: SelectorLevel;
   /** Item container count, for the coverage of item scoped candidates. */
   containers?: number | null;
+  hideHeader?: boolean;
+  subtitle?: string;
 }) {
   if (candidates.length === 0) return <span className="ws-meta">No selector candidates for this element.</span>;
   return (
     <div className="ws-col">
-      <div className="ws-row ws-row-between">
-        <span className="ws-caps">Selectors</span>
-        <span className="ws-caps">matches</span>
-      </div>
+      {!hideHeader && (
+        <div className="ws-row ws-row-between">
+          <span className="ws-caps">
+            Selectors <span className="ws-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>· {subtitle}</span>
+          </span>
+          <span className="ws-caps">matches</span>
+        </div>
+      )}
       <div className="ws-list" role="listbox" aria-label="Selector candidates" data-ws="pick-candidates">
         {candidates.map((c, i) => (
           <SelectorRow key={`${c.strategy}=${c.value}`} candidate={c} primary={i === primary} containers={containers} level={level} onChoose={() => onPrimary(i)} />
@@ -165,11 +174,11 @@ export function PickActionGrid({
       <div className="ws-row ws-also">
         <span className="ws-meta">Also</span>
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onPagination} data-ws="pick-pagination">
-          <Icon name="arrow-right" size={12} />
+          <Icon name="arrow-line-right" size={12} />
           Pagination target
         </button>
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onRecordStep} data-ws="pick-as-step" title={`Add a step that acts on this element to ${flowName ?? 'a new flow'}, without acting now`}>
-          <Icon name="record" size={12} />
+          <Icon name="footprints" size={12} />
           Add to flow
         </button>
         {onAwaitUser && (

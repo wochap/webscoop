@@ -147,7 +147,7 @@ function CaptureRow({ capture, index, urls, open }: { capture: DraftCapture; ind
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the URLs ${capture.name} matched`} onClick={toggle} data-ws="capture-caret">
           <Icon name={open ? 'caret-down' : 'caret-right'} size={10} />
         </button>
-        <span className="ws-mono-sm ws-title">{capture.name}</span>
+        <span className="ws-capture-name">{capture.name}</span>
         <span className="ws-mono-sm ws-faint ws-ellipsis ws-spacer" title={capture.match} data-ws="capture-pattern-text">
           {capture.match}
         </span>

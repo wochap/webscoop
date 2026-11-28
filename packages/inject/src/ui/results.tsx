@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { TestCapture, TestResults, TestTable } from '@webscoop/core/page';
+import { Icon } from './icons';
 import { useDrawerHost } from './context';
 
 export function TestRunSummary({ results, durationMs }: { results: TestTable; durationMs: number }) {
@@ -177,8 +178,8 @@ export function ResultsDrawer({
             JSON
           </button>
         </div>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onClose} aria-label="Close results" data-ws="results-close">
-          ×
+        <button type="button" className="ws-icon-btn" onClick={onClose} aria-label="Close results" data-ws="results-close">
+          <Icon name="x" size={13} />
         </button>
       </div>
       <RunLog results={results} table={table} />

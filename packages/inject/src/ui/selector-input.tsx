@@ -242,7 +242,12 @@ export function SelectorInput({
               submit();
             }}
           />
-          {pending && <span className="ws-selin-dot" title="Pending: Enter or the closing button applies it" data-ws={`${testId}-pending`} />}
+          {pending && (
+            <span className="ws-selin-pending" title="Pending: Enter or the closing button applies it" data-ws={`${testId}-pending`}>
+              <span className="ws-selin-dot" />
+              <span className="ws-selin-pending-text">pending</span>
+            </span>
+          )}
           <span
             className="ws-selin-count"
             title="Live match count"

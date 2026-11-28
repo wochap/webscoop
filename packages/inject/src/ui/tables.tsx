@@ -23,7 +23,7 @@ export function newTableName(tables: readonly DraftTable[]): string {
   for (let n = tables.length + 1; ; n++) if (!taken.includes(`table-${n}`)) return `table-${n}`;
 }
 
-const MODE_ICON = { list: 'rows', page: 'rectangle', none: 'circle' } as const;
+const MODE_ICON = { list: 'rows', page: 'rectangle', none: 'circle-dashed' } as const;
 const MODE_TITLE = { list: 'list', page: 'page table', none: 'no mode yet' } as const;
 
 /** The mode icon of a table: a list, a page table, or neutral while it has no mode. */
@@ -362,7 +362,7 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
             !table.item || primary === at || !draft.pagination,
             pagingTitle,
             false,
-            'arrow-right',
+            'arrow-line-right',
             !table.item ? 'list tables only' : primary === at ? 'already drives it' : undefined,
           )}
           {(table.fields.length > 0 || table.item) && <div className="ws-menu-sep" />}
