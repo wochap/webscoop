@@ -7,7 +7,7 @@ Defines the interactive recording session in which a user opens a page, picks el
 ## Requirements
 
 ### Requirement: Recording session opens the page with recorder UI
-Starting a recording session SHALL open the target URL in a headed persistent browser profile, wait for the page to load, and inject the recorder UI: a picker overlay and a sidebar panel of fixed width 400 CSS pixels docked on the right. The page SHALL count as loaded when its `load` event has fired; the session MAY wait a bounded time for network activity to go idle after that, and a page that never goes idle SHALL NOT fail or end the session. The page content SHALL be pushed left by the panel width, not covered. The UI SHALL be injected again after every navigation within the session, restoring the draft recipe state.
+Starting a recording session SHALL open the target URL in a headed persistent browser profile, wait for the page to load, and inject the recorder UI: a picker overlay and a sidebar panel of fixed width 400 CSS pixels docked on the right. The page SHALL count as loaded when its `load` event has fired; the session MAY wait a bounded time for network activity to go idle after that, and a page that never goes idle SHALL NOT fail or end the session. The page content SHALL be pushed left by the panel width, not covered. The UI SHALL be injected again after every navigation within the session—including cross-origin navigations, renderer process swaps, and documents replaced in place—restoring the draft recipe state.
 
 #### Scenario: Panel visible after load
 - **WHEN** a recording session opens the playground catalog
@@ -20,6 +20,14 @@ Starting a recording session SHALL open the target URL in a headed persistent br
 #### Scenario: Navigation keeps the draft
 - **WHEN** the user has two fields in the draft and follows a link within the page
 - **THEN** the panel reappears on the new page with the same two fields
+
+#### Scenario: Cross-process navigation still injects the recorder UI
+- **WHEN** a recording session navigates from an initial blank document or one origin to a different origin that swaps browser renderer processes
+- **THEN** the recorder sidebar and host bridge are injected into the new document and the session reports ready
+
+#### Scenario: In-place document replacement restores the recorder UI
+- **WHEN** a page replaces its document content in place after initial boot
+- **THEN** the recorder UI re-mounts cleanly without leaving a stale detached panel state
 
 ### Requirement: Panel layout and sections
 The panel SHALL be laid out, top to bottom, as:
@@ -1737,3 +1745,25 @@ When the draft has captures, the Sequence section SHALL end with a fixed line "w
 #### Scenario: Wait line
 - **WHEN** the draft has a default sequence with `extract results` and a capture `videos`
 - **THEN** the Sequence section shows `extract results` followed by the fixed "wait for captures" line
+
+### Requirement: Injection and startup failure diagnostics
+When recorder injection or sidebar startup fails on a loaded page, the recording session SHALL emit an error message describing the failure reason to the terminal and SHALL keep the browser window and session open so the user can inspect the page or navigate elsewhere.
+
+#### Scenario: Injection error surfaced to terminal
+- **WHEN** evaluating the recorder script or setting up the isolated world fails with a non-transient error on a loaded page
+- **THEN** the session logs the error reason to the terminal and keeps the browser window open
+
+#### Scenario: Sidebar fails to report ready after load
+- **WHEN** a target page finishes loading and the recorder UI does not become ready (for example due to a non-http(s) URL or a startup exception inside the page)
+- **THEN** the session logs the reason the sidebar did not open to the terminal and keeps the browser window open
+
+#### Scenario: Transient mid-navigation races stay silent
+- **WHEN** a page redirects immediately after committing a navigation before injection completes on the intermediate document
+- **THEN** no spurious error is logged for the superseded document and the recorder mounts normally on the final page
+
+### Requirement: Deduplicated navigation logging
+When a page triggers repeated same-document navigation events with the same URL as the currently recorded page URL, the recording session SHALL NOT emit duplicate navigation log lines.
+
+#### Scenario: Repeated replaceState with identical URL
+- **WHEN** a loaded page invokes `history.replaceState` multiple times with its current URL
+- **THEN** the session logs the navigation once instead of repeating identical URL lines
