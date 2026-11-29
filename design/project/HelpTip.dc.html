@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="_ds/nocturne-53929d40-05df-499c-bc14-17884e999fc5/styles.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<script src="_ds/nocturne-53929d40-05df-499c-bc14-17884e999fc5/_ds_bundle.js"></script>
+<style>
+.ws-helptip{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;vertical-align:middle}
+.ws-helptip-btn{flex:none;width:12px;height:12px;padding:0;box-sizing:border-box;border-radius:50%;border:1px solid var(--color-neutral-700);background:transparent;color:var(--color-neutral-500);font:600 8.5px/1 var(--font-body);display:inline-flex;align-items:center;justify-content:center;cursor:help;transition:border-color .12s ease,background .12s ease,color .12s ease}
+.ws-helptip:hover .ws-helptip-btn,.ws-helptip:focus-within .ws-helptip-btn,.ws-helptip[data-open="true"] .ws-helptip-btn{border-color:var(--color-accent-600);background:var(--color-accent-900);color:var(--color-accent-200);outline:none}
+.ws-helptip[data-tone="danger"] .ws-helptip-btn{border-color:color-mix(in srgb,#f0a9a9 55%,transparent);color:#f0a9a9}
+.ws-helptip[data-tone="danger"]:hover .ws-helptip-btn,.ws-helptip[data-tone="danger"]:focus-within .ws-helptip-btn,.ws-helptip[data-tone="danger"][data-open="true"] .ws-helptip-btn{border-color:#f0a9a9;background:color-mix(in srgb,#f0a9a9 16%,var(--color-bg));color:#f0a9a9}
+.ws-helptip-bubble{position:absolute;left:-8px;bottom:calc(100% + 7px);z-index:40;width:max-content;max-width:228px;padding:6px 8px;border-radius:6px;border:1px solid var(--color-neutral-700);background:var(--color-surface);color:var(--color-neutral-200);font:400 11px/1.45 var(--font-body);white-space:normal;text-align:left;box-shadow:0 8px 20px rgba(0,0,0,.55);opacity:0;visibility:hidden;transform:translateY(3px);pointer-events:none;transition:opacity .12s ease,transform .12s ease,visibility .12s ease}
+.ws-helptip-bubble::after{content:"";position:absolute;left:11px;top:100%;width:6px;height:6px;margin-top:-3px;background:var(--color-surface);border-right:1px solid var(--color-neutral-700);border-bottom:1px solid var(--color-neutral-700);transform:rotate(45deg)}
+.ws-helptip:hover .ws-helptip-bubble,.ws-helptip:focus-within .ws-helptip-bubble,.ws-helptip[data-open="true"] .ws-helptip-bubble{opacity:1;visibility:visible;transform:translateY(0)}
+</style>
+</helmet>
+<span class="ws-helptip" data-tone="{{ toneVal }}" data-open="{{ openAttr }}">
+  <button type="button" class="ws-helptip-btn" aria-label="{{ text }}">?</button>
+  <span role="tooltip" class="ws-helptip-bubble">{{ text }}</span>
+</span>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:260,&quot;height&quot;:90},&quot;text&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Stop condition that marks this agent step succeeded.&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;tone&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;neutral&quot;,&quot;danger&quot;],&quot;default&quot;:&quot;neutral&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;open&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;}}">
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const isOpen = p.open === true || p.open === 'true';
+    return {
+      text: p.text ?? 'Helpful context for this field.',
+      toneVal: p.tone === 'danger' ? 'danger' : 'neutral',
+      openAttr: isOpen ? 'true' : 'false'
+    };
+  }
+}
+</script>
+</body>
+</html>
