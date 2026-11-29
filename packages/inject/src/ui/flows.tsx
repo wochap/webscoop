@@ -22,7 +22,7 @@ const KIND_ICON: Record<StepKind, IconName> = {
   wait: 'hourglass-medium',
   'await-user': 'hand',
   download: 'download-simple',
-  agent: 'eye',
+  agent: 'sparkle',
 };
 
 /** Kinds whose value the user edits, with the placeholder the input shows. */
@@ -129,7 +129,7 @@ function StepMeta({ step }: { step: DraftStep }) {
     );
   } else if (step.kind === 'agent') {
     parts.push(
-      <span key="agent" className="ws-meta" data-ws="step-agent-meta">
+      <span key="agent" className="ws-mono-sm ws-agent-meta" data-ws="step-agent-meta">
         until {step.until ?? 'done'}{step.scope === 'site' ? ' · site' : ''} · {step.maxTurns ?? DEFAULT_MAX_TURNS} turns{step.llm ? ` · ${step.llm}` : ''}
         {step.value ? ` · saved as ${step.value}` : ''}
       </span>,
@@ -189,10 +189,10 @@ function ValueField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: Va
     await actions.send({ kind: 'draft.setVar', name, value: literalValue });
   };
   return (
-    <div className="ws-row ws-wrap">
+    <div className="ws-col ws-spacer">
       <input
         ref={input}
-        className={`ws-input ws-input-sm ws-mono-sm ws-spacer${step.error ? ' ws-invalid' : ''}`}
+        className={`ws-input ws-mono-sm ws-agent-input${step.error ? ' ws-invalid' : ''}`}
         value={value}
         placeholder={VALUE_HINT[step.kind]}
         aria-label="Step value"
@@ -201,16 +201,20 @@ function ValueField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: Va
         onBlur={() => commit()}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
       />
-      {(step.kind === 'fill' || step.kind === 'download' || step.kind === 'agent') &&
-        vars.map((v) => (
-          <button key={v.name} type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} title={`Insert {${v.name}}`} data-ws={`step-var-${v.name}`}>
-            {`{${v.name}}`}
-          </button>
-        ))}
-      {literal && (
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void makeVariable()} title="Replace the value with a variable holding it" data-ws="step-make-variable">
-          {'{}'} make variable
-        </button>
+      {(vars.length > 0 || literal) && (
+        <div className="ws-row ws-wrap">
+          {(step.kind === 'fill' || step.kind === 'download' || step.kind === 'agent') &&
+            vars.map((v) => (
+              <button key={v.name} type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} title={`Insert {${v.name}}`} data-ws={`step-var-${v.name}`}>
+                {`{${v.name}}`}
+              </button>
+            ))}
+          {literal && (
+            <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void makeVariable()} title="Replace the value with a variable holding it" data-ws="step-make-variable">
+              {'{}'} make variable
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -230,18 +234,23 @@ export function Segmented<T extends string>({ options, value, onChange, label, t
 }
 
 /** One labelled line of an edit state. */
-function EditLine({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function EditLine({ label, hint, danger = false, stack = false, children }: { label: string; hint?: string; danger?: boolean; stack?: boolean; children: ReactNode }) {
   return (
     <div className="ws-edit-line">
-      <span className="ws-edit-label">
-        {label}
+      <span className={`ws-edit-label${danger ? ' ws-edit-label-danger' : ''}`}>
+        <span>{label}</span>
         {hint && (
-          <span className="ws-hint" tabIndex={0} role="img" title={hint} aria-label={hint} data-ws={`step-hint-${label}`}>
-            ?
+          <span className="ws-helptip" data-tone={danger ? 'danger' : 'neutral'}>
+            <button type="button" className="ws-hint ws-helptip-btn" tabIndex={0} title={hint} aria-label={hint} data-ws={`step-hint-${label}`}>
+              ?
+            </button>
+            <span role="tooltip" className="ws-helptip-bubble">
+              {hint}
+            </span>
           </span>
         )}
       </span>
-      <div className="ws-row ws-wrap ws-spacer">{children}</div>
+      <div className={stack ? 'ws-col' : 'ws-row ws-wrap'}>{children}</div>
     </div>
   );
 }
@@ -314,7 +323,7 @@ function GoalField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: Var
     <div className="ws-col ws-spacer">
       <textarea
         ref={area}
-        className={`ws-input ws-input-sm${step.error ? ' ws-invalid' : ''}`}
+        className={`ws-input ws-goal-area${step.error ? ' ws-invalid' : ''}`}
         rows={3}
         value={goal}
         placeholder="What the model is to achieve, e.g. Download the PDF this page offers. {var} allowed"
@@ -323,17 +332,23 @@ function GoalField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: Var
         onChange={(e) => setGoal(e.target.value)}
         onBlur={() => commit()}
       />
-      <div className="ws-row ws-wrap">
-        {vars.map((v) => (
-          <button key={v.name} type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} title={`Insert {${v.name}}`} data-ws={`step-goal-var-${v.name}`}>
-            {`{${v.name}}`}
-          </button>
-        ))}
-      </div>
+      {vars.length > 0 && (
+        <div className="ws-row ws-wrap">
+          {vars.map((v) => (
+            <button key={v.name} type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} title={`Insert {${v.name}}`} data-ws={`step-goal-var-${v.name}`}>
+              {v.secret && <Icon name="lock-simple" size={9.5} />}
+              {`{${v.name}}`}
+            </button>
+          ))}
+        </div>
+      )}
       {secrets.length > 0 && (
-        <span className="ws-meta" data-ws="step-goal-secret-note">
-          {secrets.map((name) => `{${name}}`).join(', ')} {secrets.length === 1 ? 'is secret: the model sees only the placeholder and the runner types the value.' : 'are secret: the model sees only the placeholders and the runner types the values.'}
-        </span>
+        <div className="ws-secret-note">
+          <Icon name="lock-simple" size={11} />
+          <span className="ws-meta" data-ws="step-goal-secret-note">
+            {secrets.map((name) => `{${name}}`).join(', ')} {secrets.length === 1 ? 'is secret: the model sees only the placeholder and the runner types the value.' : 'are secret: the model sees only the placeholders and the runner types the values.'}
+          </span>
+        </div>
       )}
     </div>
   );
@@ -354,10 +369,10 @@ function AgentLimits({ step, update }: { step: DraftStep; update: (patch: StepPa
   return (
     <>
       <EditLine label="entry" hint={AGENT_HINTS.entry}>
-        <input className="ws-input ws-input-sm ws-mono-sm ws-spacer" value={entry} placeholder="LLM entry name; empty uses the run's" aria-label="LLM entry" onChange={(e) => setEntry(e.target.value)} onBlur={commitEntry} onKeyDown={(e) => e.key === 'Enter' && commitEntry()} data-ws="step-llm" />
+        <input className="ws-input ws-mono-sm ws-agent-input ws-spacer" value={entry} placeholder="LLM entry name; empty uses the run's" aria-label="LLM entry" onChange={(e) => setEntry(e.target.value)} onBlur={commitEntry} onKeyDown={(e) => e.key === 'Enter' && commitEntry()} data-ws="step-llm" />
       </EditLine>
       <EditLine label="turns" hint={AGENT_HINTS.turns}>
-        <input className="ws-input ws-input-sm ws-mono-sm" inputMode="numeric" value={turns} placeholder={String(DEFAULT_MAX_TURNS)} aria-label="Turn cap" onChange={(e) => setTurns(e.target.value)} onBlur={commitTurns} onKeyDown={(e) => e.key === 'Enter' && commitTurns()} data-ws="step-max-turns" />
+        <input className="ws-input ws-mono-sm ws-turns-input" inputMode="numeric" value={turns} placeholder={String(DEFAULT_MAX_TURNS)} aria-label="Turn cap" onChange={(e) => setTurns(e.target.value)} onBlur={commitTurns} onKeyDown={(e) => e.key === 'Enter' && commitTurns()} data-ws="step-max-turns" />
         <span className="ws-meta">at most · 1 request each</span>
       </EditLine>
     </>
@@ -412,11 +427,11 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
       )}
       {step.kind === 'agent' && (
         <>
-          <EditLine label="goal" hint={AGENT_HINTS.goal}>
+          <EditLine label="goal" hint={AGENT_HINTS.goal} danger={Boolean(step.error)} stack>
             <GoalField step={step} at={at} vars={vars} />
           </EditLine>
           <AgentLimits step={step} update={update} />
-          <EditLine label="until" hint={AGENT_HINTS.until}>
+          <EditLine label="until" hint={AGENT_HINTS.until} stack>
             <Segmented
               label="Until"
               testId="step-agent-until"
@@ -442,7 +457,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
               {step.scope === 'site' ? `may move within ${originOf(host?.draft.url ?? '')}` : 'stays on this page'}
             </span>
           </EditLine>
-          <EditLine label="submit" hint={AGENT_HINTS.submit}>
+          <EditLine label="submit" hint={AGENT_HINTS.submit} stack>
             <Segmented
               label="Submit"
               testId="step-agent-submit"
@@ -470,7 +485,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
       </EditLine>
       )}
       {step.kind in VALUE_HINT && (step.kind !== 'agent' || step.until === 'download') && (
-        <EditLine label="value" hint={step.kind === 'agent' ? AGENT_HINTS.value : undefined}>
+        <EditLine label="value" hint={step.kind === 'agent' ? AGENT_HINTS.value : undefined} stack>
           <ValueField step={step} at={at} vars={vars} />
         </EditLine>
       )}
@@ -498,7 +513,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
       )}
       <div className="ws-row">
         <span className="ws-spacer" />
-        <button type="button" className="ws-btn ws-btn-sm" onClick={onDone} data-ws="step-done">
+        <button type="button" className="ws-btn ws-btn-outline ws-btn-sm" onClick={onDone} data-ws="step-done">
           Done <Kbd>Enter</Kbd>
         </button>
       </div>
@@ -531,7 +546,7 @@ export function StepRow({
   return (
     <div
       {...drag.props}
-      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
+      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${editing ? ' ws-step-editing' : ''}${step.kind === 'agent' ? ' ws-step-agent' : ''}${step.error ? ' ws-step-invalid' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
       data-ws="step"
       data-kind={step.kind}
       data-index={at.index}
@@ -552,9 +567,13 @@ export function StepRow({
         </span>
         <KindSelect value={step.kind} onChange={(kind) => update({ kind })} />
         {step.kind === 'agent' ? (
-          <span className="ws-meta ws-ellipsis ws-spacer" title={step.goal} data-ws="step-goal-text">
-            {(step.goal ?? '').split('\n')[0] || 'no goal yet'}
-          </span>
+          editing ? (
+            <span className="ws-spacer" />
+          ) : (
+            <span className={`ws-ellipsis ws-spacer ws-agent-goal-summary${step.goal ? '' : ' ws-agent-goal-empty'}`} title={step.goal} data-ws="step-goal-text">
+              {(step.goal ?? '').split('\n')[0] || 'no goal yet'}
+            </span>
+          )
         ) : (
           <span className="ws-meta ws-ellipsis ws-spacer ws-row" title={targetSummary(step)} data-ws="step-target">
             {targetLabel(step) ?? <SelectorChip candidate={step.target!.selectors[0]!} level="page" />}
@@ -574,7 +593,7 @@ export function StepRow({
           <Icon name="play" size={11} />
         </button>
         <button type="button" className="ws-icon-btn" aria-label={`${editing ? 'Close' : 'Edit'} step ${at.index + 1}`} aria-expanded={editing} onClick={() => edit(!editing)} data-ws="step-edit-toggle">
-          <Icon name={editing ? 'caret-down' : 'pencil-simple'} size={11} />
+          <Icon name={editing ? 'caret-up' : 'pencil-simple'} size={11} />
         </button>
         <button type="button" className="ws-icon-btn ws-step-remove" aria-label={`Remove step ${at.index + 1}`} onClick={() => void actions.send({ kind: 'draft.removeStep', flow: at.flow, index: at.index })} data-ws="step-remove">
           <Icon name="x" size={11} />
@@ -582,9 +601,10 @@ export function StepRow({
       </div>
       {editing ? <StepEditor step={step} at={at} vars={vars} onDone={() => edit(false)} /> : <StepMeta step={step} />}
       {step.error && (
-        <span className="ws-error" data-ws="step-error">
-          {step.error}
-        </span>
+        <div className="ws-step-error-row" data-ws="step-error">
+          <Icon name="warning-circle" size={12} />
+          <span>{step.error}</span>
+        </div>
       )}
       {step.count === 0 && !repicking && step.kind !== 'await-user' && step.kind !== 'agent' && (
         <ZeroMatchWarning
@@ -826,32 +846,37 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
               />
             );
           })}
-          <button
-            type="button"
-            className="ws-btn ws-btn-ghost ws-btn-sm"
-            onClick={() => {
-              void actions.send({ kind: 'draft.addAgentStep', flow: index });
-              actions.setUi({ editingStep: { flow: index, index: flow.steps.length } });
-            }}
-            data-ws="flow-add-agent"
-          >
-            <Icon name="plus" size={11} />
-            Add agent step
-          </button>
-          {active && (
-            <button type="button" className="ws-dashed" onClick={ui.browsing ? actions.stopBrowsing : actions.startBrowsing} data-ws="flow-add-steps">
+          <div className="ws-col ws-flow-footer">
+            {active && (
+              <button type="button" className="ws-dashed" onClick={ui.browsing ? actions.stopBrowsing : actions.startBrowsing} data-ws="flow-add-steps">
+                <Icon name="plus" size={11} />
+                {ui.browsing ? (
+                  <>
+                    Recording — use the page. <Kbd>B</Kbd> or <Kbd>Esc</Kbd> stops
+                  </>
+                ) : (
+                  <>
+                    Browse <Kbd>B</Kbd> or pick to add steps here
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="ws-add-agent-btn"
+              onClick={() => {
+                void actions.send({ kind: 'draft.addAgentStep', flow: index });
+                actions.setUi({ editingStep: { flow: index, index: flow.steps.length } });
+              }}
+              data-ws="flow-add-agent"
+            >
               <Icon name="plus" size={11} />
-              {ui.browsing ? (
-                <>
-                  Recording — use the page. <Kbd>B</Kbd> or <Kbd>Esc</Kbd> stops
-                </>
-              ) : (
-                <>
-                  Browse <Kbd>B</Kbd> or pick to add steps here
-                </>
-              )}
+              <Icon name="sparkle" size={11} />
+              <span>Add agent step</span>
+              <span className="ws-spacer" />
+              <span className="ws-add-agent-hint">LLM goal</span>
             </button>
-          )}
+          </div>
         </div>
       )}
     </div>
