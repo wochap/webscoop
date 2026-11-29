@@ -20,7 +20,9 @@ function createHarness() {
   } as unknown as Page;
 
   let currentContextId = 10;
-  let failNextCreateOnce = false;
+  let currentLoaderId = 'loader-1';
+  let failNextCreateError: Error | null = null;
+  let worldAlive = true;
   let evaluateDelayMs = 0;
   const calls: MockCall[] = [];
   const evaluated: { contextId: number; expression: string }[] = [];
@@ -33,12 +35,13 @@ function createHarness() {
       async send(method: string, params?: Record<string, unknown>): Promise<unknown> {
         calls.push({ method, params });
         if (method === 'Page.getFrameTree') {
-          return { frameTree: { frame: { id: 'frame-1' } } };
+          return { frameTree: { frame: { id: 'frame-1', loaderId: currentLoaderId } } };
         }
         if (method === 'Page.createIsolatedWorld') {
-          if (failNextCreateOnce) {
-            failNextCreateOnce = false;
-            throw new Error('Target closed');
+          if (failNextCreateError) {
+            const err = failNextCreateError;
+            failNextCreateError = null;
+            throw err;
           }
           return { executionContextId: currentContextId };
         }
@@ -50,6 +53,9 @@ function createHarness() {
           const expression = String(params?.expression ?? '');
           const contextId = Number(params?.contextId);
           evaluated.push({ contextId, expression });
+          if (expression === 'Boolean(globalThis.__webscoopInstallBinding)') {
+            return { result: { value: worldAlive } };
+          }
           if (expression === 'THROW_ME') {
             return {
               result: { type: 'object' },
@@ -89,8 +95,14 @@ function createHarness() {
     setContextId: (id: number) => {
       currentContextId = id;
     },
-    failNextCreateOnce: () => {
-      failNextCreateOnce = true;
+    setLoaderId: (id: string) => {
+      currentLoaderId = id;
+    },
+    setWorldAlive: (alive: boolean) => {
+      worldAlive = alive;
+    },
+    failNextCreateOnce: (message = 'Target closed') => {
+      failNextCreateError = new Error(message);
     },
     setEvaluateDelay: (ms: number) => {
       evaluateDelayMs = ms;
@@ -198,5 +210,86 @@ describe('IsolatedWorldBridge', () => {
 
     expect(h.cdpSessionsCreated()).toBe(2);
     expect(h.evaluated.filter((e) => e.contextId === 30 && e.expression === '/* bundle */')).toHaveLength(1);
+  });
+
+  it('re-injects when cross-process navigation changes loaderId with the same executionContextId', async () => {
+    const h = createHarness();
+    const bridge = new IsolatedWorldBridge(h.context, h.page);
+
+    h.setContextId(3);
+    h.setLoaderId('loader-blank');
+    await bridge.expose('__webscoopHost', async () => null);
+    await bridge.inject('/* bundle */');
+    expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(1);
+
+    // Cross-process navigation resets V8 contextId counter back to 3, but loaderId changes.
+    h.setContextId(3);
+    h.setLoaderId('loader-google');
+    h.pageEmitter.emit('framenavigated', h.mainFrame);
+
+    await vi.waitFor(() => expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(2));
+    const addBindings = h.calls.filter((c) => c.method === 'Runtime.addBinding');
+    expect(addBindings).toHaveLength(2);
+  });
+
+  it('re-injects when the isolated world global is wiped under the same loaderId and contextId', async () => {
+    const h = createHarness();
+    const bridge = new IsolatedWorldBridge(h.context, h.page);
+
+    await bridge.expose('__webscoopHost', async () => null);
+    await bridge.inject('/* bundle */');
+    expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(1);
+
+    // Simulate in-place world reset without changing loaderId or contextId.
+    h.setWorldAlive(false);
+    h.pageEmitter.emit('domcontentloaded');
+
+    await vi.waitFor(() => expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(2));
+  });
+
+  it('retries context-destroyed errors without tearing down the CDP session', async () => {
+    const h = createHarness();
+    const bridge = new IsolatedWorldBridge(h.context, h.page);
+
+    await bridge.inject('/* bundle */');
+    expect(h.cdpSessionsCreated()).toBe(1);
+
+    h.setLoaderId('loader-2');
+    h.failNextCreateOnce('Execution context was destroyed');
+    await bridge.evaluate('RETURN_OBJ');
+
+    expect(h.cdpSessionsCreated()).toBe(1);
+    expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(2);
+  });
+
+  it('does not double-evaluate when inject() is called after a navigation', async () => {
+    const h = createHarness();
+    const bridge = new IsolatedWorldBridge(h.context, h.page);
+
+    h.setLoaderId('loader-1');
+    await bridge.inject('/* bundle */');
+    expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(1);
+
+    h.setLoaderId('loader-2');
+    await bridge.inject('/* bundle */');
+    expect(h.evaluated.filter((e) => e.expression === '/* bundle */')).toHaveLength(2);
+  });
+
+  it('reports non-transient injection errors via onError and ignores transient navigation errors', async () => {
+    const h = createHarness();
+    const bridge = new IsolatedWorldBridge(h.context, h.page);
+    const errors: string[] = [];
+    bridge.onError((err) => errors.push(err.message));
+
+    await bridge.inject('THROW_ME');
+    expect(errors).toEqual(['Error: boom']);
+    expect(bridge.lastInjectionError()?.message).toBe('Error: boom');
+
+    // Transient mid-navigation error should not trigger onError.
+    h.setLoaderId('loader-transient');
+    h.failNextCreateOnce('Execution context was destroyed');
+    h.pageEmitter.emit('framenavigated', h.mainFrame);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(errors.every((m) => !m.includes('Execution context was destroyed'))).toBe(true);
   });
 });

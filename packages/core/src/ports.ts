@@ -282,6 +282,8 @@ export interface InteractiveSession extends Session {
   dispatch(msg: unknown): Promise<void>;
   /** Called with the new URL after each main frame navigation. Returns an unsubscribe function. */
   onNavigated(cb: (url: string) => void): () => void;
+  /** Called when injecting or evaluating recorder scripts in the isolated world fails with a non-transient error. */
+  onInjectionError?(cb: (message: string) => void): () => void;
   /** Called once when the page or browser is closed by the user. Returns an unsubscribe function. */
   onClosed(cb: () => void): () => void;
   /** Bounding box of an element in CSS pixels. */

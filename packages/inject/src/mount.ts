@@ -106,6 +106,7 @@ function host(doc: Document, tag: string, text: string, inner: string): { host: 
  */
 export function mount(doc: Document = document): Mounted {
   const root = doc.documentElement;
+  if (!root) throw new Error('document has no root element');
   const panel = host(doc, 'webscoop-root', css, 'ws-root');
   const overlay = host(doc, 'webscoop-overlay', OVERLAY_CSS, 'ws-overlay');
   const drawer = host(doc, 'webscoop-drawer', css, '');

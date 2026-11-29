@@ -34,6 +34,8 @@ export const HOST_BINDING = '__webscoopHost';
 export const PAGE_GLOBAL = '__webscoopPage';
 /** Set by the host before it evaluates the bundle in a blank page, where the recorder boots too. */
 export const BLANK_GLOBAL = '__webscoopBlank';
+/** Set on the isolated window when in-page recorder startup throws, so the host can report why the sidebar did not open. */
+export const BOOT_ERROR_GLOBAL = '__webscoopBootError';
 
 const count = () => z.int().check(z.nonnegative());
 const index = () => z.int().check(z.nonnegative());
@@ -724,6 +726,7 @@ const msg = <K extends string, S extends z.core.$ZodLooseShape>(kind: K, shape: 
 
 export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('session.ready', { url: z.string() }),
+  msg('session.bootError', { message: z.string(), url: z.optional(z.string()) }),
   msg('session.end', {}),
   msg('picker.hover', { path: PathSchema, tag: z.string() }),
   msg('picker.select', { url: z.string(), selection: SelectionSchema, snapshot: SnapshotSchema }),

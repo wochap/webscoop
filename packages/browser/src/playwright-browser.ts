@@ -874,6 +874,10 @@ export class PlaywrightSession implements InteractiveSession {
     return () => this.page.off('framenavigated', listener);
   }
 
+  onInjectionError(cb: (message: string) => void): () => void {
+    return this.isolated.onError((error) => cb(error.message));
+  }
+
   onClosed(cb: () => void): () => void {
     let fired = false;
     const listener = () => {

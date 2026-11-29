@@ -60,6 +60,8 @@ import {
   flowsBefore,
   frameLabel,
   HOST_BINDING,
+  PAGE_GLOBAL,
+  BOOT_ERROR_GLOBAL,
   sameFrame,
   parsePageMessage,
   scopeForTable,
@@ -301,6 +303,10 @@ export class RecorderController {
   private frameMemo: { key: string; root: Promise<ElementRef | null> } | null = null;
   /** Set by `detach`: pages that load afterwards are told to remove the recorder. */
   private detached = false;
+  /** Incremented each time a page reports `session.ready`, so `open()` can tell if the sidebar booted. */
+  private readyCount = 0;
+  /** Last injection/boot error emitted since the previous navigation, to avoid duplicate terminal warnings. */
+  private lastInjectionError: string | null = null;
   /** Every window of the session: the main window and the popups opened from it, by id. */
   private readonly windows = new Map<string, { session: InteractiveSession; opener: string }>();
   /** The window that owns the panel: picks, browse recording, and lookups happen there. */
@@ -476,18 +482,14 @@ export class RecorderController {
   private addWindow(win: RecorderWindow): void {
     this.windows.set(win.id, { session: win.session, opener: win.opener });
     this.current = { ...this.current, popups: this.windows.size - 1 };
-    // A popup starts on about:blank, whose window Chromium keeps for the first page it loads, so the
-    // context's script may never boot there: load the bundle now and once the first page commits.
-    const bundle = this.opts.bundle;
-    void win.session.inject(bundle).catch(() => {});
-    const offFirst = win.session.onNavigated(() => {
-      offFirst();
-      void win.session.inject(bundle).catch(() => {});
+    const offError = win.session.onInjectionError?.((message) => {
+      this.reportInjectionError(message);
     });
     this.unsubscribe.push(
-      offFirst,
+      ...(offError ? [offError] : []),
       win.session.onNavigated((url) => {
         if (this.owner !== win.id) return;
+        if (url === this.current.url) return;
         this.current = { ...this.current, url };
         this.emitter.emit('recorder.navigated', { url });
       }),
@@ -601,14 +603,65 @@ export class RecorderController {
     const target = this.targetUrl();
     this.current = { ...this.current, openedUrl: target, startDownload: null };
     const before = this.downloads.count;
+    const readyBefore = this.readyCount;
+    this.lastInjectionError = null;
     const info = await this.session.goto(target, { timeoutMs: this.opts.timeoutMs ?? 30_000 });
     if (info.download) {
       if (this.downloads.count > before) this.current = { ...this.current, startDownload: this.downloads.last };
       else this.awaitingStartDownload = true;
       await this.blankPanel();
+    } else if (this.readyCount === readyBefore) {
+      await this.verifyReadyAfterOpen(readyBefore);
     }
     this.current = { ...this.current, url: info.download ? 'about:blank' : info.url };
     return info;
+  }
+
+  /**
+   * Flush isolated-world initialization after `goto()` and, if the sidebar still
+   * did not report ready, emit a `recorder.error` explaining why while keeping
+   * the session open.
+   */
+  private async verifyReadyAfterOpen(readyBefore: number): Promise<void> {
+    const probeExpr = `(() => ({
+      protocol: location.protocol,
+      href: location.href,
+      hasRoot: Boolean(document.documentElement),
+      hasPageGlobal: Boolean(window[${JSON.stringify(PAGE_GLOBAL)}]),
+      bootError: typeof window[${JSON.stringify(BOOT_ERROR_GLOBAL)}] === 'string' ? window[${JSON.stringify(BOOT_ERROR_GLOBAL)}] : null,
+    }))()`;
+    let probe: unknown;
+    try {
+      probe = await this.session.evaluate(probeExpr);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/Target closed|Session closed|detached|Cannot find (?:execution )?context|Execution context was destroyed|No frame/i.test(message)) return;
+      this.reportInjectionError(message);
+      return;
+    }
+    // Give any synchronous `session.ready` binding call queued during `ensureReady()` a turn to settle.
+    await this.idle();
+    if (this.readyCount > readyBefore || this.lastInjectionError) return;
+    if (!probe || typeof probe !== 'object') return;
+    const p = probe as { protocol?: unknown; href?: unknown; hasRoot?: unknown; hasPageGlobal?: unknown; bootError?: unknown };
+    if (typeof p.protocol !== 'string' || typeof p.href !== 'string') return;
+    if (typeof p.bootError === 'string' && p.bootError) {
+      this.reportInjectionError(`sidebar failed to start on ${p.href}: ${p.bootError}`);
+    } else if (!/^https?:$/.test(p.protocol)) {
+      this.reportInjectionError(`sidebar cannot open on ${p.href} (unsupported URL scheme "${p.protocol}")`);
+    } else if (p.hasRoot === false) {
+      this.reportInjectionError(`sidebar failed to start on ${p.href}: document has no root element`);
+    } else if (p.hasPageGlobal === false) {
+      this.reportInjectionError(`sidebar did not boot on ${p.href} (recorder script did not initialize)`);
+    } else {
+      this.reportInjectionError(`sidebar did not report ready on ${p.href} (host bridge did not respond)`);
+    }
+  }
+
+  private reportInjectionError(message: string): void {
+    if (this.lastInjectionError === message) return;
+    this.lastInjectionError = message;
+    this.emitter.emit('recorder.error', { message });
   }
 
   /** Show the panel on a blank page: the init script does not run for it, so the bundle is evaluated there. */
@@ -653,12 +706,17 @@ export class RecorderController {
     const main = this.opts.session;
     await main.expose(HOST_BINDING, (msg, windowId) => this.handle(msg, windowId));
     await main.inject(this.opts.bundle);
+    const offError = main.onInjectionError?.((message) => {
+      this.reportInjectionError(`recorder injection failed: ${message}`);
+    });
     this.unsubscribe.push(
+      ...(offError ? [offError] : []),
       main.onDownload((download) => void this.handleInternal(() => this.downloaded(download))),
       main.onRequest((event) => this.requestSeen(event)),
       main.onWindow((win) => this.addWindow(win)),
       main.onNavigated((url) => {
         if (this.owner !== MAIN_WINDOW) return;
+        if (url === this.current.url) return;
         this.current = { ...this.current, url };
         this.emitter.emit('recorder.navigated', { url });
       }),
@@ -865,6 +923,8 @@ export class RecorderController {
       case 'session.ready':
         // A page loaded after the host detached still runs the injected bundle; tell it to go away.
         if (this.detached) return { kind: 'session.detach' };
+        this.readyCount++;
+        this.lastInjectionError = null;
         // Attached to a page the session did not open: that page is the last opened URL.
         this.current = { ...this.current, url: msg.url, openedUrl: this.current.openedUrl || msg.url };
         this.emitter.emit('recorder.ready', { url: msg.url });
@@ -875,6 +935,9 @@ export class RecorderController {
           await this.flushNetwork(true);
         });
         return;
+      case 'session.bootError':
+        this.reportInjectionError(`sidebar failed to start${msg.url ? ` on ${msg.url}` : ''}: ${msg.message}`);
+        return { kind: 'session.error', message: msg.message };
       case 'session.end':
         this.repickResolve({ kind: 'abort' });
         this.closedResolve('ended');

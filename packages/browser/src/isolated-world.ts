@@ -24,7 +24,7 @@ interface BindingCallEvent {
 }
 
 interface FrameTreeResult {
-  frameTree: { frame: { id: string } };
+  frameTree: { frame: { id: string; loaderId?: string } };
 }
 
 interface CreateIsolatedWorldResult {
@@ -76,9 +76,20 @@ function formatException(details: NonNullable<RuntimeEvaluateResult['exceptionDe
   return details.text || 'Evaluation failed';
 }
 
-function isDetachedCdpError(error: unknown): boolean {
+/** CDP session itself died and must be detached and recreated. */
+function isSessionClosedError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
-  return /Target closed|Session closed|detached|Cannot find context|Execution context was destroyed|No frame/i.test(msg);
+  return /Target closed|Session closed|Session detached|Inspected target navigated or closed/i.test(msg);
+}
+
+/** Execution context or frame was superseded mid-navigation while the CDP session stays healthy. */
+function isContextDestroyedError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /Cannot find (?:execution )?context|Execution context was destroyed|No frame|frame was detached/i.test(msg);
+}
+
+function isTransientCdpError(error: unknown): boolean {
+  return isSessionClosedError(error) || isContextDestroyedError(error);
 }
 
 /**
@@ -88,27 +99,29 @@ function isDetachedCdpError(error: unknown): boolean {
  */
 export class IsolatedWorldBridge {
   private cdp: CdpSessionLike | null = null;
-  private lastContextId: number | null = null;
+  private lastContextKey: string | null = null;
   private shimInstalled = false;
   private initializing: Promise<number> | null = null;
   private disposed = false;
   private listenersAttached = false;
+  private lastError: Error | null = null;
 
   private readonly bindings = new Map<string, (msg: unknown) => Promise<unknown>>();
   private readonly scripts = new Set<string>();
   private readonly installedBindings = new Set<string>();
   private readonly evaluatedScripts = new Set<string>();
+  private readonly errorListeners = new Set<(error: Error) => void>();
 
   private readonly onFrameNavigated = (frame: Frame): void => {
     if (this.disposed || frame !== this.page.mainFrame()) return;
     if (this.bindings.size === 0 && this.scripts.size === 0) return;
-    void this.ensureReady().catch(() => {});
+    void this.ensureReady().catch((error) => this.handleBackgroundError(error));
   };
 
   private readonly onDomContentLoaded = (): void => {
     if (this.disposed) return;
     if (this.bindings.size === 0 && this.scripts.size === 0) return;
-    void this.ensureReady().catch(() => {});
+    void this.ensureReady().catch((error) => this.handleBackgroundError(error));
   };
 
   private readonly onClose = (): void => {
@@ -150,29 +163,41 @@ export class IsolatedWorldBridge {
     private readonly page: Page,
   ) {}
 
+  /** Subscribe to non-transient injection or isolated-world evaluation errors. Returns an unsubscribe function. */
+  onError(listener: (error: Error) => void): () => void {
+    this.errorListeners.add(listener);
+    return () => this.errorListeners.delete(listener);
+  }
+
+  /** Last non-transient injection error, cleared once initialization succeeds on a document. */
+  lastInjectionError(): Error | null {
+    return this.lastError;
+  }
+
   /** Register an async binding in the isolated world (recorded synchronously). */
   async expose(name: string, fn: (msg: unknown) => Promise<unknown>): Promise<void> {
     this.bindings.set(name, fn);
     this.attachPageListeners();
     try {
       await this.ensureReady();
-    } catch {
-      // Mid-navigation or already closing; the next navigation event will attach it.
+    } catch (error) {
+      this.handleBackgroundError(error);
     }
   }
 
   /** Register and run a script in the isolated world on this and future documents (recorded synchronously, deduplicated). */
   async inject(source: string): Promise<void> {
-    const alreadyEvaluated = this.scripts.has(source) && this.evaluatedScripts.has(source);
+    const keyBefore = this.lastContextKey;
+    const alreadyInContext = this.scripts.has(source) && this.evaluatedScripts.has(source);
     this.scripts.add(source);
     this.attachPageListeners();
     try {
       const contextId = await this.ensureReady();
-      if (alreadyEvaluated && this.cdp) {
+      if (alreadyInContext && this.lastContextKey === keyBefore && this.cdp) {
         await this.rawEvaluate(this.cdp, contextId, source);
       }
-    } catch {
-      // Mid-navigation or already closing; the next navigation event will inject it.
+    } catch (error) {
+      this.handleBackgroundError(error);
     }
   }
 
@@ -242,30 +267,37 @@ export class IsolatedWorldBridge {
       try {
         const cdp = await this.getCdp();
         const tree = (await cdp.send('Page.getFrameTree')) as FrameTreeResult;
-        const frameId = tree.frameTree.frame.id;
+        const frame = tree.frameTree.frame;
         const { executionContextId } = (await cdp.send('Page.createIsolatedWorld', {
-          frameId,
+          frameId: frame.id,
           worldName: ISOLATED_WORLD_NAME,
           grantUniveralAccess: true,
         })) as CreateIsolatedWorldResult;
 
-        if (executionContextId !== this.lastContextId) {
-          this.lastContextId = executionContextId;
-          this.shimInstalled = false;
-          this.installedBindings.clear();
-          this.evaluatedScripts.clear();
+        const contextKey = `${frame.id}:${frame.loaderId ?? ''}:${executionContextId}`;
+        if (contextKey !== this.lastContextKey) {
+          this.resetContextState(contextKey);
+        } else if (this.shimInstalled) {
+          const alive = await this.rawEvaluate(cdp, executionContextId, 'Boolean(globalThis.__webscoopInstallBinding)');
+          if (alive === false) {
+            this.resetContextState(contextKey);
+          }
         }
 
-        if (this.bindings.size > 0 && !this.shimInstalled) {
-          await cdp.send('Runtime.addBinding', { name: CDP_BINDING_NAME, executionContextId });
-          await this.rawEvaluate(cdp, executionContextId, SHIM_SOURCE);
+        const missingBindings = [...this.bindings.keys()].filter((name) => !this.installedBindings.has(name));
+        if (this.bindings.size > 0 && (!this.shimInstalled || missingBindings.length > 0)) {
+          if (!this.shimInstalled) {
+            await cdp.send('Runtime.addBinding', { name: CDP_BINDING_NAME, executionContextId });
+          }
+          const installs = missingBindings
+            .map((name) => `globalThis.__webscoopInstallBinding(${JSON.stringify(name)});`)
+            .join('\n');
+          const expr = this.shimInstalled ? installs : `${SHIM_SOURCE}\n${installs}`;
+          if (expr) {
+            await this.rawEvaluate(cdp, executionContextId, expr);
+          }
           this.shimInstalled = true;
-        }
-
-        for (const name of this.bindings.keys()) {
-          if (this.installedBindings.has(name)) continue;
-          await this.rawEvaluate(cdp, executionContextId, `globalThis.__webscoopInstallBinding(${JSON.stringify(name)})`);
-          this.installedBindings.add(name);
+          for (const name of missingBindings) this.installedBindings.add(name);
         }
 
         for (const source of this.scripts) {
@@ -274,16 +306,43 @@ export class IsolatedWorldBridge {
           this.evaluatedScripts.add(source);
         }
 
+        this.lastError = null;
         return executionContextId;
       } catch (error) {
-        if (attempt === 0 && !this.disposed && !this.page.isClosed() && isDetachedCdpError(error)) {
-          this.resetCdp();
-          continue;
+        if (attempt === 0 && !this.disposed && !this.page.isClosed()) {
+          if (isSessionClosedError(error)) {
+            this.resetCdp();
+            continue;
+          }
+          if (isContextDestroyedError(error)) {
+            this.resetContextState(null);
+            continue;
+          }
         }
         throw error;
       }
     }
     throw new Error('failed to initialize isolated world');
+  }
+
+  private handleBackgroundError(error: unknown): void {
+    if (this.disposed || this.page.isClosed() || isTransientCdpError(error)) return;
+    const err = error instanceof Error ? error : new Error(String(error));
+    this.lastError = err;
+    for (const listener of this.errorListeners) {
+      try {
+        listener(err);
+      } catch {
+        // Keep other listeners running.
+      }
+    }
+  }
+
+  private resetContextState(nextKey: string | null): void {
+    this.lastContextKey = nextKey;
+    this.shimInstalled = false;
+    this.installedBindings.clear();
+    this.evaluatedScripts.clear();
   }
 
   private async getCdp(): Promise<CdpSessionLike> {
@@ -301,10 +360,7 @@ export class IsolatedWorldBridge {
   private resetCdp(): void {
     const old = this.cdp;
     this.cdp = null;
-    this.lastContextId = null;
-    this.shimInstalled = false;
-    this.installedBindings.clear();
-    this.evaluatedScripts.clear();
+    this.resetContextState(null);
     if (old) {
       old.off?.('Runtime.bindingCalled', this.onBindingCalled);
       void old.detach?.().catch(() => {});

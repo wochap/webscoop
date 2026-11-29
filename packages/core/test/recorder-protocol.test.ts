@@ -68,6 +68,7 @@ describe('protocol', () => {
     { kind: 'capture.remove', index: 0 },
     { kind: 'capture.pick', id: 'r3' },
     { kind: 'session.ready', url: CATALOG },
+    { kind: 'session.bootError', message: 'document has no root element', url: CATALOG },
     { kind: 'session.end' },
     { kind: 'picker.hover', path: [1, 0], tag: 'h2' },
     { kind: 'picker.select', url: CATALOG, selection, snapshot: h('html') },
