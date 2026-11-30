@@ -7,7 +7,7 @@ import { modeOf, type Actions, type Snapshot } from '../store';
 import { useActions, usePending, useSnapshot } from './context';
 import { FieldList } from './fields';
 import { GuardBanner, GuardPanel } from './guard';
-import { ItemActions, ItemSummary, ListSetup, ListSetupActions } from './items';
+import { ItemActions, ItemSummary, ListSetup, ListSetupActions, optimisticEditProposal } from './items';
 import { PickModeStrip } from './picking';
 import { RecipeBar } from './recipe';
 import { RepickFooter, RepickPanel } from './repick';
@@ -299,8 +299,9 @@ export function ScoopRoot() {
     );
   }
 
-  const { draft, proposal } = host;
+  const { draft } = host;
   const table = currentTable(draft);
+  const proposal = host.proposal ?? (ui.resolvingProposal?.openingEdit && table.item ? optimisticEditProposal(table.item) : null);
   const fieldCount = draft.tables.reduce((sum, t) => sum + t.fields.length, 0);
   const stepCount = draft.flows.reduce((sum, f) => sum + f.steps.length, 0);
   const noTables = flowsOnly(draft) && !ui.showTables;
@@ -395,6 +396,7 @@ export function ScoopRoot() {
               table={table.name}
               pick={host.selected?.selection.path ?? null}
               resolving={ui.resolvingProposal}
+              nestedItems={ui.nestedItems}
               onPreview={(path) => actions.previewPath?.(path)}
             />
           </div>
@@ -432,7 +434,7 @@ export function ScoopRoot() {
                   {table.item && (
                     <>
                       <Section id="rows" title="Rows" count={table.item.count ?? null} countStyle="plain" countDetail="on this page" className="ws-subsec ws-subsec-rows" actions={<ItemActions item={table.item} locked={table.fields.length > 0} />}>
-                        <ItemSummary item={table.item} />
+                        <ItemSummary item={table.item} nestedItems={ui.nestedItems} />
                       </Section>
                       <div className="ws-inset-rule" />
                     </>

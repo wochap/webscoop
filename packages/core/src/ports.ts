@@ -91,6 +91,8 @@ export interface Session {
   goto(url: string, opts: GotoOptions): Promise<PageInfo>;
   /** All elements matching the candidate, in document order, optionally inside `within`. */
   resolve(candidate: SelectorCandidate, within?: ElementRef): Promise<ElementRef[]>;
+  /** Optional single-IPC fast path: count matches of `candidate` across `containers` (total matches and containers with >= 1 match), or null to fall back to per-container `resolve`. */
+  countIn?(candidate: SelectorCandidate, containers: readonly ElementRef[]): Promise<{ count: number; items: number } | null>;
   /** Raw string for an element: text content, inner HTML, or an attribute (empty when absent). */
   read(ref: ElementRef, opts: ReadOptions): Promise<string>;
   /** Whether two refs point at the same element. */

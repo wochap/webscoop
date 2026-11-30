@@ -422,4 +422,31 @@ describe('non-blocking proposal resolution in Runtime', () => {
     expect(p.q('list-adjust-item-toggle')!.textContent).toContain('manual selector');
     expect(p.q('list-samples-more')!.textContent).toBe('+ 242 more · highlighting items in view');
   });
+
+  it('opens Edit list optimistically with loading spinners while draft.editItem is in flight', async () => {
+    const { confirmed } = await confirmedState();
+    const p = renderPanel(confirmed);
+    expect(p.q('list-setup')).toBeNull();
+    act(() => p.store.setUi({ resolvingProposal: { openingEdit: true } }));
+    expect(p.q('list-setup')).not.toBeNull();
+    expect(p.q('list-setup')!.dataset.origin).toBe('edit');
+    expect(p.q('list-count-loading')).not.toBeNull();
+    expect(p.q('list-counting-label')!.textContent).toBe('Counting…');
+    fireEvent.click(p.q('list-cancel')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.cancelItems' });
+  });
+
+  it('warns in both ListSetup and Rows when matched item containers are nested inside each other', async () => {
+    const { confirmed } = await confirmedState();
+    const pRows = renderPanel(confirmed);
+    expect(pRows.q('rows-nested')).toBeNull();
+    act(() => pRows.store.setUi({ nestedItems: 245 }));
+    expect(pRows.q('rows-nested')!.textContent).toContain('245 matched items are nested inside another matched item');
+    cleanup();
+
+    const { proposed } = await hostStates();
+    const pSetup = renderPanel(proposed);
+    act(() => pSetup.store.setUi({ nestedItems: 12 }));
+    expect(pSetup.q('list-nested-warning')!.textContent).toContain('12 matched items are nested inside another matched item');
+  });
 });

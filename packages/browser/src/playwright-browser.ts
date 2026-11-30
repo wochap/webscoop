@@ -259,7 +259,24 @@ class PwRef implements ElementRef {
     readonly description: string,
     /** Set on a frame root: the iframe's document, where an absolute xpath starts. */
     readonly frame?: FrameLocator,
+    /** Un-indexed parent locator and index when created by `resolve()`, enabling single-IPC batching across containers. */
+    readonly batch?: { locator: Locator; index: number },
   ) {}
+}
+
+function cssForCountIn(candidate: SelectorCandidate): string | null {
+  const { strategy, value } = candidate;
+  switch (strategy) {
+    case 'css':
+    case 'class':
+      return value;
+    case 'id':
+      return `[id=${JSON.stringify(value)}]`;
+    case 'testid':
+      return `[data-testid=${JSON.stringify(value)}]`;
+    default:
+      return null;
+  }
 }
 
 type Root = Page | Locator | FrameLocator;
@@ -396,7 +413,37 @@ export class PlaywrightSession implements InteractiveSession {
     const locator = locate(root, candidate);
     const count = await locator.evaluateAll((els) => els.length);
     const prefix = `${scope ? `${scope.description} >> ` : ''}${candidate.strategy}=${candidate.value}`;
-    return Array.from({ length: count }, (_, i) => new PwRef(locator.nth(i), `${prefix} >> nth=${i}`));
+    return Array.from({ length: count }, (_, i) => new PwRef(locator.nth(i), `${prefix} >> nth=${i}`, undefined, { locator, index: i }));
+  }
+
+  async countIn(candidate: SelectorCandidate, containers: readonly ElementRef[]): Promise<{ count: number; items: number } | null> {
+    if (containers.length === 0) return { count: 0, items: 0 };
+    const css = cssForCountIn(candidate);
+    if (!css) return null;
+    const refs = containers as readonly PwRef[];
+    const parent = refs[0]?.batch?.locator;
+    if (!parent || !refs.every((r) => r.batch?.locator === parent)) return null;
+    const indices = refs.map((r) => r.batch!.index);
+    try {
+      return await parent.evaluateAll(
+        (els, arg) => {
+          let count = 0;
+          let items = 0;
+          const keep = new Set(arg.indices);
+          for (let i = 0; i < els.length; i++) {
+            if (!keep.has(i)) continue;
+            const found = els[i]!.querySelectorAll(arg.css).length;
+            count += found;
+            if (found > 0) items++;
+          }
+          return { count, items };
+        },
+        { css, indices },
+      );
+    } catch {
+      // Playwright-only CSS extensions or invalid CSS fall back to standard resolve().
+      return null;
+    }
   }
 
   async read(ref: ElementRef, opts: ReadOptions): Promise<string> {

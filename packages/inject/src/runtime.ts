@@ -16,6 +16,7 @@ import {
 import {
   compactLabel,
   containersLocal,
+  countNestedElements,
   describeSelection,
   elementAt,
   excerpt,
@@ -174,7 +175,7 @@ export class Runtime implements Actions {
     const hasProposal = this.store.get().host?.proposal != null;
     switch (msg.kind) {
       case 'draft.editItem':
-        return {};
+        return { openingEdit: true };
       case 'draft.setLevel':
         return hasProposal ? { level: msg.level, ...(msg.by === 'selector' ? { selector: msg.selector } : {}) } : null;
       case 'draft.setPrimary':
@@ -205,6 +206,11 @@ export class Runtime implements Actions {
       if (this.store.get().ui.resolvingProposal) this.store.setUi({ resolvingProposal: null });
     }
     try {
+      // Let React paint the optimistic Edit list screen before snapshotting a large DOM.
+      if (msg.kind === 'draft.editItem' && !msg.snapshot) {
+        await new Promise<void>((r) => this.win.setTimeout(r, 0));
+        if (seq !== null && seq !== this.proposalSeq) return;
+      }
       const before = this.store.get().host?.error;
       const reply = parseHostMessage(await fn(this.withSnapshot(msg)));
       if (seq !== null && seq !== this.proposalSeq) return;
@@ -638,7 +644,11 @@ export class Runtime implements Actions {
     overlay.setShields(this.picking ? crossOriginFrames(this.topDoc) : []);
     const lists = this.listPicking();
     overlay.setOutlines(lists && { table: lists.name, parent: lists.parent, items: lists.items, others: lists.others });
+    const setNested = (n: number) => {
+      if (this.store.get().ui.nestedItems !== n) this.store.setUi({ nestedItems: n });
+    };
     if (!host || host.guardContext) {
+      setNested(0);
       overlay.setList(null);
       overlay.setMatches([]);
       return overlay.setItems([], 'sibling');
@@ -648,13 +658,20 @@ export class Runtime implements Actions {
     overlay.setList(lists ? null : this.listParent());
     if (host.proposal) {
       const items = this.proposalItems(host.proposal);
-      return overlay.setItems(items, 'sibling', this.excluded(items, host.proposal.exclude));
+      const excluded = this.excluded(items, host.proposal.exclude);
+      const excludedSet = new Set(excluded);
+      setNested(countNestedElements(items.filter((el) => !excludedSet.has(el))));
+      return overlay.setItems(items, 'sibling', excluded);
     }
     const item = activeItem(host);
     if (item) {
       const all = containersLocal(item, this.doc, { keepExcluded: true });
-      return overlay.setItems(all, 'container', this.excluded(all, item.exclude));
+      const excluded = this.excluded(all, item.exclude);
+      const excludedSet = new Set(excluded);
+      setNested(countNestedElements(all.filter((el) => !excludedSet.has(el))));
+      return overlay.setItems(all, 'container', excluded);
     }
+    setNested(0);
     overlay.setItems([], 'sibling');
   }
 

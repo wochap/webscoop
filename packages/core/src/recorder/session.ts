@@ -1482,9 +1482,14 @@ export class RecorderController {
     cancelled?: () => boolean,
   ): Promise<{ count: number; items: number }> {
     if (containers.length === 0) return { count: 0, items: 0 };
+    const sel = bare(candidate);
+    if (this.session.countIn) {
+      if (cancelled?.()) return { count: 0, items: 0 };
+      const fast = await this.session.countIn(sel, containers);
+      if (fast !== null) return fast;
+    }
     let count = 0;
     let items = 0;
-    const sel = bare(candidate);
     for (let i = 0; i < containers.length; i += RESOLVE_BATCH) {
       if (cancelled?.()) return { count, items };
       const chunk = containers.slice(i, i + RESOLVE_BATCH);
@@ -2066,12 +2071,7 @@ export class RecorderController {
       within: item.within?.[0] ? bare(item.within[0]) : null,
       withinInferred: !!item.withinInferred && !!withinNode,
     };
-    await this.showProposal(null, activeOp);
-    if (this.isStaleProposal(activeOp) || !this.current.proposal) return;
-    const view: ProposalView = { ...this.current.proposal, previousCount: item.count, exclude: item.exclude };
-    const finished = await this.finishView(view, activeOp);
-    if (this.isStaleProposal(activeOp)) return;
-    this.current = { ...this.current, proposal: finished };
+    await this.showProposal(null, activeOp, { previousCount: item.count, exclude: item.exclude });
   }
 
   /**
@@ -2225,7 +2225,11 @@ export class RecorderController {
   }
 
   /** Rebuild the proposal view from the inferred proposal and the edits, keeping exclusions and primaries. */
-  private async showProposal(error: ProposalView['error'] = null, op?: number): Promise<void> {
+  private async showProposal(
+    error: ProposalView['error'] = null,
+    op?: number,
+    seed?: { previousCount: number | null; exclude: ProtocolCandidate[] },
+  ): Promise<void> {
     const p = this.proposal;
     if (!p || this.isStaleProposal(op)) return;
     const previous = this.current.proposal;
@@ -2252,9 +2256,9 @@ export class RecorderController {
         (proposed.fellBack
           ? { level: 'item', message: 'no item container selector matches inside the list parent; showing selectors for the whole page' }
           : null),
-      exclude: previous?.exclude ?? [],
+      exclude: seed?.exclude ?? previous?.exclude ?? [],
       origin: this.origin,
-      previousCount: previous?.previousCount ?? null,
+      previousCount: seed !== undefined ? seed.previousCount : (previous?.previousCount ?? null),
       pick: null,
       itemLadder: null,
       parentLadder: null,

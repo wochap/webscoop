@@ -66,7 +66,9 @@ export interface UiState {
   /** Counts page picks whose host reply has landed; panel-driven selection changes leave it alone. */
   pickSeq: number;
   /** Non-null while a list proposal resolution/recount is in flight on the host. */
-  resolvingProposal: { level?: 'within' | 'item'; selector?: string } | null;
+  resolvingProposal: { level?: 'within' | 'item'; selector?: string; openingEdit?: boolean } | null;
+  /** How many matched item containers are nested inside another matched item container on the page. */
+  nestedItems: number;
   toasts: Toast[];
 }
 
@@ -116,6 +118,7 @@ export const initialUi: UiState = {
   frameEdit: null,
   pickSeq: 0,
   resolvingProposal: null,
+  nestedItems: 0,
   toasts: [],
 };
 

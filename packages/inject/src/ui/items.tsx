@@ -373,11 +373,67 @@ const LEVEL_LABEL = { within: 'list parent', item: 'item' } as const;
  * `ListSetupActions`, fixed above the footer. Opened from a pick, manually,
  * or from Rows > Edit (the edit variant).
  */
+/** Optimistic Edit list proposal seeded from the saved `DraftItem` while `draft.editItem` resolves on the host. */
+export function optimisticEditProposal(item: DraftItem): ProposalView {
+  const within = item.within?.length
+    ? {
+        tag: item.withinFingerprint?.tag ?? '',
+        label: item.within[0]!.value,
+        path: [],
+        selectors: item.within,
+        primary: 0,
+        count: item.withinCount ?? null,
+        total: item.withinCount ?? null,
+        paths: [],
+        samples: [],
+      }
+    : null;
+  return {
+    within,
+    withinInferred: Boolean(item.withinInferred && within),
+    proposed: {
+      tag: item.fingerprint?.tag ?? '',
+      label: item.selectors[0]!.value,
+      path: [],
+      selectors: item.selectors,
+      primary: 0,
+      count: item.count,
+      total: item.total,
+      paths: [],
+      samples: [],
+    },
+    itemManual: false,
+    skipped: 0,
+    includeAll: false,
+    error: null,
+    exclude: item.exclude,
+    origin: 'edit',
+    previousCount: item.count,
+    pick: null,
+    itemLadder: null,
+    parentLadder: null,
+    fieldPreview: [],
+  };
+}
+
+function NestedWarning({ count, testId }: { count: number; testId: string }) {
+  if (count <= 0) return null;
+  return (
+    <span className="ws-warning" data-ws={testId}>
+      <Icon name="warning" weight="bold" size={12} />
+      <span>
+        {count} matched item{count === 1 ? ' is' : 's are'} nested inside another matched item — narrow the selector if rows look duplicated.
+      </span>
+    </span>
+  );
+}
+
 export function ListSetup({
   proposal,
   table,
   pick = null,
   resolving = null,
+  nestedItems = 0,
   onPreview,
 }: {
   proposal: ProposalView;
@@ -385,7 +441,9 @@ export function ListSetup({
   /** Path of the pick the setup came from. */
   pick?: Path | null;
   /** Non-null while a proposal edit/recount is in flight on the host. */
-  resolving?: { level?: LevelKind; selector?: string } | null;
+  resolving?: { level?: LevelKind; selector?: string; openingEdit?: boolean } | null;
+  /** Number of matched item containers nested inside another matched item container. */
+  nestedItems?: number;
   onPreview: (path: Path | null) => void;
 }) {
   const actions = useActions();
@@ -496,6 +554,7 @@ export function ListSetup({
         )}
       </div>
       <span className="ws-meta">Click a row to type a selector by hand.</span>
+      {!isResolving && <NestedWarning count={nestedItems} testId="list-nested-warning" />}
       <NumberedSamples
         samples={chosen.samples}
         more={Math.max(0, count - chosen.samples.length)}
@@ -571,7 +630,7 @@ export function ListSetupActions({ proposal }: { proposal: ProposalView }) {
 }
 
 /** The Rows section's content: the confirmed item container as a stack under its list parent, with its exclusions. */
-export function ItemSummary({ item }: { item: DraftItem }) {
+export function ItemSummary({ item, nestedItems = 0 }: { item: DraftItem; nestedItems?: number }) {
   const primary = item.selectors[0]!;
   return (
     <div className="ws-col" data-ws="rows">
@@ -592,6 +651,7 @@ export function ItemSummary({ item }: { item: DraftItem }) {
           The item container matches nothing on this page.
         </span>
       )}
+      <NestedWarning count={nestedItems} testId="rows-nested" />
       {item.exclude.length > 0 && (
         <div className="ws-col" data-ws="rows-exclusions">
           <span className="ws-caps">Excluded</span>

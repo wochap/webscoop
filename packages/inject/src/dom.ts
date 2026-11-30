@@ -305,6 +305,22 @@ export function resolveLocal(candidate: ProtocolCandidate, within?: Element, doc
   }
 }
 
+/** Count how many elements in `els` are descendants of another element in `els`. */
+export function countNestedElements(els: readonly Element[]): number {
+  if (els.length < 2) return 0;
+  const set = new Set(els);
+  let nested = 0;
+  for (const el of els) {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (set.has(p)) {
+        nested++;
+        break;
+      }
+    }
+  }
+  return nested;
+}
+
 /** First candidate that resolves anything, like the runner's fallback order. */
 export function resolveFirstLocal(candidates: readonly ProtocolCandidate[], doc: Document = document, within?: Element): Element[] {
   for (const c of candidates) {
