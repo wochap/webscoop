@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 /** A manual list setup with nothing matched yet: the item row is an input. */
 const EMPTY = { tag: '', label: '', path: [], selectors: [], primary: 0, count: 0, total: 0, paths: [], samples: [] };
-const MANUAL = { within: { ...EMPTY, tag: 'div', label: 'div#nope', path: [1, 0], selectors: [{ strategy: 'id' as const, value: 'nope', stability: 'stable' as const, count: 0 }] }, withinInferred: false, proposed: EMPTY, skipped: 0, includeAll: false, error: null, exclude: [], origin: 'manual' as const, previousCount: null, pick: null, itemLadder: null, parentLadder: null, fieldPreview: [] };
+const MANUAL = { within: { ...EMPTY, tag: 'div', label: 'div#nope', path: [1, 0], selectors: [{ strategy: 'id' as const, value: 'nope', stability: 'stable' as const, count: 0 }] }, withinInferred: false, proposed: EMPTY, itemManual: false, skipped: 0, includeAll: false, error: null, exclude: [], origin: 'manual' as const, previousCount: null, pick: null, itemLadder: null, parentLadder: null, fieldPreview: [] };
 
 const OPTIONS = ['apple', 'banana', 'cherry', 'blueberry'].map((v) => ({ value: v, glyph: v[0]!.toUpperCase(), name: v, hint: `${v} example` }));
 

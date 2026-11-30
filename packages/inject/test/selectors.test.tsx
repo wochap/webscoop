@@ -168,11 +168,13 @@ describe('selector input', () => {
     fireEvent.click(p.container.querySelector('[data-ws="pick-selector-pick"]')!);
     expect(picked).toBe(1);
     expect(p.container.querySelector('[data-ws="pick-selector-candidates"]')!.textContent).toBe('6');
-    // A typed value is counted live, after a pause.
+    // A typed value is counted live, after a pause, showing a spinner while in flight.
     fireEvent.change(p.container.querySelector('[data-ws="pick-selector"]')!, { target: { value: 'h2' } });
-    expect(count.textContent).toBe('—');
+    expect(count.hasAttribute('data-counting')).toBe(true);
+    expect(count.querySelector('[data-icon="spinner"]')).not.toBeNull();
     await act(() => new Promise((r) => setTimeout(r, 300)));
     expect(counted).toEqual([['css=h2', 'item']]);
+    expect(count.hasAttribute('data-counting')).toBe(false);
     expect(count.textContent).toBe('7');
   });
 });
@@ -317,5 +319,60 @@ describe('pending selector text', () => {
     const css = (await import('node:fs')).readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
     expect(css).toContain('.ws-selin-box[data-pending]');
     expect(css).toContain('.ws-selin-dot');
+    expect(css).toContain('.ws-spin');
+  });
+
+  it('shows spinner alongside pending badge while counting, and ignores stale counts on newer input', async () => {
+    const pendingResolvers: Array<{ selector: string; resolve: (n: number) => void }> = [];
+    const p = withActions(
+      <SelectorInput label="Item selector" testId="pick-selector" value="css=li.card" pendingGroup="g" onSubmit={() => {}} />,
+      {
+        countSelector: (selector) =>
+          new Promise<number>((resolve) => {
+            pendingResolvers.push({ selector, resolve });
+          }),
+      },
+    );
+    const input = p.container.querySelector('[data-ws="pick-selector"]') as HTMLInputElement;
+    const count = p.container.querySelector('[data-ws="pick-selector-count"]')!;
+
+    // Type selector A: both pending badge and counting spinner are shown.
+    act(() => fireEvent.change(input, { target: { value: '.first' } }));
+    expect(p.container.querySelector('[data-ws="pick-selector-pending"]')).not.toBeNull();
+    expect(count.hasAttribute('data-counting')).toBe(true);
+    expect(count.querySelector('[data-icon="spinner"]')).not.toBeNull();
+
+    // Let debounce fire so A's count is in flight.
+    await act(() => new Promise((r) => setTimeout(r, 270)));
+    expect(pendingResolvers.map((r) => r.selector)).toEqual(['css=.first']);
+
+    // Type selector B before A resolves.
+    act(() => fireEvent.change(input, { target: { value: '.second' } }));
+    expect(count.hasAttribute('data-counting')).toBe(true);
+
+    // Resolve stale A: must be ignored and keep counting for B.
+    await act(async () => {
+      pendingResolvers[0]!.resolve(999);
+      await Promise.resolve();
+    });
+    expect(count.hasAttribute('data-counting')).toBe(true);
+    expect(count.textContent).not.toContain('999');
+
+    // Let B's debounce fire and resolve B: shows B's count.
+    await act(() => new Promise((r) => setTimeout(r, 270)));
+    expect(pendingResolvers.map((r) => r.selector)).toEqual(['css=.first', 'css=.second']);
+    await act(async () => {
+      pendingResolvers[1]!.resolve(42);
+      await Promise.resolve();
+    });
+    expect(count.hasAttribute('data-counting')).toBe(false);
+    expect(count.textContent).toBe('42');
+
+    // Esc while counting cancels pending text and stops counting.
+    act(() => fireEvent.change(input, { target: { value: '.third' } }));
+    expect(count.hasAttribute('data-counting')).toBe(true);
+    act(() => fireEvent.keyDown(input, { key: 'Escape' }));
+    expect(count.hasAttribute('data-counting')).toBe(false);
+    expect(input.value).toBe('li.card');
   });
 });

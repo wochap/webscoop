@@ -102,7 +102,7 @@ describe('list setup', () => {
   it('shows 0 items, names the level, and disables Accept and Enter when nothing matches (05c2)', () => {
     const empty = { tag: '', label: '', path: [], selectors: [], primary: 0, count: 0, total: 0, paths: [], samples: [] };
     const within = { ...empty, tag: 'div', label: 'div#nope', path: [1, 0], selectors: [{ strategy: 'id' as const, value: 'nope', stability: 'stable' as const, count: 0 }], count: 0, total: 0 };
-    const proposal = { within, withinInferred: false, proposed: empty, skipped: 0, includeAll: false, error: null, exclude: [], origin: 'manual' as const, previousCount: null, pick: null, itemLadder: null, parentLadder: null, fieldPreview: [] };
+    const proposal = { within, withinInferred: false, proposed: empty, itemManual: false, skipped: 0, includeAll: false, error: null, exclude: [], origin: 'manual' as const, previousCount: null, pick: null, itemLadder: null, parentLadder: null, fieldPreview: [] };
     const p = renderPanel({ ...baseState(), proposal });
     expect(p.q('list-count')!.textContent).toBe('0');
     expect(p.q('list-invalid')!.textContent).toBe('list parent matches nothing');
@@ -340,5 +340,86 @@ describe('pending selector text in the list setup', () => {
     expect(p.q('list-row-item')!.querySelector('[data-pending]')).toBeNull();
     act(() => fireEvent.click(p.q('list-row-done-item')!));
     expect(setLevels(p.sent)).toEqual([]);
+  });
+});
+
+describe('non-blocking proposal resolution in Runtime', () => {
+  it('sets resolvingProposal while in flight and ignores late replies from superseded or cancelled edits', async () => {
+    const { proposed } = await hostStates();
+    const replies: Array<{ msg: PageMessage; resolve: (v: unknown) => void }> = [];
+    (window as unknown as Record<string, unknown>)[HOST_BINDING] = (msg: PageMessage) =>
+      new Promise((resolve) => {
+        replies.push({ msg, resolve });
+      });
+    const overlay = new Overlay(document.body);
+    const runtime = new Runtime({ win: window, overlay });
+    runtime.store.setHost(proposed);
+
+    // Send first setLevel: resolvingProposal is set immediately.
+    const p1 = runtime.send({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=.slow' });
+    expect(runtime.store.get().ui.resolvingProposal).toEqual({ level: 'item', selector: 'css=.slow' });
+
+    // Send cancelItems before p1 resolves: resolvingProposal clears immediately.
+    const pCancel = runtime.send({ kind: 'draft.cancelItems' });
+    expect(runtime.store.get().ui.resolvingProposal).toBeNull();
+
+    // Resolve cancelItems first -> proposal becomes null.
+    replies[1]!.resolve({ kind: 'draft.state', state: { ...proposed, proposal: null } });
+    await pCancel;
+    expect(runtime.store.get().host!.proposal).toBeNull();
+
+    // Late reply from superseded p1 arrives -> must be ignored so proposal stays null!
+    replies[0]!.resolve({ kind: 'draft.state', state: proposed });
+    await p1;
+    expect(runtime.store.get().host!.proposal).toBeNull();
+    expect(runtime.store.get().ui.resolvingProposal).toBeNull();
+
+    runtime.dispose();
+  });
+
+  it('renders K9 non-blocking loading indicators while resolvingProposal is active', async () => {
+    const { proposed } = await hostStates();
+    const editProposal = {
+      ...proposed,
+      proposal: {
+        ...proposed.proposal!,
+        origin: 'edit' as const,
+        previousCount: 24,
+        fieldPreview: [{ name: 'price', matched: 0, total: 24 }],
+      },
+    };
+    const p = renderPanel(editProposal);
+    act(() => p.store.setUi({ resolvingProposal: { level: 'item', selector: 'css=.slow' } }));
+    expect(p.q('list-count-loading')).not.toBeNull();
+    expect(p.q('list-counting-label')!.textContent).toBe('Counting…');
+    expect(p.q('list-row-item')!.querySelector('[data-ws="list-stack-count"]')!.hasAttribute('data-counting')).toBe(true);
+    expect(p.q('list-samples')!.hasAttribute('data-dimmed')).toBe(true);
+    expect(p.q('list-samples-loading')!.textContent).toContain('Updating samples…');
+    expect(p.q('list-field-preview')!.hasAttribute('data-dimmed')).toBe(true);
+    expect(p.q('list-field-preview-loading')!.textContent).toContain('Updating field counts…');
+    // Cancel stays responsive while resolving.
+    fireEvent.click(p.q('list-cancel')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.cancelItems' });
+  });
+
+  it('renders K10 manual badge, manual selector summary, and viewport highlight footer for large lists', async () => {
+    const { proposed } = await hostStates();
+    const largeManual = {
+      ...proposed,
+      proposal: {
+        ...proposed.proposal!,
+        itemManual: true,
+        proposed: {
+          ...proposed.proposal!.proposed,
+          count: 245,
+          total: 245,
+          samples: ['Comment #1', 'Comment #2', 'Comment #3'],
+        },
+      },
+    };
+    const p = renderPanel(largeManual);
+    expect(p.q('list-item-manual')!.textContent).toBe('manual');
+    expect(p.q('list-adjust-item-toggle')!.textContent).toContain('manual selector');
+    expect(p.q('list-samples-more')!.textContent).toBe('+ 242 more · highlighting items in view');
   });
 });

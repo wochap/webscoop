@@ -82,6 +82,7 @@ const BINDING_WAIT_MS = 5000;
 export class Runtime implements Actions {
   readonly store: Store;
   private toastId = 0;
+  private proposalSeq = 0;
   private selecting: Promise<void> = Promise.resolve();
   /** Similar sibling counts of hover targets, per picking session. */
   private similar = new WeakMap<Element, number>();
@@ -169,19 +170,53 @@ export class Runtime implements Actions {
     await this.send({ kind: 'session.ready', url: this.win.location.href });
   }
 
+  private resolvingFor(msg: PageMessage): UiState['resolvingProposal'] {
+    const hasProposal = this.store.get().host?.proposal != null;
+    switch (msg.kind) {
+      case 'draft.editItem':
+        return {};
+      case 'draft.setLevel':
+        return hasProposal ? { level: msg.level, ...(msg.by === 'selector' ? { selector: msg.selector } : {}) } : null;
+      case 'draft.setPrimary':
+        return hasProposal ? { level: msg.level } : null;
+      case 'draft.toggleIncludeAll':
+      case 'draft.addExclusion':
+      case 'draft.removeExclusion':
+        return hasProposal ? { level: 'item' } : null;
+      default:
+        return null;
+    }
+  }
+
   async send(msg: PageMessage): Promise<void> {
     const fn = this.hostFn();
     if (!fn) {
       this.toast('danger', 'webscoop is not connected to this page.');
       return;
     }
+    const resolving = this.resolvingFor(msg);
+    const isProposalClose = msg.kind === 'draft.cancelItems' || msg.kind === 'draft.confirmItems';
+    let seq: number | null = null;
+    if (resolving !== null) {
+      seq = ++this.proposalSeq;
+      this.store.setUi({ resolvingProposal: resolving });
+    } else if (isProposalClose) {
+      seq = ++this.proposalSeq;
+      if (this.store.get().ui.resolvingProposal) this.store.setUi({ resolvingProposal: null });
+    }
     try {
       const before = this.store.get().host?.error;
       const reply = parseHostMessage(await fn(this.withSnapshot(msg)));
+      if (seq !== null && seq !== this.proposalSeq) return;
+      if (seq !== null && this.store.get().ui.resolvingProposal) this.store.setUi({ resolvingProposal: null });
       this.apply(reply);
       // The same failure again: state did not change, so setHost stays quiet; say it again.
       if (reply.kind === 'draft.state' && reply.state.error && reply.state.error === before) this.toast('danger', reply.state.error);
     } catch (error) {
+      if (seq !== null && seq === this.proposalSeq && this.store.get().ui.resolvingProposal) {
+        this.store.setUi({ resolvingProposal: null });
+      }
+      if (seq !== null && seq !== this.proposalSeq) return;
       this.toast('danger', error instanceof Error ? error.message : String(error));
     }
   }
@@ -580,6 +615,19 @@ export class Runtime implements Actions {
   }
 
   /** Draw the selection, the proposal's items, or the confirmed containers. */
+  /** Live item elements for an open proposal; resolves locally when host `paths` are bounded on large lists. */
+  private proposalItems(proposal: NonNullable<RecorderState['proposal']>): Element[] {
+    const { proposed, within } = proposal;
+    const primary = proposed.selectors?.[proposed.primary];
+    const expected = proposed.total ?? proposed.count ?? 0;
+    if (primary && expected > proposed.paths.length) {
+      const parent = within?.path?.length ? (elementAt(within.path, this.doc) ?? undefined) : undefined;
+      const local = resolveLocal(primary, parent, this.doc);
+      if (local.length > 0) return local;
+    }
+    return proposed.paths.map((p) => elementAt(p, this.doc)).filter((e): e is Element => e !== null);
+  }
+
   syncOverlay(): void {
     const { host } = this.store.get();
     const overlay = this.opts.overlay;
@@ -599,7 +647,7 @@ export class Runtime implements Actions {
     // While picking in a list, the list parent has its level outline instead.
     overlay.setList(lists ? null : this.listParent());
     if (host.proposal) {
-      const items = host.proposal.proposed.paths.map((p) => elementAt(p, this.doc)).filter((e): e is Element => e !== null);
+      const items = this.proposalItems(host.proposal);
       return overlay.setItems(items, 'sibling', this.excluded(items, host.proposal.exclude));
     }
     const item = activeItem(host);
@@ -635,7 +683,7 @@ export class Runtime implements Actions {
     if (host.proposal) {
       const candidate = host.proposal.pick?.selector;
       if (!candidate) return [];
-      const all = host.proposal.proposed.paths.map((p) => elementAt(p, this.doc)).filter((e): e is Element => e !== null);
+      const all = this.proposalItems(host.proposal);
       const excluded = new Set(this.excluded(all, host.proposal.exclude));
       const items = all.filter((el) => !excluded.has(el));
       // A pick that is itself an item container has no item relative match.

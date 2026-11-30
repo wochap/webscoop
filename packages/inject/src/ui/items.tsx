@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import type { DraftItem, LevelKind, LevelView, Path, ProposalView, ProtocolCandidate } from '@webscoop/core/page';
 import { SelectorRow } from './candidates';
 import { useActions, usePending } from './context';
-import { Icon } from './icons';
+import { Icon, Spinner } from './icons';
+import { MAX_HIGHLIGHT_BOXES } from '../levels';
 import { SelectorChip } from './selector-chip';
 import { SelectorInput } from './selector-input';
 import { SelectorStack, StackBadge, stackLevels } from './selector-stack';
@@ -21,6 +22,7 @@ export function LevelField({
   error,
   onClear,
   bare = false,
+  counting = false,
 }: {
   level: LevelKind;
   label: string;
@@ -29,6 +31,8 @@ export function LevelField({
   onClear?: () => void;
   /** Leave out the label row, when the caller shows its own. */
   bare?: boolean;
+  /** True while the host is resolving this level in the background. */
+  counting?: boolean;
 }) {
   const actions = useActions();
   const [open, setOpen] = useState(false);
@@ -57,6 +61,7 @@ export function LevelField({
         pickTestId={`list-pick-${level}`}
         pendingGroup="list-setup"
         pendingId={`list-${level}`}
+        counting={counting}
         {...(view && view.selectors.length > 1 ? { candidates: view.selectors.length, candidatesOpen: open, onCandidates: () => setOpen(!open), candidatesTestId: `list-more-${level}` } : {})}
         extra={
           onClear && view ? (
@@ -141,10 +146,24 @@ export function ExclusionInput({ exclude, title = 'Exclude' }: { exclude: Protoc
 export const SAMPLE_PARTS = ' · ';
 
 /** Item samples, numbered, with the text parts of each item separated, and how many more there are. */
-export function NumberedSamples({ samples, more, extra, plain = false }: { samples: string[]; more: number; extra?: ReactNode; plain?: boolean }) {
-  if (samples.length === 0) return null;
+export function NumberedSamples({
+  samples,
+  more,
+  extra,
+  plain = false,
+  dimmed = false,
+  loadingLabel,
+}: {
+  samples: string[];
+  more: number;
+  extra?: ReactNode;
+  plain?: boolean;
+  dimmed?: boolean;
+  loadingLabel?: string;
+}) {
+  if (samples.length === 0 && !loadingLabel) return null;
   return (
-    <div className={`ws-samples${plain ? ' ws-samples-plain' : ''}`} data-ws="list-samples">
+    <div className={`ws-samples${plain ? ' ws-samples-plain' : ''}${dimmed ? ' ws-dimmed' : ''}`} data-ws="list-samples" data-dimmed={dimmed || undefined}>
       {samples.map((text, i) => (
         <span key={i} className="ws-sample ws-row" title={text}>
           <span className="ws-sample-n">{i + 1}</span>
@@ -157,11 +176,18 @@ export function NumberedSamples({ samples, more, extra, plain = false }: { sampl
           </span>
         </span>
       ))}
-      {(more > 0 || extra) && (
-        <span className="ws-meta" data-ws="list-samples-more">
-          {more > 0 && `+ ${more} more`}
-          {extra}
+      {loadingLabel ? (
+        <span className="ws-row ws-meta ws-loading-note" data-ws="list-samples-loading">
+          <Spinner size={11} />
+          {loadingLabel}
         </span>
+      ) : (
+        (more > 0 || extra) && (
+          <span className="ws-meta" data-ws="list-samples-more">
+            {more > 0 && `+ ${more} more`}
+            {extra}
+          </span>
+        )
       )}
     </div>
   );
@@ -280,6 +306,8 @@ function StackRow({
   onOpen,
   onClose,
   inferred = false,
+  manual = false,
+  resolving = false,
 }: {
   level: LevelKind;
   view: LevelView | null;
@@ -289,6 +317,10 @@ function StackRow({
   onClose: () => void;
   /** The list parent was derived by the recorder. */
   inferred?: boolean;
+  /** The item selector was entered manually or differs from the auto-generated primary. */
+  manual?: boolean;
+  /** True while the host is recounting this level in the background. */
+  resolving?: boolean;
 }) {
   const actions = useActions();
   const pending = usePending();
@@ -310,6 +342,7 @@ function StackRow({
           view={view}
           error={error}
           bare
+          counting={resolving}
           {...(level === 'within' ? { onClear: () => void actions.send({ kind: 'draft.setLevel', level: 'within', by: 'clear' }) } : {})}
         />
       </div>
@@ -320,9 +353,10 @@ function StackRow({
       <span className={`ws-stack-label ws-label-${level === 'within' ? 'list' : 'item'}`}>{LEVEL_LABEL[level]}</span>
       <SelectorChip candidate={primary} level={level === 'within' ? 'list' : 'item'} />
       {inferred && <StackBadge text="inferred" testId="rows-parent-inferred" />}
+      {manual && <StackBadge text="manual" testId="list-item-manual" />}
       <span className="ws-spacer" />
-      <span className="ws-stack-count" data-ws="list-stack-count">
-        {view?.count ?? '…'}
+      <span className="ws-stack-count" data-ws="list-stack-count" data-counting={resolving || undefined}>
+        {resolving ? <Spinner size={12} title="Counting matches…" /> : (view?.count ?? '…')}
       </span>
       <Icon name="pencil-simple" size={11} />
     </button>
@@ -339,7 +373,21 @@ const LEVEL_LABEL = { within: 'list parent', item: 'item' } as const;
  * `ListSetupActions`, fixed above the footer. Opened from a pick, manually,
  * or from Rows > Edit (the edit variant).
  */
-export function ListSetup({ proposal, table, pick = null, onPreview }: { proposal: ProposalView; table: string; /** Path of the pick the setup came from. */ pick?: Path | null; onPreview: (path: Path | null) => void }) {
+export function ListSetup({
+  proposal,
+  table,
+  pick = null,
+  resolving = null,
+  onPreview,
+}: {
+  proposal: ProposalView;
+  table: string;
+  /** Path of the pick the setup came from. */
+  pick?: Path | null;
+  /** Non-null while a proposal edit/recount is in flight on the host. */
+  resolving?: { level?: LevelKind; selector?: string } | null;
+  onPreview: (path: Path | null) => void;
+}) {
   const actions = useActions();
   const [rows, setRows] = useState<Record<LevelKind, boolean>>({ within: false, item: false });
   const openRow = (level: LevelKind, on: boolean) => setRows({ ...rows, [level]: on });
@@ -348,11 +396,17 @@ export function ListSetup({ proposal, table, pick = null, onPreview }: { proposa
   const chosen = proposal.proposed;
   const count = chosen.count ?? 0;
   const edit = proposal.origin === 'edit';
+  const isResolving = resolving !== null;
+  const resolvingLevel = resolving?.level ?? null;
   const invalid = invalidReason(proposal);
   const error = (kind: LevelKind) => (proposal.error?.level === kind ? proposal.error.message : null);
   const likely = proposal.itemLadder?.find((r) => r.path.join('.') === chosen.path.join('.'));
   const up = likely?.distance ?? (pick && chosen.path.length > 0 && chosen.path.every((v, i) => pick[i] === v) ? pick.length - chosen.path.length : null);
-  const itemSummary = up !== null && proposal.origin === 'pick' ? `↑${up} from pick` : chosen.label || 'not set';
+  const itemSummary = proposal.itemManual
+    ? 'manual selector'
+    : up !== null && proposal.origin === 'pick'
+      ? `↑${up} from pick`
+      : chosen.label || 'not set';
   const toggleItem = () => {
     if (!itemOpen && !proposal.itemLadder) void actions.send({ kind: 'list.ladder', which: 'item' });
     setItemOpen(!itemOpen);
@@ -363,8 +417,9 @@ export function ListSetup({ proposal, table, pick = null, onPreview }: { proposa
   };
   const broken = proposal.fieldPreview.filter((f) => f.matched === 0).length;
   const origin = proposal.origin === 'pick' ? 'from your pick' : proposal.origin === 'manual' ? 'set up by hand' : null;
+  const highlightNote = count > MAX_HIGHLIGHT_BOXES ? ' · highlighting items in view' : ' · all highlighted on the page';
   return (
-    <section className="ws-col ws-setup" data-ws="list-setup" data-origin={proposal.origin}>
+    <section className="ws-col ws-setup" data-ws="list-setup" data-origin={proposal.origin} data-resolving={isResolving || undefined}>
       <div className="ws-row ws-setup-head">
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label="Back" onClick={() => void actions.send({ kind: 'draft.cancelItems' })} data-ws="list-back">
           <Icon name="arrow-left" size={13} />
@@ -375,11 +430,24 @@ export function ListSetup({ proposal, table, pick = null, onPreview }: { proposa
         <Kbd>Esc</Kbd>
       </div>
       <div className="ws-row ws-setup-count">
-        <span className={`ws-count${invalid ? ' ws-count-zero' : ''}`} data-ws="list-count">
-          {chosen.count ?? '…'}
-        </span>
-        <span className="ws-spacer">items on this page</span>
-        {invalid ? (
+        {isResolving ? (
+          <>
+            <span className="ws-count ws-count-loading" data-ws="list-count-loading">
+              <Spinner size={18} title="Counting matches…" />
+            </span>
+            <span className="ws-spacer ws-meta" data-ws="list-counting-label">
+              Counting…
+            </span>
+          </>
+        ) : (
+          <>
+            <span className={`ws-count${invalid ? ' ws-count-zero' : ''}`} data-ws="list-count">
+              {chosen.count ?? '…'}
+            </span>
+            <span className="ws-spacer">items on this page</span>
+          </>
+        )}
+        {!isResolving && invalid ? (
           <span className="ws-meta ws-invalid-text" data-ws="list-invalid">
             {invalid}
           </span>
@@ -404,8 +472,18 @@ export function ListSetup({ proposal, table, pick = null, onPreview }: { proposa
           onOpen={() => openRow('within', true)}
           onClose={() => openRow('within', false)}
           inferred={proposal.withinInferred && proposal.within !== null}
+          resolving={isResolving && (resolvingLevel === 'within' || resolvingLevel === null)}
         />
-        <StackRow level="item" view={chosen.selectors.length > 0 ? chosen : null} error={error('item')} open={rows.item} onOpen={() => openRow('item', true)} onClose={() => openRow('item', false)} />
+        <StackRow
+          level="item"
+          view={chosen.selectors.length > 0 ? chosen : null}
+          error={error('item')}
+          open={rows.item}
+          onOpen={() => openRow('item', true)}
+          onClose={() => openRow('item', false)}
+          manual={proposal.itemManual}
+          resolving={isResolving && (resolvingLevel === 'item' || resolvingLevel === null)}
+        />
         {proposal.pick && proposal.pick.selector && (
           <div className="ws-stack-row ws-stack-pick" style={{ paddingLeft: 28 }} data-ws="list-your-pick">
             <span className="ws-stack-label ws-label-field">your pick</span>
@@ -418,9 +496,15 @@ export function ListSetup({ proposal, table, pick = null, onPreview }: { proposa
         )}
       </div>
       <span className="ws-meta">Click a row to type a selector by hand.</span>
-      <NumberedSamples samples={chosen.samples} more={Math.max(0, count - chosen.samples.length)} extra={count > 0 ? ' · all highlighted on the page' : undefined} />
+      <NumberedSamples
+        samples={chosen.samples}
+        more={Math.max(0, count - chosen.samples.length)}
+        extra={count > 0 ? highlightNote : undefined}
+        dimmed={isResolving}
+        loadingLabel={isResolving ? 'Updating samples…' : undefined}
+      />
       {edit && proposal.fieldPreview.length > 0 && (
-        <div className="ws-col ws-danger-box" data-ws="list-field-preview">
+        <div className={`ws-col ws-danger-box${isResolving ? ' ws-dimmed' : ''}`} data-ws="list-field-preview" data-dimmed={isResolving || undefined}>
           {broken > 0 && (
             <span className="ws-row ws-title" data-ws="list-field-preview-broken">
               <Icon name="warning" weight="bold" size={13} />
@@ -435,8 +519,21 @@ export function ListSetup({ proposal, table, pick = null, onPreview }: { proposa
               </span>
             </span>
           ))}
-          <span className="ws-meta">Fields keep their selectors; they run inside the new items.</span>
+          {isResolving ? (
+            <span className="ws-row ws-meta ws-loading-note" data-ws="list-field-preview-loading">
+              <Spinner size={12} />
+              Updating field counts…
+            </span>
+          ) : (
+            <span className="ws-meta">Fields keep their selectors; they run inside the new items.</span>
+          )}
         </div>
+      )}
+      {edit && proposal.fieldPreview.length === 0 && isResolving && (
+        <span className="ws-row ws-meta ws-loading-note" data-ws="list-field-preview-loading">
+          <Spinner size={12} />
+          Updating field counts…
+        </span>
       )}
       <ExclusionInput exclude={proposal.exclude} title="Exclude" />
       <div className="ws-col ws-adjust">

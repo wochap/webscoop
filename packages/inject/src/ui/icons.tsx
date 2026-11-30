@@ -115,3 +115,23 @@ export function Icon({ name, weight = 'regular', size = 14, className, title }: 
     </svg>
   );
 }
+
+/** Compact inline SVG spinner used for non-blocking background counting and proposal resolution. */
+export function Spinner({ size = 12, className, title }: { size?: number; className?: string; title?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      className={`ws-spin${className ? ` ${className}` : ''}`}
+      aria-hidden={title ? undefined : true}
+      role={title ? 'img' : undefined}
+      data-icon="spinner"
+    >
+      {title && <title>{title}</title>}
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.22" strokeWidth="2" />
+      <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}

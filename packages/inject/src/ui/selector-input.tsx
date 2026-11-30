@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useActions, usePending } from './context';
 import { Dropdown, type DropdownOption } from './dropdown';
-import { Icon } from './icons';
+import { Icon, Spinner } from './icons';
 import { selectorSyntaxError } from '../pending';
 import { STRATEGIES, STRATEGY_TAGS, StrategyTag, type Strategy } from './selector-chip';
 
@@ -68,6 +68,7 @@ export function SelectorInput({
   onEscape,
   pendingGroup,
   pendingId = testId,
+  counting: countingProp = false,
 }: {
   /** The current selector as `strategy=value`; the input follows it when it changes. */
   value?: string;
@@ -104,6 +105,8 @@ export function SelectorInput({
   pendingGroup?: string;
   /** Key of this input's pending entry, for a closer of this input alone. */
   pendingId?: string;
+  /** True when the host/parent is still counting this selector in the background. */
+  counting?: boolean;
 }) {
   const actions = useActions();
   const seed = () => (value ? splitSelector(value) : { strategy: 'css' as Strategy, value: '' });
@@ -111,6 +114,7 @@ export function SelectorInput({
   const [shown, setShown] = useState(value);
   const [live, setLive] = useState<number | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [counting, setCounting] = useState(false);
   // Follow the host's value when it changes (a pick, a new primary), keeping the user's typing otherwise.
   if (shown !== value) {
     setShown(value);
@@ -122,36 +126,84 @@ export function SelectorInput({
   const [syntaxError, setSyntaxError] = useState<{ text: string; message: string } | null>(null);
   const pending = pendingGroup !== undefined && text !== '' && text !== value && text !== applied;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countSeq = useRef(0);
+  const cancelCount = () => {
+    countSeq.current++;
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    setCounting(false);
+  };
   useEffect(() => {
+    const seq = ++countSeq.current;
     setLive(null);
     setLiveError(null);
     if (counter) {
       onLive?.(text, null);
-      if (!text) return;
+      if (!text) {
+        setCounting(false);
+        return;
+      }
+      setCounting(true);
       timer.current = setTimeout(() => {
-        void counter(text).then((result) => {
-          setLive(result?.count ?? null);
-          setLiveError(result?.error ?? null);
-          onLive?.(text, result);
-        });
+        timer.current = null;
+        void counter(text).then(
+          (result) => {
+            if (countSeq.current !== seq) return;
+            setCounting(false);
+            setLive(result?.count ?? null);
+            setLiveError(result?.error ?? null);
+            onLive?.(text, result);
+          },
+          () => {
+            if (countSeq.current !== seq) return;
+            setCounting(false);
+          },
+        );
       }, 250);
       return () => {
-        if (timer.current) clearTimeout(timer.current);
+        countSeq.current++;
+        if (timer.current) {
+          clearTimeout(timer.current);
+          timer.current = null;
+        }
       };
     }
-    if (!text || submitted || !actions.countSelector) return;
+    if (!text || submitted || !actions.countSelector) {
+      setCounting(false);
+      return;
+    }
+    setCounting(true);
     timer.current = setTimeout(() => {
-      void actions.countSelector!(text, scope).then(setLive);
+      timer.current = null;
+      void actions.countSelector!(text, scope).then(
+        (n) => {
+          if (countSeq.current !== seq) return;
+          setCounting(false);
+          setLive(n);
+        },
+        () => {
+          if (countSeq.current !== seq) return;
+          setCounting(false);
+        },
+      );
     }, 250);
     return () => {
-      if (timer.current) clearTimeout(timer.current);
+      countSeq.current++;
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
     };
     // `counter` and `onLive` are fresh closures each render; the text is what counts.
   }, [text, submitted, scope, actions]);
+  const isCounting = countingProp || counting;
   const shownCount = !text ? null : submitted && !counter ? count : live;
   const shownError = error ?? (syntaxError?.text === text ? syntaxError.message : null) ?? liveError;
   const submit = () => {
     if (!text) return;
+    cancelCount();
     onSubmit(text);
     setApplied(text);
     if (clearOnSubmit) setState({ strategy: state.strategy, value: '' });
@@ -227,6 +279,7 @@ export function SelectorInput({
               if (e.key === 'Escape' && onEscape) {
                 e.preventDefault();
                 e.stopPropagation();
+                cancelCount();
                 onEscape();
                 return;
               }
@@ -234,6 +287,7 @@ export function SelectorInput({
                 // Esc drops pending text.
                 e.preventDefault();
                 e.stopPropagation();
+                cancelCount();
                 setState(seed());
                 return;
               }
@@ -250,13 +304,20 @@ export function SelectorInput({
           )}
           <span
             className="ws-selin-count"
-            title="Live match count"
+            title={isCounting ? 'Counting matches…' : 'Live match count'}
             data-ws={`${testId}-count`}
-            data-zero={shownCount === 0 || shownError ? true : undefined}
-            data-empty={shownCount === null && !shownError ? true : undefined}
+            data-counting={isCounting ? true : undefined}
+            data-zero={!isCounting && (shownCount === 0 || shownError) ? true : undefined}
+            data-empty={!isCounting && shownCount === null && !shownError ? true : undefined}
           >
-            {shownError && <Icon name="warning" weight="bold" size={11} />}
-            {shownCount ?? '—'}
+            {isCounting ? (
+              <Spinner size={12} title="Counting matches…" />
+            ) : (
+              <>
+                {shownError && <Icon name="warning" weight="bold" size={11} />}
+                {shownCount ?? '—'}
+              </>
+            )}
           </span>
           {onPick && (
             <button type="button" className="ws-selin-btn" title="Pick on the page" aria-label={`Pick ${label.toLowerCase()}`} aria-pressed={picking} onClick={onPick} data-ws={pickTestId}>

@@ -18,3 +18,5 @@ export const DIM = 'rgba(14, 15, 24, 0.28)';
 export const WARN = '#e6c98f';
 /** Above this many containers the dim is skipped; the outlines stay. */
 export const MAX_DIM_CONTAINERS = 200;
+/** Above this many matched elements the overlay renders only viewport-visible boxes. */
+export const MAX_HIGHLIGHT_BOXES = 80;

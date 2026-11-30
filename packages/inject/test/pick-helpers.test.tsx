@@ -363,7 +363,7 @@ describe('pick helpers in the panel', () => {
   it('marks an inferred list parent in the list setup and its summary', () => {
     const within = { tag: 'div', label: 'div#rso', path: [1, 1, 0, 0, 0], selectors: [{ strategy: 'id' as const, value: 'rso', stability: 'stable' as const, count: 1 }], primary: 0, count: 1, total: 1, paths: [], samples: [] };
     const proposed = { tag: 'div', label: 'div.Mjj4Yd', path: [1, 1, 0, 0, 0, 0, 0], selectors: [{ strategy: 'class' as const, value: 'div.Mjj4Yd', stability: 'fragile' as const, count: 8 }], primary: 0, count: 8, total: 8, paths: [], samples: [] };
-    const proposal: ProposalView = { within, withinInferred: true, proposed, skipped: 1, includeAll: false, error: null, exclude: [], origin: 'pick', previousCount: null, pick: null, itemLadder: null, parentLadder: null, fieldPreview: [] };
+    const proposal: ProposalView = { within, withinInferred: true, proposed, itemManual: false, skipped: 1, includeAll: false, error: null, exclude: [], origin: 'pick', previousCount: null, pick: null, itemLadder: null, parentLadder: null, fieldPreview: [] };
     const p = renderPanel(stateWith(null, { proposal }));
     expect(p.q('list-row-within')!.querySelector('[data-ws="rows-parent-inferred"]')!.textContent).toBe('inferred');
     expect(p.q('list-adjust-parent')!.textContent).toContain('div#rso · inferred');

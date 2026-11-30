@@ -1,6 +1,6 @@
 import { dataset, render } from '@webscoop/playground';
 import { describe, expect, it } from 'vitest';
-import { detach, emptyDraft, type Draft, type RecorderState } from '../src';
+import { detach, emptyDraft, pathOf, type Draft, type RecorderState } from '../src';
 import { h } from '../src/testing';
 import { acceptList, byClass, cardPath, harness, manualList, openList, type Harness } from './recorder-helpers';
 import { snapshotFromHtml, tier0Snapshot } from './snapshot';
@@ -217,5 +217,144 @@ describe('editing the confirmed item container', () => {
     await t.send({ kind: 'draft.editItem' });
     expect(t.controller.state.error).toMatch(/matches nothing on this page/);
     expect(t.controller.state.proposal).toBeNull();
+  });
+
+  it('preserves a manually entered item and within selector on Edit and marks itemManual', async () => {
+    const t = await confirmed();
+    // Normal auto-generated list should not be marked manual.
+    await t.send({ kind: 'draft.editItem' });
+    expect(proposal(t).itemManual).toBe(false);
+    // Enter a custom CSS selector for the list parent and item container.
+    await t.send({ kind: 'draft.setLevel', level: 'within', by: 'selector', selector: 'css=ul.product-list' });
+    await t.send({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=li > article.product-card' });
+    expect(proposal(t).itemManual).toBe(true);
+    expect(proposal(t).proposed.selectors[0]).toMatchObject({ strategy: 'css', value: 'li > article.product-card', count: 24 });
+    expect(proposal(t).within!.selectors[0]).toMatchObject({ strategy: 'css', value: 'ul.product-list', count: 1 });
+    await t.send({ kind: 'draft.confirmItems' });
+    expect(t.controller.draft.tables[0]!.item!.selectors[0]).toMatchObject({ strategy: 'css', value: 'li > article.product-card' });
+    expect(t.controller.draft.tables[0]!.item!.within![0]).toMatchObject({ strategy: 'css', value: 'ul.product-list' });
+
+    // Reopening Edit preserves both saved primary selectors instead of replacing them with regenerated candidates.
+    await t.send({ kind: 'draft.editItem' });
+    expect(t.controller.state.error).toBeNull();
+    const reopened = proposal(t);
+    expect(reopened.itemManual).toBe(true);
+    expect(reopened.proposed.primary).toBe(0);
+    expect(reopened.proposed.selectors[0]).toMatchObject({ strategy: 'css', value: 'li > article.product-card', count: 24 });
+    expect(reopened.within!.primary).toBe(0);
+    expect(reopened.within!.selectors[0]).toMatchObject({ strategy: 'css', value: 'ul.product-list', count: 1 });
+
+    // Switching primary to an auto-generated candidate clears itemManual.
+    expect(reopened.proposed.selectors.length).toBeGreaterThan(1);
+    await t.send({ kind: 'draft.setPrimary', level: 'item', index: 1 });
+    expect(proposal(t).itemManual).toBe(false);
+  });
+
+  it('bounds snapshot calls for large typed item sets while keeping exact counts and samples', async () => {
+    const rows = Array.from({ length: 250 }, (_, i) =>
+      h('tr', { class: 'athing comtr' }, h('td', {}, h('div', { class: 'comment' }, `Comment #${i + 1}`))),
+    );
+    const page = h('html', {}, h('body', {}, h('table', { class: 'comment-tree' }, h('tbody', {}, ...rows))));
+    const t = await harness(page, newDraft());
+    await t.send({ kind: 'list.open', from: 'manual', snapshot: detach(t.page) });
+
+    let elementSnapshots = 0;
+    const origSnapshot = t.session.snapshot.bind(t.session);
+    t.session.snapshot = async (within) => {
+      if (within) elementSnapshots++;
+      return origSnapshot(within);
+    };
+
+    await t.send({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=tr.athing.comtr' });
+    expect(t.controller.state.error).toBeNull();
+    const p = proposal(t);
+    expect(p.proposed.count).toBe(250);
+    expect(p.proposed.samples).toEqual(['Comment #1', 'Comment #2', 'Comment #3']);
+    expect(p.itemManual).toBe(true);
+    // Bounded to first 3 + last ref rather than 250 snapshots.
+    expect(elementSnapshots).toBeLessThanOrEqual(8);
+
+    // Confirm and verify exact item count and batched field count.
+    await t.send({ kind: 'draft.confirmItems' });
+    expect(t.controller.draft.tables[0]!.item!.count).toBe(250);
+    const comment = byClass(t.page, 'comment', 0);
+    await t.pick(comment, pathOf(byClass(t.page, 'athing', 0)));
+    await t.send({ kind: 'draft.addField', patch: { name: 'body' } });
+    expect(t.controller.draft.tables[0]!.fields[0]).toMatchObject({ name: 'body', count: 250, coverage: { matched: 250, total: 250 } });
+  });
+
+  it('aborts a superseded draft.setLevel when draft.cancelItems or a newer draft.setLevel arrives', async () => {
+    const t = await confirmed();
+    await t.send({ kind: 'draft.editItem' });
+
+    const origResolve = t.session.resolve.bind(t.session);
+    let releaseFirst!: () => void;
+    const firstBlocked = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
+    let blockedOnce = false;
+    t.session.resolve = async (sel, within) => {
+      if (!blockedOnce && sel.value === '.product-title') {
+        blockedOnce = true;
+        await firstBlocked;
+      }
+      return origResolve(sel, within);
+    };
+
+    // Start slow setLevel #1, then immediately send setLevel #2 while #1 is in flight.
+    const p1 = t.controller.handle({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=.product-title' });
+    const p2 = t.controller.handle({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=li' });
+    releaseFirst();
+    await Promise.all([p1, p2]);
+    // Final proposal reflects #2 (`li`), not #1 (`.product-title`).
+    expect(proposal(t).proposed.tag).toBe('li');
+    expect(proposal(t).proposed.selectors[0]).toMatchObject({ strategy: 'css', value: 'li', count: 24 });
+
+    // Now test overlapping setLevel followed by cancelItems.
+    let releaseSecond!: () => void;
+    const secondBlocked = new Promise<void>((r) => {
+      releaseSecond = r;
+    });
+    let blockedTwice = false;
+    t.session.resolve = async (sel, within) => {
+      if (!blockedTwice && sel.value === '.product-price') {
+        blockedTwice = true;
+        await secondBlocked;
+      }
+      return origResolve(sel, within);
+    };
+    const p3 = t.controller.handle({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=.product-price' });
+    const pCancel = t.controller.handle({ kind: 'draft.cancelItems' });
+    releaseSecond();
+    await Promise.all([p3, pCancel]);
+    expect(t.controller.state.proposal).toBeNull();
+    expect(t.controller.state.error).toBeNull();
+  });
+
+  it('aborts an in-flight draft.setLevel when draft.confirmItems arrives', async () => {
+    const t = await confirmed();
+    await t.send({ kind: 'draft.editItem' });
+    const origResolve = t.session.resolve.bind(t.session);
+    let release!: () => void;
+    const blocked = new Promise<void>((r) => {
+      release = r;
+    });
+    let once = false;
+    t.session.resolve = async (sel, within) => {
+      if (!once && sel.value === '.product-title') {
+        once = true;
+        await blocked;
+      }
+      return origResolve(sel, within);
+    };
+
+    const pSet = t.controller.handle({ kind: 'draft.setLevel', level: 'item', by: 'selector', selector: 'css=.product-title' });
+    const pConfirm = t.controller.handle({ kind: 'draft.confirmItems' });
+    release();
+    await Promise.all([pSet, pConfirm]);
+    expect(t.controller.state.error).toBeNull();
+    expect(t.controller.state.proposal).toBeNull();
+    // Kept the confirmed article container rather than the aborted .product-title edit.
+    expect(t.controller.draft.tables[0]!.item!.fingerprint?.tag).toBe('article');
   });
 });

@@ -184,6 +184,8 @@ export const ProposalSchema = z.object({
   withinInferred: z._default(z.boolean(), false),
   /** The item container level; a manual setup starts with an empty one (no selectors, count 0). */
   proposed: LevelSchema,
+  /** True when the item container's primary selector was entered manually or differs from the auto-generated primary. */
+  itemManual: z._default(z.boolean(), false),
   /** Elements on the item level under the list parent left out as dissimilar; 0 with `includeAll`. */
   skipped: z._default(count(), 0),
   /** Whether every element on the item level counts, similar or not. Not saved in the recipe. */

@@ -65,6 +65,8 @@ export interface UiState {
   frameEdit: string | null;
   /** Counts page picks whose host reply has landed; panel-driven selection changes leave it alone. */
   pickSeq: number;
+  /** Non-null while a list proposal resolution/recount is in flight on the host. */
+  resolvingProposal: { level?: 'within' | 'item'; selector?: string } | null;
   toasts: Toast[];
 }
 
@@ -113,6 +115,7 @@ export const initialUi: UiState = {
   hover: null,
   frameEdit: null,
   pickSeq: 0,
+  resolvingProposal: null,
   toasts: [],
 };
 

@@ -390,7 +390,13 @@ export function ScoopRoot() {
           // The list setup takes over the content; tabs, the table menu, and field edits wait.
           <div className="ws-col" style={{ gap: 'var(--ws-s3)' }} data-ws="table-content" data-table={table.name}>
             {host.levelPick && <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick.level} hover={ui.hover} />}
-            <ListSetup proposal={proposal} table={table.name} pick={host.selected?.selection.path ?? null} onPreview={(path) => actions.previewPath?.(path)} />
+            <ListSetup
+              proposal={proposal}
+              table={table.name}
+              pick={host.selected?.selection.path ?? null}
+              resolving={ui.resolvingProposal}
+              onPreview={(path) => actions.previewPath?.(path)}
+            />
           </div>
         ) : (
           <>

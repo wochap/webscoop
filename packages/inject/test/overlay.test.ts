@@ -6,7 +6,7 @@ import { dataset, render } from '@webscoop/playground';
 import { afterEach, describe, expect, it } from 'vitest';
 import { acceptList, byClass, harness, openList } from '../../core/test/recorder-helpers';
 import { tier0Snapshot } from '../../core/test/snapshot';
-import { LEVEL_COLORS, MAX_DIM_CONTAINERS } from '../src/levels';
+import { LEVEL_COLORS, MAX_DIM_CONTAINERS, MAX_HIGHLIGHT_BOXES } from '../src/levels';
 import { Overlay } from '../src/overlay';
 import { Runtime } from '../src/runtime';
 
@@ -116,15 +116,154 @@ describe('list outlines while picking', () => {
     expect(overlay.tagMarkup).not.toContain('item ');
   });
 
-  it('skips the dim above the container limit and keeps the outlines', () => {
+  it('skips the dim above the container limit and caps rendered outlines', () => {
     const layer = document.createElement('div');
     document.body.appendChild(layer);
     const overlay = new Overlay(layer);
     const items = Array.from({ length: MAX_DIM_CONTAINERS + 1 }, () => document.body.appendChild(document.createElement('div')));
     overlay.setOutlines({ parent: null, items, others: [] });
-    expect(count(overlay)).toEqual({ item: MAX_DIM_CONTAINERS + 1 });
+    expect(count(overlay)).toEqual({ item: MAX_HIGHLIGHT_BOXES });
     overlay.setOutlines({ parent: null, items: items.slice(0, 3), others: [] });
     expect(count(overlay)).toEqual({ dim: 1, item: 3 });
     overlay.dispose();
+  });
+
+  it('highlights only viewport-visible items above MAX_HIGHLIGHT_BOXES, updates on scroll, and cleans up immediately on clear', () => {
+    const layer = document.createElement('div');
+    document.body.appendChild(layer);
+    const overlay = new Overlay(layer);
+    let scrollY = 0;
+    const items = Array.from({ length: 250 }, (_, i) => {
+      const el = document.body.appendChild(document.createElement('div'));
+      el.dataset.idx = String(i);
+      el.getBoundingClientRect = () => {
+        const top = i * 100 - scrollY;
+        return { top, left: 0, width: 300, height: 80, right: 300, bottom: top + 80, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      };
+      return el;
+    });
+
+    overlay.setItems(items, 'sibling');
+    overlay.update();
+    const initial = overlay.boxes().filter((b) => b.variant === 'sibling');
+    // Viewport height in jsdom is 768 + 100px margin => roughly items 0..8 visible (far fewer than 250 and <= MAX_HIGHLIGHT_BOXES).
+    expect(initial.length).toBeGreaterThan(0);
+    expect(initial.length).toBeLessThanOrEqual(MAX_HIGHLIGHT_BOXES);
+    expect(initial.map((b) => Number((b.el as HTMLElement).dataset.idx))).toContain(0);
+    expect(initial.map((b) => Number((b.el as HTMLElement).dataset.idx))).not.toContain(200);
+    const domNodesBefore = layer.querySelectorAll('.ws-box').length;
+    expect(domNodesBefore).toBe(initial.length);
+
+    // Simulate scrolling down to item ~150.
+    scrollY = 15_000;
+    overlay.update();
+    const scrolled = overlay.boxes().filter((b) => b.variant === 'sibling');
+    expect(scrolled.length).toBeGreaterThan(0);
+    expect(scrolled.length).toBeLessThanOrEqual(MAX_HIGHLIGHT_BOXES);
+    expect(scrolled.map((b) => Number((b.el as HTMLElement).dataset.idx))).toContain(150);
+    expect(scrolled.map((b) => Number((b.el as HTMLElement).dataset.idx))).not.toContain(0);
+    // Pool reuses existing box elements rather than accumulating 250 DOM nodes.
+    expect(layer.querySelectorAll('.ws-box').length).toBeLessThanOrEqual(MAX_HIGHLIGHT_BOXES);
+
+    // Clearing immediately hides pooled boxes without waiting for rAF.
+    overlay.clear();
+    expect(overlay.boxes()).toEqual([]);
+    const visibleBoxes = Array.from(layer.querySelectorAll<HTMLElement>('.ws-box')).filter((b) => b.style.display !== 'none');
+    expect(visibleBoxes).toHaveLength(0);
+    overlay.dispose();
+  });
+
+  it('resolves full local elements for large proposals with bounded host paths and keeps exact hover tag numbering', async () => {
+    const base = (await lists()).state;
+    document.body.innerHTML = '<ul class="dense"></ul>';
+    const ul = document.querySelector('ul.dense')!;
+    let scrollY = 0;
+    const rows = Array.from({ length: 245 }, (_, i) => {
+      const li = document.createElement('li');
+      li.className = 'comment-row';
+      li.dataset.idx = String(i);
+      const span = document.createElement('span');
+      span.textContent = `Comment ${i + 1}`;
+      li.appendChild(span);
+      li.getBoundingClientRect = () => {
+        const top = i * 100 - scrollY;
+        return { top, left: 0, width: 300, height: 80, right: 300, bottom: top + 80, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      };
+      ul.appendChild(li);
+      return li;
+    });
+
+    const largeProposalState: RecorderState = {
+      ...base,
+      proposal: {
+        within: null,
+        withinInferred: false,
+        proposed: {
+          tag: 'li',
+          label: 'li.comment-row',
+          path: [],
+          selectors: [{ strategy: 'css', value: 'li.comment-row', stability: 'medium', count: 245 }],
+          primary: 0,
+          count: 245,
+          total: 245,
+          // Bounded host paths (only 4 items sent by host).
+          paths: [[], [], [], []],
+          samples: ['Comment 1', 'Comment 2', 'Comment 3'],
+        },
+        itemManual: true,
+        skipped: 0,
+        includeAll: false,
+        error: null,
+        exclude: [],
+        origin: 'manual',
+        previousCount: null,
+        pick: null,
+        itemLadder: null,
+        parentLadder: null,
+        fieldPreview: [],
+      },
+    };
+
+    const { runtime, overlay } = setup(largeProposalState);
+    dispose = () => {
+      runtime.dispose();
+      overlay.dispose();
+    };
+    runtime.syncOverlay();
+    // Scroll to row 119 (the 120th comment): not in the bounded 4 paths, but resolved locally!
+    scrollY = 11_900;
+    overlay.update();
+    const visible = overlay.boxes().filter((b) => b.variant === 'sibling');
+    expect(visible.length).toBeGreaterThan(0);
+    expect(visible.length).toBeLessThanOrEqual(MAX_HIGHLIGHT_BOXES);
+    expect(visible.map((b) => Number((b.el as HTMLElement).dataset.idx))).toContain(119);
+
+    // Confirmed large list picking: outlines are viewport-capped while hover tag reports exact "item 120 of 245".
+    const confirmedLarge: RecorderState = {
+      ...base,
+      proposal: null,
+      otherLists: [],
+      draft: {
+        ...base.draft,
+        tables: [
+          {
+            ...base.draft.tables[0]!,
+            name: 'comments',
+            item: {
+              selectors: [{ strategy: 'css', value: 'li.comment-row', stability: 'medium', count: 245 }],
+              exclude: [],
+              count: 245,
+              total: 245,
+            },
+          },
+        ],
+      },
+    };
+    runtime.store.setHost(confirmedLarge);
+    runtime.startPicking();
+    overlay.update();
+    expect(overlay.boxes().filter((b) => b.variant === 'item').length).toBeLessThanOrEqual(MAX_HIGHLIGHT_BOXES);
+    runtime.hover(rows[119]!.querySelector('span')!);
+    expect(overlay.tagMarkup).toContain('item 120 of 245');
   });
 });
