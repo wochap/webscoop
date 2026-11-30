@@ -756,6 +756,8 @@ The menu SHALL end with a footer that says pasting `strategy=value` switches the
 
 Text pasted or typed as `strategy=value` with a known strategy SHALL set the dropdown to that strategy and keep only the value in the box. A value starting with `/` or `./` while the dropdown is on `css` SHALL switch the dropdown to `xpath`. Submitting SHALL send the selector in the `strategy=value` form. A selector that is invalid or matches nothing SHALL mark the input as invalid with an inline error. Picking an element on the page for that place SHALL fill both the dropdown and the value from the picked element's primary candidate.
 
+While the live match count for the entered selector is being computed in the background, the live match count slot SHALL show a compact loading spinner without shifting the input layout. The input SHALL remain editable and responsive while counting, and `counting` SHALL combine cleanly with the `pending` state. Typing new text, submitting, pressing Esc, or closing the editor SHALL cancel or ignore any in-flight count for the superseded selector so stale counts never overwrite newer input.
+
 #### Scenario: Paste switches the strategy
 - **WHEN** the dropdown is on `css` and the user pastes `xpath=//ol/li` into the value box
 - **THEN** the dropdown shows `xpath` and the value box holds `//ol/li`
@@ -767,6 +769,14 @@ Text pasted or typed as `strategy=value` with a known strategy SHALL set the dro
 #### Scenario: Strategy menu content
 - **WHEN** the user opens the strategy menu while the input is on `id`
 - **THEN** the menu lists the seven strategies with their tags and examples, `id` has the accent background, and the footer mentions pasting `id=…`
+
+#### Scenario: Counting in background stays non-blocking
+- **WHEN** the user types a selector into a selector input and the live count is still in flight
+- **THEN** the live match count slot displays a loading spinner, the pending badge remains visible if the text is pending, and the user can continue typing, press Enter to apply, or press Esc to cancel without waiting
+
+#### Scenario: Stale count is ignored
+- **WHEN** the user types selector A, then before A's count returns types selector B
+- **THEN** when A's count finishes it is ignored and only B's count is displayed
 
 ### Requirement: Pending selector text
 A selector input's text SHALL be pending while it is not empty and differs, in the `strategy=value` form, from the selector in effect for that place. While text is pending, the input SHALL show a pending state: an amber border and a dot. Applying the text, or the selector in effect changing to it, SHALL end the pending state. Esc, or Cancel of the surrounding editor, SHALL drop pending text without applying it.
@@ -879,7 +889,7 @@ The panel SHALL offer an edit action on each field in the list, by clicking the 
 - **THEN** the panel shows the field's saved values and candidates with 0 matches, a zero-match notice, and no selected element
 
 ### Requirement: Edit the item container
-The Rows section of a list SHALL offer an Edit action. Editing SHALL open the list setup seeded from the set item container: the saved list parent and item container with their candidates and current match counts, the saved exclusions, the number of siblings skipped as dissimilar, and the first three matched items' text as samples, with no "your pick" row. The screen SHALL be titled for editing, SHALL show the item count before the edit next to the current one, and SHALL name the accept action "Update list". While editing, the same edits SHALL be available as in any list setup: pick or type the list parent and the item container, choose a primary candidate, adjust the item level and the list parent from the ladders, include all siblings, and add or remove exclusions. While the edited container differs from the saved one, the screen SHALL list every field of the table whose primary candidate would match in fewer of the new containers than there are, with its coverage against them, and SHALL say when a field would read nothing.
+The Rows section of a list SHALL offer an Edit action. Editing SHALL open the list setup seeded from the set item container: the saved list parent and item container with their saved primary selectors taking priority over regenerated candidates, their candidates and current match counts, the saved exclusions, the number of siblings skipped as dissimilar, and the first three matched items' text as samples, with no "your pick" row. When the saved item selector was entered manually (or differs from the auto-generated primary candidate for the matched element), reopening Edit SHALL preserve that exact saved selector as the primary selector in both the item stack row and its selector input, label the item row as `manual`, and summarize "Adjust item level" as `manual selector`. The screen SHALL be titled for editing, SHALL show the item count before the edit next to the current one, and SHALL name the accept action "Update list". While editing, the same edits SHALL be available as in any list setup: pick or type the list parent and the item container, choose a primary candidate, adjust the item level and the list parent from the ladders, include all siblings, and add or remove exclusions. While the edited container differs from the saved one, the screen SHALL list every field of the table whose primary candidate would match in fewer of the new containers than there are, with its coverage against them, and SHALL say when a field would read nothing; while field counts are updating in the background, the field preview SHALL show a loading indicator ("Updating field counts…") with previous rows dimmed rather than blocking the form.
 
 "Update list" SHALL replace the table's item container, list parent, and exclusions with the edited values, refresh the item fingerprint, and keep every field with its name, scope, and options. Field match counts SHALL be refreshed against the new containers, and a field that no longer matches SHALL show the zero-match warning. Updating SHALL NOT add a field. "Cancel" SHALL leave the item unchanged. Both SHALL close the list setup and return the panel to the empty state.
 
@@ -890,6 +900,10 @@ Field editing SHALL be unavailable while the list setup is open.
 #### Scenario: Open the confirmed item for editing
 - **WHEN** 24 product cards are set with the product list as list parent and the user clicks Edit in the Rows section
 - **THEN** the list setup shows the list parent and the card container with 24 items, all 24 cards highlighted, and Update list and Cancel actions
+
+#### Scenario: Reopen Edit preserves a manually entered selector
+- **WHEN** the user creates a list manually with item selector `css=tr.athing.comtr:has(.ind[indent="0"])`, saves the list, and then clicks Edit in the Rows section
+- **THEN** the item stack row and its selector input show `tr.athing.comtr:has(.ind[indent="0"])` as the primary selector (not a regenerated selector such as `tr.athing.comtr` or `.comment`), the row shows the `manual` badge, and "Adjust item level" summarizes as `manual selector`
 
 #### Scenario: Move to the broader level and update
 - **WHEN** the user edits the list, chooses a level with 12 matches in "Adjust item level", and clicks Update list
@@ -1036,7 +1050,11 @@ A draft loaded from a saved recipe whose list holds `page` scoped fields SHALL k
 - **THEN** a table `page` is created holding `category` with its selectors and options, and `products` keeps only its item fields
 
 ### Requirement: List setup
-The panel SHALL offer a list setup screen in the Pick section of the active table. It SHALL open from the list suggestion ("Set up list" or the `L` key), from "Set up list manually…", from "Repeats N× — start a list table" and "New list table" (in the new table), and from Edit in the Rows section. It SHALL show, top to bottom: a header naming the table with a back control; the number of items on the page and where they come from; a selector stack with the list parent, the item container, and, when opened from a pick, the pick as a greyed "your pick" row with its coverage; the text of the first three items as samples, with a separator between the text parts of each item and a "+ N more · all highlighted on the page" line; the exclusions with their counts and an input to add one; two collapsed controls, "Adjust item level" and "Adjust list parent", each with a one-line summary; and the actions Accept and Cancel. While the screen is open every item container SHALL be highlighted on the page and the list parent outlined.
+The panel SHALL offer a list setup screen in the Pick section of the active table. It SHALL open from the list suggestion ("Set up list" or the `L` key), from "Set up list manually…", from "Repeats N× — start a list table" and "New list table" (in the new table), and from Edit in the Rows section. It SHALL show, top to bottom: a header naming the table with a back control; the number of items on the page and where they come from; a selector stack with the list parent, the item container, and, when opened from a pick, the pick as a greyed "your pick" row with its coverage; the text of the first three items as samples, with a separator between the text parts of each item and a footer line (`+ N more · all highlighted on the page`, or `+ N more · highlighting items in view` when page highlights are capped to the viewport on a large list); the exclusions with their counts and an input to add one; two collapsed controls, "Adjust item level" and "Adjust list parent", each with a one-line summary; and the actions Accept and Cancel.
+
+While the screen is open, item containers SHALL be highlighted on the page and the list parent outlined. When the number of matched item containers exceeds the viewport highlight cap, the overlay SHALL highlight only the matched containers currently in view (updating on scroll and resize) without blocking the sidebar, while the panel SHALL continue to report the exact full-page match count and show `+ N more · highlighting items in view`.
+
+Resolving a selector edit in the list setup SHALL NOT block the sidebar UI. While resolution or recounting is in flight, the screen SHALL show lightweight loading indicators: a spinner with `Counting…` in the item count header, a spinner in the resolving stack row's count slot, and `Updating samples…` with dimmed previous samples. Back, Cancel (`Esc`), typing another selector, and Accept / Update list (`Enter`) SHALL remain responsive. If the user submits another edit, accepts, or cancels while background counting or highlighting is in flight, the superseded background work SHALL be stopped or ignored so it does not block or overwrite newer state.
 
 Clicking the list parent or item row of the stack SHALL turn it into a selector input with a strategy choice, the value, the live match count, a pick control, and the candidate list, as defined for the selector input; a typed or picked value SHALL be applied as defined in "Editing the proposal fields".
 
@@ -1047,6 +1065,18 @@ When the list parent or the item container resolves nothing, the screen SHALL sh
 #### Scenario: Open the setup from the suggestion
 - **WHEN** the user picks a result title in an empty table, the suggestion says it repeats 11 times, and the user presses `L`
 - **THEN** the list setup shows 11 items, the list parent `#rso`, the item container, the title as "your pick" with `11/11`, three samples, then the exclusions, then "Adjust item level" and "Adjust list parent", and the 11 items are highlighted on the page
+
+#### Scenario: Large list highlights items in view while reporting exact count
+- **WHEN** the user enters an item selector matching 245 elements on the page (above the highlight cap)
+- **THEN** the list setup shows `245` items on this page, the samples footer reads `+ 242 more · highlighting items in view`, and the page overlay renders boxes only for matched containers currently in view (updating as the page scrolls)
+
+#### Scenario: Resolving a heavy selector shows loading state and stays cancellable
+- **WHEN** the user submits a selector in the list setup and resolution is still in flight
+- **THEN** the header shows `Counting…` with a spinner, the resolving row shows a spinner in its count slot, samples show `Updating samples…`, and pressing Cancel (`Esc`) immediately closes the setup and cancels the in-flight work
+
+#### Scenario: Submitting or editing supersedes in-flight work
+- **WHEN** a previous selector resolution is still in flight and the user edits the selector again or accepts/cancels the list setup
+- **THEN** the earlier in-flight resolution and highlight work are stopped or ignored and cannot overwrite the newer state
 
 #### Scenario: Accept returns to the pick
 - **WHEN** the user accepts the setup
@@ -1115,11 +1145,15 @@ The table's "…" menu SHALL show the table's mode and, when the table has field
 - **THEN** `results` has no fields and no item container, its header reads "No mode yet", and the next repeating pick in it shows the list suggestion
 
 ### Requirement: List outlines on the page
-While picking with a list as the active table, the page overlay SHALL outline the active table's list parent in the list parent level color and each of its item containers in the item level color, the same colors the selector chips use for those levels, and SHALL lightly dim the rest of the page. The item containers of other list tables SHALL get a muted dashed outline with a label naming the table and "list". The hover tag SHALL say "item k of N" when the hovered element is inside the k-th of the active table's N containers, and SHALL say "outside <table> list" in the warning color when it is outside all of them. With a page table or a table with no mode active, picking SHALL look as before. The overlay SHALL NOT use a color per table.
+While picking with a list as the active table, the page overlay SHALL outline the active table's list parent in the list parent level color and its item containers in the item level color, the same colors the selector chips use for those levels, and SHALL lightly dim the rest of the page (skipping the dim above the dim cap). When a list has more matched item containers than the viewport highlight cap, the overlay SHALL render boxes only for the containers currently in view (updating on scroll and resize) so page interaction stays responsive, while the hover tag SHALL still report the exact 1-based index and full container count (`item k of N`). The item containers of other list tables SHALL get a muted dashed outline with a label naming the table and "list". The hover tag SHALL say "item k of N" when the hovered element is inside the k-th of the active table's N containers, and SHALL say "outside <table> list" in the warning color when it is outside all of them. With a page table or a table with no mode active, picking SHALL look as before. The overlay SHALL NOT use a color per table.
 
 #### Scenario: Hover inside the list
 - **WHEN** `results` is active with 11 containers, picking is on, and the user hovers the title in the third result
 - **THEN** the 11 containers are outlined in the item color, the list parent in the list parent color, the rest of the page is dimmed, and the tag says "item 3 of 11"
+
+#### Scenario: Hover inside a large list with viewport-capped outlines
+- **WHEN** `comments` is active with 245 containers (above the highlight cap), picking is on, and the user hovers inside the 120th comment after scrolling it into view
+- **THEN** only the containers currently in view have rendered outline boxes, and the hover tag says `item 120 of 245`
 
 #### Scenario: Hover outside the list
 - **WHEN** the user hovers the result count line above the results
