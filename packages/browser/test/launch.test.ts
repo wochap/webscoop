@@ -23,7 +23,7 @@ function fakeDriver() {
 describe('launchOptions', () => {
   it('keeps the automation flags for the playwright driver', () => {
     const options = launchOptions({}, { remoteDebuggingPort: 9222, args: ['--class=webscoop'] });
-    expect(options).toMatchObject({ headless: false, viewport: null, handleSIGINT: false, ignoreDefaultArgs: IGNORED_DEFAULT_ARGS });
+    expect(options).toMatchObject({ headless: false, viewport: null, handleSIGINT: false, chromiumSandbox: true, ignoreDefaultArgs: IGNORED_DEFAULT_ARGS });
     expect(options.args).toEqual([...STEALTH_ARGS, ...BACKGROUND_ARGS, '--remote-debugging-port=9222', '--class=webscoop']);
   });
 
@@ -32,7 +32,7 @@ describe('launchOptions', () => {
     expect(options).not.toHaveProperty('ignoreDefaultArgs');
     expect(options.args).toEqual([...BACKGROUND_ARGS, '--class=webscoop']);
     expect(options.executablePath).toBe('/bin/chrome');
-    expect(options).toMatchObject({ headless: false, viewport: null });
+    expect(options).toMatchObject({ headless: false, viewport: null, chromiumSandbox: true });
   });
 
   it('keeps background tabs and hidden windows from being throttled, under both drivers', () => {

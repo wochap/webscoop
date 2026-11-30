@@ -120,6 +120,9 @@ export function launchOptions(options: PlaywrightBrowserOptions, opts: OpenOptio
     viewport: null,
     // The CLI owns SIGINT: it aborts the run, closes the context, and releases the profile lock.
     handleSIGINT: false,
+    // Keep Chromium's sandbox on: Playwright/Patchright otherwise pass `--no-sandbox`,
+    // which weakens isolation and triggers Chrome's unsupported-flag infobar.
+    chromiumSandbox: true,
     ...(options.executablePath ? { executablePath: options.executablePath } : {}),
     ...(playwright ? { ignoreDefaultArgs: IGNORED_DEFAULT_ARGS } : {}),
     ...(opts.bypassCSP ? { bypassCSP: true } : {}),
