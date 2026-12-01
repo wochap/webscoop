@@ -160,3 +160,29 @@ When no download starts within the timeout, or the download fails or is cancelle
 #### Scenario: Name taken
 - **WHEN** `report.pdf` already exists in the download directory and a step saves `report.pdf`
 - **THEN** the file is saved as `report (1).pdf` and the existing file is unchanged
+
+### Requirement: Disabled steps
+Any step MAY set `disabled: true`. It SHALL default to `false` and SHALL be omitted when a recipe is saved with it `false`, so recipes without disabled steps keep their shape. During flow replay, the runner SHALL skip any step with `disabled: true` without resolving its target, acting on the page, or invoking a language model, and SHALL emit `step.skipped` with note `"disabled"`. A disabled required step SHALL NOT fail the run.
+
+#### Scenario: Disabled step is skipped during replay
+- **WHEN** a flow contains a required `agent` step with `disabled: true` followed by an enabled `click` step
+- **THEN** the runner skips the `agent` step without calling the LLM, emits `step.skipped` with note `"disabled"`, and executes the `click` step
+
+#### Scenario: False disabled flag omitted on save
+- **WHEN** a recipe with enabled steps is serialized by `saveRecipe`
+- **THEN** no step object contains a `"disabled"` key
+
+### Requirement: Step identity and provenance
+A step MAY declare:
+- `id`: a non-empty identifier matching `/^[A-Za-z0-9_-]+$/`, unique among steps within the same flow.
+- `generatedBy`: a non-empty identifier matching `/^[A-Za-z0-9_-]+$/` on any non-`agent` step, naming the `id` of the `agent` step from which it was generated.
+
+Validation SHALL reject duplicate `id` values within the same flow and SHALL reject `generatedBy` on an `agent` step, naming the flow and step index. A non-`agent` step whose `generatedBy` does not match any remaining step `id` in the flow SHALL remain valid so deleting a disabled `agent` step never invalidates the recipe. Steps carrying `generatedBy` SHALL execute, heal, and remain editable identically to hand-recorded steps.
+
+#### Scenario: Duplicate step id rejected
+- **WHEN** two steps in the same flow both set `id: "ag-1"`
+- **THEN** recipe validation fails naming the flow and the duplicate step index
+
+#### Scenario: Orphaned generatedBy remains valid
+- **WHEN** a `click` step has `generatedBy: "ag-1"` and no step in the flow has `id: "ag-1"`
+- **THEN** recipe validation succeeds and the `click` step runs normally

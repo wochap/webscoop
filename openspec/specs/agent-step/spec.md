@@ -238,3 +238,51 @@ A runner with no way to ask the user SHALL treat `ask` as `stop`. Actions that w
 #### Scenario: Nobody answers
 - **WHEN** the policy is `ask`, a submit is asked, and the guard budget runs out
 - **THEN** the button is not clicked and the run fails with `paused` and exit 2
+
+### Requirement: Agent action recording for freezing
+When an `agent` step runs with action recording enabled, the runner SHALL capture each successfully executed mutating action (`click`, `fill`, `press`, `wait`) in execution order together with:
+- the live DOM snapshot node (`AnnotatedNode`) of the action's target ref immediately before the action executed (when the action uses a ref);
+- the raw action arguments, preserving secret placeholders (`{secret}`) and restoring exact-matching non-secret recipe variable placeholders (`{var}`) in `fill` values;
+- whether a `click` action triggered the saved download for an `until: "download"` agent step.
+
+Read-only and control actions (`find`, `html`, `done`, `give_up`) SHALL NOT be recorded.
+
+#### Scenario: Mutating actions captured while read-only actions are omitted
+- **WHEN** an `agent` step executes `find`, `html`, `click e3`, `fill e4 "hello"`, and `done`
+- **THEN** the recorded trace contains only the `click` (with `e3`'s node) and `fill` (with `e4`'s node and `"hello"`)
+
+#### Scenario: Secret placeholder preserved in recorded fill
+- **WHEN** an `agent` step executes `fill` with `"{password}"` for a secret variable `password`
+- **THEN** the recorded fill action retains `"{password}"` rather than the secret's plaintext value
+
+### Requirement: Deterministic compilation of recorded agent actions
+The compiler SHALL transform a recorded action trace from an `agent` step into deterministic flow steps without making any language model call:
+- `click` SHALL compile to a `click` step whose `target` holds ranked selector candidates generated from the recorded node and its `fingerprint`. When the `click` triggered the download of an `until: "download"` agent step, it SHALL compile to a `download` step carrying the agent step's `value` (when set).
+- `fill` SHALL compile to a `fill` step with generated `target` selectors, `fingerprint`, and preserved `value`.
+- `press` SHALL compile to a `press` step with `value` set to the key and generated `target` selectors and `fingerprint` when a ref was used.
+- `wait` SHALL compile to a numeric `wait` step with `value` set to the millisecond string.
+- `scroll` SHALL be dropped (Playwright scrolls targets into view automatically).
+- `back` SHALL fail compilation with an error explaining that history-back actions cannot be frozen deterministically, leaving the recipe unmodified.
+
+Every compiled step SHALL inherit the source `agent` step's `window` and SHALL carry `generatedBy` set to the source `agent` step's `id`.
+
+#### Scenario: Download-triggering click compiles to download step
+- **WHEN** an `agent` step with `until: "download"` and `value: "report.pdf"` succeeds after clicking `[e2]`
+- **THEN** compilation produces a `download` step with ranked selectors, fingerprint, `value: "report.pdf"`, and `generatedBy` set to the agent step's `id`
+
+#### Scenario: Back action fails compilation
+- **WHEN** an `agent` step trace includes a `back` action
+- **THEN** compilation fails with an actionable error and does not mutate the recipe
+
+### Requirement: Freezing, re-freezing, and unfreezing recipe transformations
+- **Freeze**: Given a recipe and a non-disabled `agent` step, freezing SHALL assign a flow-unique `id` to the `agent` step if absent, mark it `disabled: true`, and insert the compiled steps immediately after it in the flow.
+- **Re-freeze**: Given a disabled `agent` step, re-freezing SHALL remove any existing steps in the same flow whose `generatedBy` equals the `agent` step's `id`, keep the `agent` step `disabled: true`, and insert the newly compiled steps immediately after it.
+- **Unfreeze**: Given a disabled `agent` step, unfreezing SHALL remove all steps in the same flow whose `generatedBy` equals the `agent` step's `id` and clear `disabled` on the `agent` step.
+
+#### Scenario: Freeze and unfreeze round-trip
+- **WHEN** an `agent` step is frozen into two deterministic steps and later unfrozen
+- **THEN** freezing disables the `agent` step and inserts two `generatedBy` steps after it, and unfreezing removes those two steps and re-enables the `agent` step
+
+#### Scenario: Re-freeze replaces only linked steps
+- **WHEN** a flow has a disabled `agent` step (`id: "ag-1"`), two `generatedBy: "ag-1"` steps, and a hand-recorded `click` step after them, and `"ag-1"` is re-frozen
+- **THEN** the two old `generatedBy: "ag-1"` steps are replaced by the newly compiled steps while the hand-recorded `click` step is preserved

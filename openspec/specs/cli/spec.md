@@ -783,3 +783,41 @@ Invoking `webscoop native-host` without `--print-manifest` SHALL enter Native Me
 - **WHEN** Firefox or Chrome invokes `webscoop native-host /path/to/dev.wochap.webscoop.json webscoop@wochap.dev` with closed stdin
 - **THEN** the command accepts the positional arguments without error and exits 0 on EOF
 
+### Requirement: `freeze` command
+`webscoop freeze <recipe>` SHALL freeze selected non-disabled `agent` steps in `<recipe>` into deterministic steps by executing the recipe once in a browser with the configured LLM adapter, compiling the recorded actions, disabling the source `agent` steps, inserting the compiled steps, and saving the updated recipe back to its file.
+
+Step selection SHALL follow these rules:
+- `--step <flow:index>` (repeatable) selects specific `agent` steps (0-based index within the flow).
+- `--all` selects all eligible `agent` steps across the recipe.
+- Without `--step` or `--all`:
+  - if exactly one eligible `agent` step exists, it SHALL be selected automatically;
+  - if multiple eligible `agent` steps exist on a TTY, an interactive checklist picker SHALL let the user choose which ones to process;
+  - if multiple eligible `agent` steps exist without a TTY, the command SHALL exit 1 listing the available `<flow>:<index>` targets and instructing the user to pass `--step` or `--all`.
+- If no eligible `agent` steps exist, the command SHALL exit 1 with an explanatory message.
+
+Mode flags:
+- Default mode targets non-disabled `agent` steps.
+- `--refreeze` targets disabled `agent` steps, temporarily running them to record fresh actions and replacing their existing `generatedBy` steps.
+- `--unfreeze` targets disabled `agent` steps, removing their `generatedBy` steps and clearing `disabled: true`, and saving the recipe without opening a browser, requiring a display, or invoking an LLM.
+
+When running in the browser (freeze or `--refreeze`), the command SHALL accept the recipe execution options (`--var`, `--var-file`, `--var-command`, `--llm`, `--profile`, `--submit`, `--proxy`, `--no-proxy`, `--humanize`, `--no-humanize`, `--pdf`, `--timeout`, `--guard-timeout`, `--no-guards`, `--[no-]notify`, `--force`).
+
+#### Scenario: Freeze single active agent step
+- **WHEN** `webscoop freeze grab-pdf` runs on a recipe with one active `agent` step
+- **THEN** it runs the recipe, records the agent's actions, disables the `agent` step, inserts the compiled deterministic steps with `generatedBy`, saves the recipe, and exits 0
+
+#### Scenario: Non-TTY with multiple active agent steps requires explicit selection
+- **WHEN** `webscoop freeze multi-agent` runs without a TTY and without `--step` or `--all` on a recipe with two active `agent` steps
+- **THEN** it exits 1 listing both `<flow>:<index>` targets on stderr and does not open a browser
+
+#### Scenario: Unfreeze requires no browser or display
+- **WHEN** `webscoop freeze grab-pdf --unfreeze --all` runs without `WAYLAND_DISPLAY` or `DISPLAY`
+- **THEN** it removes the `generatedBy` steps, clears `disabled` on the `agent` step, saves the recipe, and exits 0
+
+### Requirement: Active agent indicator in recipe catalog
+`webscoop recipes --json` SHALL set `"agent": true` only when the recipe contains at least one enabled (`!disabled`) `agent` step. Once every `agent` step in a recipe is disabled, `"agent"` SHALL be omitted from its catalog entry.
+
+#### Scenario: Frozen recipe omits agent flag
+- **WHEN** a recipe's only `agent` step has `disabled: true` and `webscoop recipes --json` is executed
+- **THEN** the recipe's JSON entry omits `"agent"`
+

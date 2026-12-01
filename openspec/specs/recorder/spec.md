@@ -1805,3 +1805,29 @@ When a page triggers repeated same-document navigation events with the same URL 
 #### Scenario: Repeated replaceState with identical URL
 - **WHEN** a loaded page invokes `history.replaceState` multiple times with its current URL
 - **THEN** the session logs the navigation once instead of repeating identical URL lines
+
+### Requirement: Disabled step presentation and toggle
+The Flows section of the recorder sidebar SHALL preserve `id`, `disabled`, and `generatedBy` on steps through draft edits and saves, and SHALL present disabled steps according to design frames `B4f`, `B4h`, and `B4i`:
+- A disabled step row SHALL display a muted dashed border (accent-tinted dashed on disabled `agent` steps, neutral dashed on standalone disabled steps), subtle strikethrough on its goal or target summary, and a compact `disabled` pill in `StepMeta`.
+- The row's Replay action SHALL be dimmed and non-interactive while disabled, while Edit and Remove SHALL remain active so saved `agent` goals can still be inspected or deleted.
+- Every step row SHALL offer a quick power-icon enable/disable toggle (hover-revealed on active rows, always visible on disabled rows), and the expanded step editor SHALL include a `disabled` toggle below `optional` (plus a `disabled` badge in the expanded header when disabled).
+- When a flow contains at least one disabled step, the flow's step count badge SHALL display `active/total` (with muted `/total`) and a tooltip stating `"<active> active · <disabled> disabled"`.
+
+#### Scenario: Toggling a step disabled and re-enabled in the recorder
+- **WHEN** the user clicks the quick power toggle on an active step in a flow of 3 steps
+- **THEN** the step sets `disabled: true`, shows the dashed row style and `disabled` pill, updates the flow counter to `2/3`, and clicking the toggle again restores it to active (`3`)
+
+### Requirement: Generated-step provenance display
+The Flows section of the recorder sidebar SHALL display provenance for steps carrying `generatedBy` according to design frames `B4f`, `B4g`, and `B4i`:
+- When `generatedBy` matches the `id` of a step in the same flow, `StepMeta` SHALL display a compact `from #<N>` sparkle pill (where `<N>` is the 1-based position of the source step).
+- Consecutive `generatedBy` steps positioned directly beneath their disabled source `agent` step SHALL render a soft `2px` accent-tinted left provenance rail while keeping their row surface, controls, and actions at full contrast (fully editable, reorderable, and deletable).
+- Hovering either the disabled source `agent` step or any linked `from #<N>` badge SHALL pair-highlight the source `agent` step and all sibling steps sharing that `generatedBy` id, with a tooltip showing the source step's saved goal.
+- When `generatedBy` does not match any step `id` in the flow (source step removed), no left rail SHALL be rendered and the pill SHALL fall back to a neutral `frozen` sparkle badge with tooltip `"Generated from a frozen agent step (source step removed)"`.
+
+#### Scenario: Linked generated steps show rail and index badge
+- **WHEN** flow step 2 is a disabled `agent` step with `id: "ag-1"` and steps 3 and 4 have `generatedBy: "ag-1"`
+- **THEN** steps 3 and 4 display the `from #2` sparkle pill and the soft left provenance rail, and remain editable
+
+#### Scenario: Orphaned generated step falls back to neutral frozen badge
+- **WHEN** the user deletes the disabled `agent` step (`id: "ag-1"`) from the flow
+- **THEN** the remaining `generatedBy: "ag-1"` steps stay in the flow, drop the provenance rail, and show the neutral `frozen` pill
