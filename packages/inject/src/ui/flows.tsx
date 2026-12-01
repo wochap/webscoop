@@ -117,8 +117,36 @@ export function flowsSummary(draft: Pick<Draft, 'flows' | 'activeFlow'>): string
   return `${active ? `into ${active} · ` : ''}${called} called · ${reactive} reactive`;
 }
 
+type StepProvenance =
+  | { kind: 'linked'; sourceId: string; sourceIndex: number; sourceGoal?: string; contiguous: boolean }
+  | { kind: 'orphaned'; sourceId: string };
+
+/** Resolve provenance for a step carrying `generatedBy` within its flow. */
+export function stepProvenance(steps: readonly DraftStep[], index: number): StepProvenance | null {
+  const step = steps[index];
+  if (!step?.generatedBy) return null;
+  const sourceId = step.generatedBy;
+  const sourceIndex = steps.findIndex((s) => s.id === sourceId);
+  if (sourceIndex === -1) return { kind: 'orphaned', sourceId };
+  const source = steps[sourceIndex]!;
+  const contiguous =
+    source.kind === 'agent' &&
+    Boolean(source.disabled) &&
+    sourceIndex < index &&
+    steps.slice(sourceIndex + 1, index + 1).every((s) => s.generatedBy === sourceId);
+  return { kind: 'linked', sourceId, sourceIndex, ...(source.goal ? { sourceGoal: source.goal } : {}), contiguous };
+}
+
 /** The value line under a step row: the value, the await-user condition, and badges. */
-function StepMeta({ step }: { step: DraftStep }) {
+function StepMeta({
+  step,
+  provenance,
+  onHoverSource,
+}: {
+  step: DraftStep;
+  provenance?: StepProvenance | null;
+  onHoverSource?: (sourceId: string | null) => void;
+}) {
   const parts: ReactNode[] = [];
   if (step.kind === 'await-user') {
     parts.push(
@@ -138,6 +166,37 @@ function StepMeta({ step }: { step: DraftStep }) {
     parts.push(
       <span key="value" className="ws-mono-sm ws-ellipsis" data-ws="step-value-text">
         {step.value}
+      </span>,
+    );
+  }
+  if (step.disabled) {
+    parts.push(
+      <span key="disabled" className="ws-step-disabled-pill" data-ws="step-disabled-badge" title="Skipped when the flow runs">
+        <Icon name="prohibit" size={10} />
+        disabled
+      </span>,
+    );
+  }
+  if (provenance?.kind === 'linked') {
+    const goalHint = provenance.sourceGoal ? `Generated from step #${provenance.sourceIndex + 1}: "${provenance.sourceGoal}"` : `Generated from agent step #${provenance.sourceIndex + 1}`;
+    parts.push(
+      <span
+        key="prov"
+        className="ws-step-prov-pill"
+        data-ws="step-provenance-badge"
+        title={goalHint}
+        onMouseEnter={() => onHoverSource?.(provenance.sourceId)}
+        onMouseLeave={() => onHoverSource?.(null)}
+      >
+        <Icon name="sparkle" size={10} />
+        from #{provenance.sourceIndex + 1}
+      </span>,
+    );
+  } else if (provenance?.kind === 'orphaned') {
+    parts.push(
+      <span key="prov" className="ws-step-prov-pill ws-step-prov-orphan" data-ws="step-provenance-badge" title="Generated from a frozen agent step (source step removed)">
+        <Icon name="sparkle" size={10} />
+        frozen
       </span>,
     );
   }
@@ -511,6 +570,10 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           <span className="ws-meta">{step.kind === 'download' ? 'skip if no download starts' : step.kind === 'agent' ? 'skip if the goal is not reached' : 'skip if the target is missing'}</span>
         </EditLine>
       )}
+      <EditLine label="disabled">
+        <Toggle on={Boolean(step.disabled)} onChange={(disabled) => update({ disabled })} label="Disabled" testId="step-disabled" />
+        <span className="ws-meta">skipped when the flow runs</span>
+      </EditLine>
       <div className="ws-row">
         <span className="ws-spacer" />
         <button type="button" className="ws-btn ws-btn-outline ws-btn-sm" onClick={onDone} data-ws="step-done">
@@ -530,6 +593,9 @@ export function StepRow({
   repicking,
   onFocus,
   drag,
+  provenance,
+  pairHighlighted,
+  onHoverSource,
 }: {
   step: DraftStep;
   at: StepRef;
@@ -539,21 +605,31 @@ export function StepRow({
   repicking: boolean;
   onFocus: () => void;
   drag: { props: Omit<HTMLAttributes<HTMLDivElement>, 'className'>; state: DragRowState };
+  provenance?: StepProvenance | null;
+  pairHighlighted?: boolean;
+  onHoverSource?: (sourceId: string | null) => void;
 }) {
   const actions = useActions();
   const update = (patch: StepPatch) => void actions.send({ kind: 'draft.updateStep', flow: at.flow, index: at.index, patch });
   const edit = (on: boolean) => actions.setUi({ editingStep: on ? at : null });
+  const isDisabledSource = step.kind === 'agent' && step.disabled && Boolean(step.id);
+  const hasRail = provenance?.kind === 'linked' && provenance.contiguous;
   return (
     <div
       {...drag.props}
-      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${editing ? ' ws-step-editing' : ''}${step.kind === 'agent' ? ' ws-step-agent' : ''}${step.error ? ' ws-step-invalid' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
+      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${editing ? ' ws-step-editing' : ''}${step.kind === 'agent' ? ' ws-step-agent' : ''}${step.disabled ? ' ws-step-disabled' : ''}${hasRail ? ' ws-step-prov-rail' : ''}${pairHighlighted ? ' ws-step-pair-highlight' : ''}${step.error ? ' ws-step-invalid' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
       data-ws="step"
       data-kind={step.kind}
       data-index={at.index}
+      data-disabled={step.disabled || undefined}
+      data-generated-by={step.generatedBy}
+      data-pair-highlighted={pairHighlighted || undefined}
       tabIndex={-1}
       draggable={!editing}
       onFocus={onFocus}
       onClick={onFocus}
+      onMouseEnter={isDisabledSource ? () => onHoverSource?.(step.id!) : undefined}
+      onMouseLeave={isDisabledSource ? () => onHoverSource?.(null) : undefined}
       onKeyDown={(e) => {
         if (editing && e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'INPUT') edit(false);
       }}
@@ -570,13 +646,19 @@ export function StepRow({
           editing ? (
             <span className="ws-spacer" />
           ) : (
-            <span className={`ws-ellipsis ws-spacer ws-agent-goal-summary${step.goal ? '' : ' ws-agent-goal-empty'}`} title={step.goal} data-ws="step-goal-text">
+            <span className={`ws-ellipsis ws-spacer ws-agent-goal-summary${step.goal ? '' : ' ws-agent-goal-empty'}${step.disabled ? ' ws-step-strike' : ''}`} title={step.goal} data-ws="step-goal-text">
               {(step.goal ?? '').split('\n')[0] || 'no goal yet'}
             </span>
           )
         ) : (
-          <span className="ws-meta ws-ellipsis ws-spacer ws-row" title={targetSummary(step)} data-ws="step-target">
+          <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} title={targetSummary(step)} data-ws="step-target">
             {targetLabel(step) ?? <SelectorChip candidate={step.target!.selectors[0]!} level="page" />}
+          </span>
+        )}
+        {editing && step.disabled && (
+          <span className="ws-step-disabled-pill" data-ws="step-disabled-header">
+            <Icon name="prohibit" size={10} />
+            disabled
           </span>
         )}
         {repicking && !editing && (
@@ -589,7 +671,29 @@ export function StepRow({
             {step.count ?? '…'}
           </span>
         )}
-        <button type="button" className="ws-icon-btn" aria-label={`Replay step ${at.index + 1}`} title="Run this step on the page" onClick={() => void actions.send({ kind: 'draft.replayStep', flow: at.flow, index: at.index })} data-ws="step-replay">
+        <button
+          type="button"
+          className={`ws-icon-btn ws-step-disable-toggle${step.disabled ? ' ws-step-disable-toggle-on' : ''}`}
+          aria-label={step.disabled ? `Enable step ${at.index + 1}` : `Disable step ${at.index + 1}`}
+          aria-pressed={Boolean(step.disabled)}
+          title={step.disabled ? 'Enable step' : 'Disable step'}
+          onClick={(e) => {
+            e.stopPropagation();
+            update({ disabled: !step.disabled });
+          }}
+          data-ws="step-disable-toggle"
+        >
+          <Icon name="power" size={11} />
+        </button>
+        <button
+          type="button"
+          className="ws-icon-btn"
+          disabled={Boolean(step.disabled)}
+          aria-label={`Replay step ${at.index + 1}`}
+          title={step.disabled ? 'Disabled steps are skipped' : 'Run this step on the page'}
+          onClick={() => !step.disabled && void actions.send({ kind: 'draft.replayStep', flow: at.flow, index: at.index })}
+          data-ws="step-replay"
+        >
           <Icon name="play" size={11} />
         </button>
         <button type="button" className="ws-icon-btn" aria-label={`${editing ? 'Close' : 'Edit'} step ${at.index + 1}`} aria-expanded={editing} onClick={() => edit(!editing)} data-ws="step-edit-toggle">
@@ -599,7 +703,7 @@ export function StepRow({
           <Icon name="x" size={11} />
         </button>
       </div>
-      {editing ? <StepEditor step={step} at={at} vars={vars} onDone={() => edit(false)} /> : <StepMeta step={step} />}
+      {editing ? <StepEditor step={step} at={at} vars={vars} onDone={() => edit(false)} /> : <StepMeta step={step} provenance={provenance} onHoverSource={onHoverSource} />}
       {step.error && (
         <div className="ws-step-error-row" data-ws="step-error">
           <Icon name="warning-circle" size={12} />
@@ -756,6 +860,9 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
   const open = active || ui.openFlows.includes(flow.name);
   const [renaming, setRenaming] = useState(false);
   const [trigger, setTrigger] = useState(false);
+  const [hoveredSourceId, setHoveredSourceId] = useState<string | null>(null);
+  const disabledCount = flow.steps.filter((s) => s.disabled).length;
+  const activeCount = flow.steps.length - disabledCount;
   const drag = useDragList({
     list: `steps:${index}`,
     axis: 'y',
@@ -799,8 +906,19 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
           <span className="ws-meta">called</span>
         )}
         <span className="ws-spacer" />
-        <span className="ws-mono-sm ws-faint" title={`${flow.steps.length} steps`} data-ws="flow-step-count">
-          {flow.steps.length}
+        <span
+          className="ws-mono-sm ws-faint"
+          title={disabledCount > 0 ? `${activeCount} active · ${disabledCount} disabled` : `${flow.steps.length} steps`}
+          data-ws="flow-step-count"
+        >
+          {disabledCount > 0 ? (
+            <>
+              {activeCount}
+              <span className="ws-step-count-total">/{flow.steps.length}</span>
+            </>
+          ) : (
+            flow.steps.length
+          )}
         </span>
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Replay ${flow.name}`} title="Replay flow" onClick={() => void actions.send({ kind: 'draft.replayFlow', index })} data-ws="flow-replay">
           <Icon name="play" size={11} />
@@ -832,6 +950,8 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
           {(trigger || picking || triggerEdit || Boolean(flow.trigger)) && <TriggerEditor flow={flow} index={index} picking={picking} />}
           {flow.steps.map((step, i) => {
             const at = { flow: index, index: i };
+            const provenance = stepProvenance(flow.steps, i);
+            const pairHighlighted = hoveredSourceId !== null && (step.id === hoveredSourceId || step.generatedBy === hoveredSourceId);
             return (
               <StepRow
                 key={i}
@@ -843,6 +963,9 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
                 repicking={edit !== null && edit.phase !== 'typing' && sameRef(edit.ref, { kind: 'step', flow: index, index: i })}
                 onFocus={() => actions.setUi({ focusedStep: at, focusedField: null, focusedTab: null, focusedBlock: null })}
                 drag={drag.row(i)}
+                provenance={provenance}
+                pairHighlighted={pairHighlighted}
+                onHoverSource={setHoveredSourceId}
               />
             );
           })}

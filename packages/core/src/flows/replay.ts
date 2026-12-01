@@ -1,4 +1,4 @@
-import { runAgent, type AgentReport, type AgentTurn } from '../agent/loop';
+import { runAgent, type AgentReport, type AgentTurn, type RecordedAgentAction } from '../agent/loop';
 import { resolveDocumentTarget, resolveFirst, resolveFrame, type TargetResult } from '../extract';
 import type { FrameReport } from '../events';
 import { RunFailure } from '../failure';
@@ -110,6 +110,8 @@ export interface FlowContext {
   confirmSubmit?: (request: ConfirmSubmitRequest) => Promise<void>;
   /** Called with each turn an `agent` step takes, as it happens. */
   onAgentTurn?: (step: { flow: string; index: number; label?: string }, turn: AgentTurn) => void;
+  /** Called once an `agent` step succeeds, with its recorded mutating actions for freezing. */
+  onAgentRecorded?: (step: { flow: string; index: number; label?: string }, actions: RecordedAgentAction[]) => void;
 }
 
 export interface FlowResult {
@@ -203,13 +205,17 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
   let info: PageInfo | null = null;
 
   for (const [index, step] of flow.steps.entries()) {
-    await ctx.checkpoint?.();
     const base = { flow: flow.name, index, kind: step.kind, ...(step.label ? { label: step.label } : {}), page: ctx.page };
     const finish = (report: StepReport): StepReport => {
       reports.push(report);
       ctx.onEvent?.(report);
       return report;
     };
+    if (step.disabled) {
+      finish({ ...base, outcome: 'skipped', heal: null, candidate: null, notes: ['disabled'] });
+      continue;
+    }
+    await ctx.checkpoint?.();
     const fail = (why: string, found: Pick<StepReport, 'heal' | 'candidate' | 'frame' | 'agent'> & { notes?: string[] }): never => {
       const notes = [...(found.notes ?? []), why];
       const frame = found.frame ? { frame: found.frame } : {};
@@ -400,6 +406,7 @@ async function runAgentStep(recipe: Recipe, flow: string, step: Step, index: num
   if (!result.ok) {
     return { report: result.report, failure: `ended without reaching its goal (${result.report.end}${result.why ? `: ${result.why}` : ''})`, ...found };
   }
+  ctx.onAgentRecorded?.(who, result.recorded);
   if (step.until !== 'download') return { report: result.report, ...found };
   try {
     const saved = await session.nextDownload({ since, timeoutMs: ctx.timeoutMs, ...(downloadName !== undefined ? { name: downloadName } : {}) });

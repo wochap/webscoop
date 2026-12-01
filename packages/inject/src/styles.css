@@ -953,6 +953,24 @@ button.ws-pill { border: 0; cursor: pointer; }
 .ws-step:hover .ws-step-remove,
 .ws-step:focus-within .ws-step-remove,
 .ws-step.ws-field-focused .ws-step-remove { opacity: 1; }
+.ws-step-disabled { opacity: 0.68; border: 1px dashed var(--ws-border-strong, var(--ws-neutral-700)); background: transparent; box-shadow: none; }
+.ws-step-disabled.ws-step-agent { border-color: color-mix(in srgb, var(--ws-accent) 42%, transparent); background: color-mix(in srgb, var(--ws-accent) 4%, transparent); }
+.ws-step-disabled:hover { opacity: 0.85; }
+.ws-step-disabled [data-ws='step-replay']:disabled { opacity: 0.3; cursor: not-allowed; }
+.ws-step-strike { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+.ws-step-disabled-pill { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--ws-neutral-400); background: var(--ws-neutral-900); border: 1px solid var(--ws-neutral-700); }
+.ws-step-disable-toggle { opacity: 0; transition: opacity 0.1s, color 0.1s; }
+.ws-step:hover .ws-step-disable-toggle,
+.ws-step:focus-within .ws-step-disable-toggle,
+.ws-step.ws-field-focused .ws-step-disable-toggle,
+.ws-step-disable-toggle-on { opacity: 1; }
+.ws-step-disable-toggle-on:hover { color: var(--ws-accent-300); }
+.ws-step-prov-rail { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ws-accent) 42%, transparent); }
+.ws-step-prov-pill { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--ws-accent-300); background: color-mix(in srgb, var(--ws-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ws-accent) 30%, transparent); cursor: default; }
+.ws-step-prov-orphan { color: var(--ws-neutral-400); background: var(--ws-neutral-900); border-color: var(--ws-neutral-700); }
+.ws-step-pair-highlight.ws-step-prov-rail { box-shadow: inset 2px 0 0 var(--ws-accent); background: color-mix(in srgb, var(--ws-accent) 8%, transparent); }
+.ws-step-pair-highlight.ws-step-disabled.ws-step-agent { opacity: 1; border-color: var(--ws-accent); background: color-mix(in srgb, var(--ws-accent) 10%, transparent); }
+.ws-step-count-total { opacity: 0.55; }
 .ws-step-kind-btn {
   display: inline-flex;
   align-items: center;

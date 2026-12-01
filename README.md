@@ -185,6 +185,7 @@ webscoop test <recipe> [--var name=value]... [--var-file name=path]... [--var-co
                        [--guard-timeout ms] [--no-guards] [--[no-]notify] [--skip-flows]
 webscoop bench <recipe> [--pdf download|view] [--tiers 0-4] [--seed n] [--json] [--llm name | --no-llm]
 webscoop recipes [--json]
+webscoop freeze <recipe> [--step flow:index]... [--all] [--refreeze | --unfreeze] [--var name=value]... [--llm name] [--profile name] [--submit ask|allow|stop]
 webscoop browser show|hide [--profile name]
 webscoop daemon status [--json]
 webscoop daemon stop [--force]

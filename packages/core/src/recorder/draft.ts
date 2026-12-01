@@ -343,6 +343,9 @@ export function draftToRecipe(draft: Draft): RecipeInput {
         ...(s.kind === 'agent' && s.submit && s.submit !== 'ask' ? { submit: s.submit } : {}),
         ...(s.window === 'popup' ? { window: s.window } : {}),
         ...(s.optional ? { optional: true } : {}),
+        ...(s.id ? { id: s.id } : {}),
+        ...(s.disabled ? { disabled: true } : {}),
+        ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
         ...(s.label ? { label: s.label } : {}),
       })),
     }));
@@ -494,6 +497,9 @@ export function draftFromRecipe(
       ...(s.submit && s.submit !== 'ask' ? { submit: s.submit } : {}),
       window: s.window,
       optional: s.optional,
+      ...(s.id ? { id: s.id } : {}),
+      disabled: s.disabled,
+      ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
       ...(s.label ? { label: s.label } : {}),
       count: null,
     })),
@@ -792,6 +798,7 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   if (patch.kind !== undefined) next.kind = patch.kind;
   if (patch.window !== undefined) next.window = patch.window;
   if (patch.optional !== undefined) next.optional = patch.optional;
+  if (patch.disabled !== undefined) next.disabled = patch.disabled;
   if (patch.until === null) delete next.until;
   else if (patch.until !== undefined) next.until = patch.until;
   // An agent step watches a target only for until appears or disappears.
@@ -1187,6 +1194,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         ...(s.goal !== undefined ? { goal: s.goal } : {}),
         window: s.window ?? 'same',
         optional: s.optional ?? false,
+        disabled: false,
         count: s.count ?? null,
       };
       let base = draft;

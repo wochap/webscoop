@@ -198,8 +198,8 @@ describe('protocol', () => {
         draft: {
           ...newDraft(),
           flows: [
-            { name: 'setup', steps: [{ kind: 'click', target: { selectors: [{ ...candidate, count: 1 }] }, window: 'same', optional: false, count: 1 }] },
-            { name: 'login-wall', trigger: { selectors: [{ ...candidate, count: 0 }] }, maxRetries: 3, recover: true, steps: [{ kind: 'await-user', target: { selectors: [candidate] }, until: 'disappears', timeoutMs: 1000, window: 'popup', optional: false, label: 'Log in', count: null }] },
+            { name: 'setup', steps: [{ kind: 'click', target: { selectors: [{ ...candidate, count: 1 }] }, window: 'same', optional: false, disabled: false, count: 1 }] },
+            { name: 'login-wall', trigger: { selectors: [{ ...candidate, count: 0 }] }, maxRetries: 3, recover: true, steps: [{ kind: 'await-user', target: { selectors: [candidate] }, until: 'disappears', timeoutMs: 1000, window: 'popup', optional: false, disabled: false, label: 'Log in', count: null }] },
           ],
           activeFlow: 1,
           pagination: { kind: 'next', target: { selectors: [candidate] }, limit: 'all', stopRules: [], delayMs: 0, table: 'items' },

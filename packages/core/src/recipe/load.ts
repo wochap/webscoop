@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type Recipe, type RecipeField } from './schema';
+import { SCHEMA_VERSION, type Flow, type Recipe, type RecipeField, type Step } from './schema';
 import { validateRecipe, type ValidationError } from './validate';
 
 export class RecipeError extends Error {
@@ -60,11 +60,21 @@ function savedField(field: RecipeField): Partial<RecipeField> {
   return { ...rest, ...(fallback ? { fallback } : {}), ...(hover ? { hover } : {}) };
 }
 
-/** Serialize a recipe as stable, human editable JSON. An empty `flows` list and false `fallback` and `hover` flags are left out, so recipes keep their shape. */
+/** A step as written: `disabled` is left out when false. */
+function savedStep(step: Step): Partial<Step> {
+  const { disabled, ...rest } = step;
+  return { ...rest, ...(disabled ? { disabled } : {}) };
+}
+
+function savedFlow(flow: Flow) {
+  return { ...flow, steps: flow.steps.map(savedStep) };
+}
+
+/** Serialize a recipe as stable, human editable JSON. An empty `flows` list and false `fallback`, `hover`, and `disabled` flags are left out, so recipes keep their shape. */
 export function saveRecipe(recipe: Recipe): string {
   const { flows, ...rest } = recipe;
   const out = {
-    ...(flows.length > 0 ? recipe : rest),
+    ...(flows.length > 0 ? { ...recipe, flows: flows.map(savedFlow) } : rest),
     ...(recipe.fields ? { fields: recipe.fields.map(savedField) } : {}),
     ...(recipe.tables ? { tables: recipe.tables.map((t) => ({ ...t, fields: t.fields.map(savedField) })) } : {}),
   };

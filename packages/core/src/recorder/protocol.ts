@@ -305,6 +305,9 @@ export const DraftStepSchema = z.object({
   submit: z.optional(z.enum(AGENT_SUBMIT)),
   window: z._default(z.enum(STEP_WINDOWS), 'same'),
   optional: z.boolean(),
+  id: z.optional(z.string()),
+  disabled: z.optional(z.boolean()),
+  generatedBy: z.optional(z.string()),
   label: z.optional(z.string()),
   /** Matches of the target's primary selector on the current page, null until counted or without a target. */
   count: z.nullable(count()),
@@ -687,6 +690,7 @@ const StepPatchSchema = z.object({
   submit: z.optional(z.enum(AGENT_SUBMIT)),
   window: z.optional(z.enum(STEP_WINDOWS)),
   optional: z.optional(z.boolean()),
+  disabled: z.optional(z.boolean()),
   label: z.optional(z.nullable(z.string())),
 });
 

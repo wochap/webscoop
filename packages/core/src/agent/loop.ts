@@ -2,6 +2,7 @@ import { completeJson } from '../llm/json';
 import { RunFailure } from '../failure';
 import type { RunWindows } from '../flows/windows';
 import type { ChatMessage, LlmPort, PageInfo, SavedDownload, SerializedNode, Session } from '../ports';
+import type { AnnotatedNode } from '../selectors/annotated';
 import { ACTION_HELP, AgentActions, AnswerSchema, invalidAnswerResult, parseAction, type AgentAction } from './actions';
 import { buildOutline, outlineBudget, type Outline, type Secrets } from './outline';
 import type { AgentScope, AgentSubmit } from '../recipe/schema';
@@ -42,12 +43,27 @@ export interface AgentReport {
   actions: AgentTurn[];
 }
 
+/** One mutating action executed during an `agent` step, captured with its live DOM node for freezing. */
+export interface RecordedAgentAction {
+  action: 'click' | 'fill' | 'press' | 'wait' | 'scroll' | 'back';
+  /** Target element's annotated node from the turn's outline immediately before execution. */
+  node?: AnnotatedNode;
+  /** Raw fill value (secret placeholders intact) or press key. */
+  value?: string;
+  /** Wait duration in milliseconds. */
+  ms?: number;
+  /** True when this `click` triggered the saved download for an `until: download` agent step. */
+  triggeredDownload?: boolean;
+}
+
 export interface AgentResult {
   /** Whether the step reached its goal: a download for `until: download`, the condition for `until: appears | disappears`, else `done`. */
   ok: boolean;
   report: AgentReport;
   /** Why the loop failed, in a sentence, when it did. */
   why?: string;
+  /** Mutating actions executed during the loop, in order, for deterministic freezing. */
+  recorded: RecordedAgentAction[];
 }
 
 export interface AgentLoopOptions {
@@ -167,9 +183,10 @@ export async function runAgent(opts: AgentLoopOptions): Promise<AgentResult> {
   const requested = opts.submitPolicy ?? 'ask';
   const policy: AgentSubmit = requested === 'ask' && !opts.confirmSubmit ? 'stop' : requested;
   const report: AgentReport = { turns: 0, end: 'max-turns', actions: [] };
+  const recorded: RecordedAgentAction[] = [];
   const finish = (end: AgentEnd, why?: string): AgentResult => {
     report.end = end;
-    return { ok: end === 'download' || end === 'condition' || end === 'ready-to-submit' || end === 'done', report, ...(why ? { why } : {}) };
+    return { ok: end === 'download' || end === 'condition' || end === 'ready-to-submit' || end === 'done', report, recorded, ...(why ? { why } : {}) };
   };
   const label = opts.conditionLabel ?? 'the target';
   const unmet = wantsDownload
@@ -268,7 +285,31 @@ export async function runAgent(opts: AgentLoopOptions): Promise<AgentResult> {
         }
       }
 
+      const nodeBefore = ref !== undefined ? outline.node(ref) : undefined;
       const outcome = await actions.run(action, outline);
+      const triggeredDownload = Boolean(wantsDownload && downloaded);
+      if (outcome.executed) {
+        switch (action.action) {
+          case 'click':
+            recorded.push({ action: 'click', ...(nodeBefore ? { node: nodeBefore } : {}), ...(triggeredDownload ? { triggeredDownload: true } : {}) });
+            break;
+          case 'fill':
+            recorded.push({ action: 'fill', ...(nodeBefore ? { node: nodeBefore } : {}), value: action.value });
+            break;
+          case 'press':
+            recorded.push({ action: 'press', ...(nodeBefore ? { node: nodeBefore } : {}), value: action.key });
+            break;
+          case 'wait':
+            recorded.push({ action: 'wait', ms: action.ms });
+            break;
+          case 'scroll':
+            recorded.push({ action: 'scroll' });
+            break;
+          case 'back':
+            recorded.push({ action: 'back' });
+            break;
+        }
+      }
       if (wantsDownload && downloaded) {
         note({ ...entry, result: `a download was saved as ${(downloaded as SavedDownload).name}` });
         return finish('download');

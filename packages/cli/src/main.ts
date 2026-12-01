@@ -10,6 +10,7 @@ import { browserCommand, type BrowserCommandOptions } from './commands/browser';
 import { cooldownClearCommand, cooldownListCommand } from './commands/cooldown';
 import { attentionCommand, daemonStatusCommand, daemonStopCommand } from './commands/daemon';
 import { doctorCommand } from './commands/doctor';
+import { freezeCommand, type FreezeCommandOptions } from './commands/freeze';
 import { nativeHostCommand, type NativeHostOptions } from './commands/native-host';
 import { recipesCommand } from './commands/recipes';
 import { recordCommand, type RecordCommandOptions } from './commands/record';
@@ -335,6 +336,26 @@ working selector first (unless --no-save).`,
     .description('list saved recipes')
     .option('--json', 'print a JSON array')
     .action(async (opts: { json?: boolean }) => setCode(await recipesCommand(io, opts)));
+
+  llmOptions(humanizeOptions(pdfOption(proxyOptions(program.command('freeze')))), 'fail agent steps without calling a language model')
+    .description('freeze agent steps into deterministic steps (or --refreeze / --unfreeze them)')
+    .argument('<recipe>', 'recipe name in the recipes directory, or a path to a recipe file')
+    .option('--step <flow:index>', 'agent step to process, 0-based within the flow (repeatable)', collect, [])
+    .option('--all', 'process all eligible agent steps')
+    .option('--refreeze', 're-run disabled agent step(s) and replace their generated steps')
+    .option('--unfreeze', 're-enable disabled agent step(s) and remove their generated steps (no browser needed)')
+    .option('--var <name=value>', 'template variable (repeatable)', collect, [])
+    .option('--var-file <name=path>', 'variable value from a file, one trailing newline removed (repeatable)', collect, [])
+    .option('--var-command <name=cmd>', 'variable value from the trimmed output of /bin/sh -c <cmd> (repeatable)', collect, [])
+    .addOption(new Option('--submit <mode>', 'what an agent step does before submitting a form').choices([...AGENT_SUBMIT]))
+    .option('--profile <name>', 'browser profile name (default: resolved from recipe and config)')
+    .addOption(new Option('--timeout <ms>', 'navigation timeout').argParser(positiveInt).default(30_000))
+    .addOption(new Option('--guard-timeout <ms>', 'longest total wait for guards').argParser(positiveInt))
+    .option('--no-guards', 'turn off guard detection')
+    .option('--notify', 'send desktop notifications on guards')
+    .option('--no-notify', 'turn off desktop notifications')
+    .option('--force', 'stop the daemon browser on the profile, and its jobs, without asking')
+    .action(async (recipe: string, opts: FreezeCommandOptions) => setCode(await freezeCommand(io, recipe, opts)));
 
   llmOptions(humanizeOptions(pdfOption(proxyOptions(program.command('bench')))), 'never ask the language model to locate a field')
     .description('run a playground recipe on every playground tier and report which rung resolved each field')

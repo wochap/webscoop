@@ -24,4 +24,6 @@ export * from './selectors';
 export * from './recorder';
 export * from './agent/outline';
 export * from './agent/actions';
+export * from './agent/freeze';
+export type { RecordedAgentAction } from './agent/loop';
 export * from './extension/protocol';

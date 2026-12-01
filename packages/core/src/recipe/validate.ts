@@ -195,11 +195,22 @@ function flowErrors(input: Record<string, unknown>, declared: ReadonlySet<string
       }
     }
     if (!Array.isArray(flow.steps)) return;
+    const seenIds = new Map<string, number>();
     flow.steps.forEach((step, index) => {
       if (!isRecord(step) || typeof step.kind !== 'string') return;
       const kind = step.kind;
       const at = (...rest: (string | number)[]) => jsonPath(['flows', f, 'steps', index, ...rest]);
       const what = `flow "${name}" step ${index} (${kind})`;
+      if (typeof step.id === 'string') {
+        if (seenIds.has(step.id)) {
+          errors.push({ path: at('id'), message: `duplicate step id "${step.id}" in flow "${name}" (first declared at step ${seenIds.get(step.id)!})` });
+        } else {
+          seenIds.set(step.id, index);
+        }
+      }
+      if (kind === 'agent' && step.generatedBy !== undefined) {
+        errors.push({ path: at('generatedBy'), message: `${what} sets generatedBy, which agent steps cannot have` });
+      }
       if (['click', 'fill', 'await-user'].includes(kind) && step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target` });
       if (['fill', 'press'].includes(kind) && step.value === undefined) errors.push({ path: at('value'), message: `${what} needs a value` });
       if (kind === 'wait' && step.target === undefined && !(typeof step.value === 'string' && /^\d+$/.test(step.value))) {
@@ -246,16 +257,16 @@ function flowErrors(input: Record<string, unknown>, declared: ReadonlySet<string
 /** The output table that lists files saved by `download` steps. */
 export const DOWNLOADS_TABLE = 'downloads';
 
-/** Whether any flow of a recipe document has a `download` step. */
+/** Whether any flow of a recipe document has an enabled `download` step. */
 export function hasDownloadStep(input: unknown): boolean {
   if (!isRecord(input) || !Array.isArray(input.flows)) return false;
-  return input.flows.some((flow) => isRecord(flow) && Array.isArray(flow.steps) && flow.steps.some((step) => isRecord(step) && (step.kind === 'download' || (step.kind === 'agent' && step.until === 'download'))));
+  return input.flows.some((flow) => isRecord(flow) && Array.isArray(flow.steps) && flow.steps.some((step) => isRecord(step) && step.disabled !== true && (step.kind === 'download' || (step.kind === 'agent' && step.until === 'download'))));
 }
 
-/** Whether any flow of a recipe document has an `agent` step. */
+/** Whether any flow of a recipe document has an enabled `agent` step. */
 export function hasAgentStep(input: unknown): boolean {
   if (!isRecord(input) || !Array.isArray(input.flows)) return false;
-  return input.flows.some((flow) => isRecord(flow) && Array.isArray(flow.steps) && flow.steps.some((step) => isRecord(step) && step.kind === 'agent'));
+  return input.flows.some((flow) => isRecord(flow) && Array.isArray(flow.steps) && flow.steps.some((step) => isRecord(step) && step.disabled !== true && step.kind === 'agent'));
 }
 
 /** Capture checks: the regex compiles, names are unique and clash with no table or `downloads`. */

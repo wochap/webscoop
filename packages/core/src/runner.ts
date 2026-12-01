@@ -1,3 +1,4 @@
+import type { RecordedAgentAction } from './agent/loop';
 import { CaptureSet } from './captures';
 import { RunEmitter, type DownloadReport, type AttentionOutcome, type AttentionReason, type FailureReason, type Row, type RunEvents, type RunReport } from './events';
 import { RunFailure } from './failure';
@@ -89,6 +90,8 @@ export interface RunOptions {
   llmFor?: (name?: string) => LlmPort;
   /** The submit policy of every `agent` step (`--submit`), over the steps' own `submit`. */
   submitPolicy?: AgentSubmit;
+  /** Called once an `agent` step succeeds, with its recorded mutating actions for freezing. */
+  onAgentRecorded?: (step: { flow: string; index: number; label?: string }, actions: RecordedAgentAction[]) => void;
   /** Hooks around the browser launch, and the browser's process id for `browser.started`. */
   lifecycle?: LifecyclePort;
   /** Running the recipe's flows. Default: enabled. */
@@ -383,6 +386,7 @@ export class Runner {
         ...(this.opts.files ? { files: this.opts.files } : {}),
         ...(this.opts.llmFor ? { llmFor: this.opts.llmFor } : {}),
         ...(this.opts.submitPolicy ? { submitPolicy: this.opts.submitPolicy } : {}),
+        ...(this.opts.onAgentRecorded ? { onAgentRecorded: this.opts.onAgentRecorded } : {}),
         timeoutMs: this.opts.timeoutMs ?? 30_000,
         limit: this.opts.pagination?.limit ?? pagination.limit,
         cap,

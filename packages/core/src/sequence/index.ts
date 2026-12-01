@@ -1,3 +1,4 @@
+import type { RecordedAgentAction } from '../agent/loop';
 import type { AttentionOutcome, FlowKind, PageReport, Row, RunEmitter, RunEvents, RunReport } from '../events';
 import { countItems, extractTable, resolvePaginationTarget, type ResolvedSelectors, type TableExtraction } from '../extract';
 import { RunFailure } from '../failure';
@@ -57,6 +58,8 @@ export interface SequenceHost {
   submitPolicy?: AgentSubmit;
   /** A `download` step took a saved file on the given page. */
   onDownloadTaken?(page: number, download: SavedDownload, step: { flow: string; index: number; label?: string }): void;
+  /** An `agent` step succeeded and produced a recorded action trace for freezing. */
+  onAgentRecorded?(step: { flow: string; index: number; label?: string }, actions: RecordedAgentAction[]): void;
 }
 
 export type RunStateName = 'idle' | 'opening' | 'navigating' | 'stepping' | 'extracting' | 'guarded' | 'repicking' | 'paginating' | 'done' | 'failed';
@@ -244,6 +247,7 @@ export class SequenceRun {
         ...(host.onDownloadTaken ? { onDownloadTaken: (download: SavedDownload, step: { flow: string; index: number; label?: string }) => host.onDownloadTaken!(page, download, step) } : {}),
         ...(host.llmFor ? { llmFor: host.llmFor } : {}),
         onAgentTurn: (who, turn) => host.emitter.emit('agent.action', { page, ...who, turn }),
+        ...(host.onAgentRecorded ? { onAgentRecorded: host.onAgentRecorded } : {}),
         onEvent: (step) => {
           if (step.agent) host.emitter.emit('agent.ended', { page, flow: step.flow, index: step.index, ...(step.label ? { label: step.label } : {}), turns: step.agent.turns, end: step.agent.end });
           entry.steps.push(step);

@@ -29,7 +29,7 @@ function gated(): SerializedElement {
   return h('html', {}, h('body', {}, h('div', { id: 'modal' }, h('button', { id: 'accept', class: 'consent' }, 'Accept all'))));
 }
 
-type StepInput = Omit<Step, 'window' | 'optional'> & Partial<Pick<Step, 'window' | 'optional'>>;
+type StepInput = Omit<Step, 'window' | 'optional' | 'disabled'> & Partial<Pick<Step, 'window' | 'optional' | 'disabled'>>;
 
 function withSteps(steps: StepInput[], extra: Partial<RecipeInput> = {}): Recipe {
   return loadRecipe(recipe({ url: PAGE, vars: [{ name: 'q', type: 'string' }], flows: [{ name: 'setup', steps }], sequence: [{ flow: 'setup' }, { extract: 'items' }], ...extra }));

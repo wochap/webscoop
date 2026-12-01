@@ -103,6 +103,7 @@ _webscoop() {
         'record:record a recipe by clicking in a browser window'
         'edit:edit an existing recipe in a browser window'
         'recipes:list saved recipes'
+        'freeze:freeze agent steps into deterministic steps'
         'bench:run a playground recipe on every playground tier'
         'browser:fire the browser.show or browser.hide hooks'
         'daemon:show or stop the background daemon'
@@ -208,6 +209,28 @@ _webscoop() {
           _arguments \
             '(-h --help)'{-h,--help}'[show help]' \
             '--json[print a JSON array]' && ret=0
+          ;;
+        # command: freeze
+        freeze)
+          _arguments \
+            $proxy_opts $pdf_opts $humanize_opts $timeout_opts $exclusive_opts \
+            '(-h --help)'{-h,--help}'[show help]' \
+            '*--step[agent step to process]:flow\:index:' \
+            '--all[process all eligible agent steps]' \
+            '(--unfreeze)--refreeze[re-run disabled agent steps and replace their generated steps]' \
+            '(--refreeze)--unfreeze[re-enable disabled agent steps and remove their generated steps]' \
+            '*--var[template variable]:name=value:' \
+            '*--var-file[variable value from a file]:name=path:' \
+            '*--var-command[variable value from a command]:name=cmd:' \
+            '--submit[submit policy for agent steps]:mode:(ask allow stop)' \
+            '--profile[browser profile name]:profile:_webscoop_profiles' \
+            '(--no-llm)--llm[LLM entry]:entry:_webscoop_llms' \
+            '(--llm)--no-llm[fail agent steps without calling a language model]' \
+            '--guard-timeout[longest total wait for guards]:ms:' \
+            '--no-guards[turn off guard detection]' \
+            '(--no-notify)--notify[send desktop notifications]' \
+            '(--notify)--no-notify[turn off desktop notifications]' \
+            '1:recipe:_webscoop_recipes' && ret=0
           ;;
         # command: bench
         bench)

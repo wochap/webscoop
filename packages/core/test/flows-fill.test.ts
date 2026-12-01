@@ -3,7 +3,7 @@ import { loadRecipe, runFlow, RunFailure, RunWindows, type FilePort, type Recipe
 import { FakeBrowser, h, type FakePage } from '../src/testing';
 import { css, PAGE, recipe } from './helpers';
 
-type StepInput = Omit<Step, 'window' | 'optional'> & Partial<Pick<Step, 'window' | 'optional'>>;
+type StepInput = Omit<Step, 'window' | 'optional' | 'disabled'> & Partial<Pick<Step, 'window' | 'optional' | 'disabled'>>;
 
 const target = (selector: string) => ({ selectors: [css(selector)] });
 

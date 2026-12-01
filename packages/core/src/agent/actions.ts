@@ -79,6 +79,8 @@ export interface ActionResult {
   text: string;
   /** The loop's end condition held after the action; for a download, nothing else was done after it. */
   stopped?: boolean;
+  /** True when a mutating/navigation action executed and was not refused, failed, or undone out of scope. */
+  executed?: boolean;
 }
 
 export interface ActionContext {
@@ -177,7 +179,7 @@ export class AgentActions {
       }
       case 'wait':
         await this.ctx.sleep(action.ms);
-        return { text: `waited ${action.ms} ms` };
+        return { text: `waited ${action.ms} ms`, executed: true };
       case 'back':
         return this.back();
       case 'click':
@@ -260,7 +262,7 @@ export class AgentActions {
     } finally {
       off();
     }
-    if (this.ctx.stop()) return { text: '', stopped: true };
+    if (this.ctx.stop()) return { text: '', stopped: true, executed: true };
 
     let changes = 0;
     for (const d of saved) {
@@ -279,13 +281,14 @@ export class AgentActions {
 
     if (session.isClosed()) {
       parts.push('The window closed.');
-      return { text: parts.join(' ') };
+      return { text: parts.join(' '), executed: true };
     }
     let info = settled;
     const now = await session.url().catch(() => before);
     const { history } = this.ctx;
     const left = !inScope(this.ctx.scope, history, now);
-    if (left && !settled?.download) {
+    const undone = left && !settled?.download;
+    if (undone) {
       parts.push(`That navigated to ${now}, which is outside this step's scope; the page was restored.`);
       info = await this.restore();
       changes++;
@@ -298,8 +301,8 @@ export class AgentActions {
       await this.ctx.onNavigated(info);
     }
     if (changes === 0) parts.push('The URL did not change; see the outline for what the page shows now.');
-    if (await this.ctx.condition?.()) return { text: parts.join(' '), stopped: true };
-    return { text: parts.join(' ') };
+    if (await this.ctx.condition?.()) return { text: parts.join(' '), stopped: true, executed: !undone };
+    return { text: parts.join(' '), executed: !undone };
   }
 
   private hasSecret(value: string): boolean {
@@ -329,12 +332,12 @@ export class AgentActions {
     history.pop();
     const url = history.at(-1)!;
     const info = await this.restore();
-    if (this.ctx.stop()) return { text: '', stopped: true };
-    if (session.isClosed()) return { text: 'The window closed.' };
+    if (this.ctx.stop()) return { text: '', stopped: true, executed: true };
+    if (session.isClosed()) return { text: 'The window closed.', executed: true };
     if (info && this.ctx.onNavigated) await this.ctx.onNavigated(info);
     const title = info?.title ? ` (title ${JSON.stringify(info.title)})` : '';
     const text = `Went back to ${url}${title}; the page was loaded again from its URL.`;
-    return (await this.ctx.condition?.()) ? { text, stopped: true } : { text };
+    return (await this.ctx.condition?.()) ? { text, stopped: true, executed: true } : { text, executed: true };
   }
 
   /** Back to the latest in-scope document of the history. */
