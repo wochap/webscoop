@@ -103,7 +103,6 @@ _webscoop() {
         'record:record a recipe by clicking in a browser window'
         'edit:edit an existing recipe in a browser window'
         'recipes:list saved recipes'
-        'export:write a standalone Playwright script for a recipe'
         'bench:run a playground recipe on every playground tier'
         'browser:fire the browser.show or browser.hide hooks'
         'daemon:show or stop the background daemon'
@@ -209,15 +208,6 @@ _webscoop() {
           _arguments \
             '(-h --help)'{-h,--help}'[show help]' \
             '--json[print a JSON array]' && ret=0
-          ;;
-        # command: export
-        export)
-          _arguments \
-            '(-h --help)'{-h,--help}'[show help]' \
-            '--format[script language]:format:((ts\:"TypeScript (Node)" py\:"Python sync API"))' \
-            '--out[write the script to a file]:path:_files' \
-            '--headless[make the script run without a browser window]' \
-            '1:recipe:_webscoop_recipes' && ret=0
           ;;
         # command: bench
         bench)

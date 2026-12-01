@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildPlan, loadRecipe, renderPy, renderTs, saveRecipe, tablesOf, type RecipeInput, type Row, type RunReport } from '@webscoop/core';
+import { loadRecipe, saveRecipe, tablesOf, type RecipeInput, type Row, type RunReport } from '@webscoop/core';
 import { FakeBrowser, h, type FakeInteractiveSession } from '@webscoop/core/testing';
 import { describe, expect, it } from 'vitest';
 import { ExitCode, main } from '../src';
@@ -316,35 +316,6 @@ describe('summary with tables', () => {
 
   it('keeps the total for one table', () => {
     expect(summary(report([table('items', 40)], 40))).toBe('40 rows from 2 pages in 3.10s (results)');
-  });
-});
-
-describe('multi-table fences', () => {
-  it('exports a two table recipe declaring both tables', async () => {
-    const dir = await home();
-    for (const format of ['ts', 'py']) {
-      const io = testIo({ env: { WEBSCOOP_HOME: dir } });
-      expect(await main(['export', 'results', '--format', format], io)).toBe(ExitCode.Ok);
-      const script = io.out();
-      expect(script).toMatch(format === 'ts' ? /^const TABLES: Table\[\] = \[$/m : /^TABLES = \[$/m);
-      expect(script).toContain('"name": "page"');
-      expect(script).toContain('"name": "products"');
-      expect(io.err()).toBe('');
-    }
-  });
-
-  it('exports a one entry tables recipe exactly like its shorthand', async () => {
-    // Named like the shorthand's table: the name is kept in the script, for --table and the --out directory files.
-    const products = { name: 'items', item: { selectors: [css('div.card')] }, fields: [{ ...TITLE, scope: 'item' as const }] };
-    const { tables: _tables, ...rest } = results([products]);
-    const shorthand: RecipeInput = { ...rest, item: products.item, fields: products.fields };
-    const dir = await home([results([products])]);
-    const io = testIo({ env: { WEBSCOOP_HOME: dir } });
-    expect(await main(['export', 'results'], io)).toBe(ExitCode.Ok);
-    const opts = { version: '0.0.0', now: new Date('2026-01-01T00:00:00Z'), headless: false };
-    for (const render of [renderTs, renderPy]) {
-      expect(render(buildPlan(loadRecipe(results([products]))), opts)).toBe(render(buildPlan(loadRecipe(shorthand)), opts));
-    }
   });
 });
 

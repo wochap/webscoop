@@ -10,7 +10,6 @@ import { browserCommand, type BrowserCommandOptions } from './commands/browser';
 import { cooldownClearCommand, cooldownListCommand } from './commands/cooldown';
 import { attentionCommand, daemonStatusCommand, daemonStopCommand } from './commands/daemon';
 import { doctorCommand } from './commands/doctor';
-import { exportCommand, type ExportCommandOptions } from './commands/export';
 import { nativeHostCommand, type NativeHostOptions } from './commands/native-host';
 import { recipesCommand } from './commands/recipes';
 import { recordCommand, type RecordCommandOptions } from './commands/record';
@@ -336,27 +335,6 @@ working selector first (unless --no-save).`,
     .description('list saved recipes')
     .option('--json', 'print a JSON array')
     .action(async (opts: { json?: boolean }) => setCode(await recipesCommand(io, opts)));
-
-  program
-    .command('export')
-    .description('write a standalone Playwright script (TypeScript or Python) that runs the recipe without webscoop')
-    .argument('<recipe>', 'recipe name in the recipes directory, or a path to a recipe file')
-    .option('--format <ts|py>', 'script language: ts (Node, run with npx tsx) or py (Python sync API)', 'ts')
-    .option('--out <path>', 'write the script to a file instead of stdout')
-    .option('--headless', 'make the script run without a browser window unless it is given --headed')
-    .addHelpText(
-      'after',
-      `
-The script takes --var name=value (or WEBSCOOP_VAR_<NAME>), --jsonl, --out,
---table <name>, --pages <1|N|all>, --headless, --headed, and --profile <dir>,
-prints rows like webscoop run (a recipe with several tables prints one JSON
-object keyed by table name, JSONL rows carry _table, and --out ./dir/ writes
-one file per table), and exits 0, 1, or 3 like it. It tries the stored selector
-candidates in order and nothing more: no fingerprint or model healing, no
-guards, no notifications, no hooks, no recipe write-back. Re-record
-and export again when the site changes. Needs no display.`,
-    )
-    .action(async (recipe: string, opts: ExportCommandOptions) => setCode(await exportCommand(io, recipe, opts, VERSION)));
 
   llmOptions(humanizeOptions(pdfOption(proxyOptions(program.command('bench')))), 'never ask the language model to locate a field')
     .description('run a playground recipe on every playground tier and report which rung resolved each field')
