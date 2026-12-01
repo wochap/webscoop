@@ -8,7 +8,7 @@ import type { Env } from './paths';
 import { Redactor } from './redact';
 
 /** The webscoop subcommand a hook fires for. */
-export type HookCommand = 'run' | 'test' | 'record' | 'edit' | 'bench' | 'browser';
+export type HookCommand = 'run' | 'test' | 'record' | 'edit' | 'freeze' | 'bench' | 'browser';
 
 /** What every event of one command invocation shares. */
 export interface HookContext {

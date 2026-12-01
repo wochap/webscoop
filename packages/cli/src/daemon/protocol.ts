@@ -220,7 +220,10 @@ export function linkPair(): [ClientLink, ServerLink] {
     const link: Link<In, Out> = {
       send: (m) => peer?.deliver(m),
       onMessage: (cb) => void listeners.push(cb),
-      onClose: (cb) => void closers.push(cb),
+      onClose: (cb) => {
+        if (closed) queueMicrotask(cb);
+        else closers.push(cb);
+      },
       close: () => {
         end.shut();
         peer?.shut();

@@ -38,7 +38,10 @@ export function socketLink<In extends Message, Out extends Message>(socket: Sock
       if (!closed && socket.writable) socket.write(encode(m));
     },
     onMessage: (cb) => void listeners.push(cb),
-    onClose: (cb) => void closers.push(cb),
+    onClose: (cb) => {
+      if (closed) queueMicrotask(cb);
+      else closers.push(cb);
+    },
     close: () => socket.end(),
   };
 }

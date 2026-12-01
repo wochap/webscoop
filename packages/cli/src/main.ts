@@ -369,6 +369,7 @@ working selector first (unless --no-save).`,
     .addOption(new Option('--submit <mode>', 'what an agent step does before submitting a form').choices([...AGENT_SUBMIT]))
     .option('--profile <name>', 'browser profile name (default: resolved from recipe and config)')
     .addOption(new Option('--timeout <ms>', 'navigation timeout').argParser(positiveInt).default(30_000))
+    .addOption(new Option('--lock-timeout <ms>', 'how long to wait for a busy profile').argParser(positiveInt).default(30_000))
     .addOption(new Option('--guard-timeout <ms>', 'longest total wait for guards').argParser(positiveInt))
     .option('--no-guards', 'turn off guard detection')
     .option('--notify', 'send desktop notifications on guards')

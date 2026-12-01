@@ -4,6 +4,8 @@ import { loadRecipe, saveRecipe, type RecipeInput } from '@webscoop/core';
 import { FakeBrowser, h, type FakePage } from '@webscoop/core/testing';
 import { describe, expect, it } from 'vitest';
 import { ExitCode, main } from '../src';
+import { nextMessage } from '../src/daemon/client';
+import { linkPair } from '../src/daemon/protocol';
 import { tempDir, testIo } from './helpers';
 
 const DISPLAY = { WAYLAND_DISPLAY: 'wayland-1' };
@@ -165,5 +167,12 @@ describe('webscoop freeze', () => {
     expect(await main(['freeze', '--help'], io)).toBe(ExitCode.Ok);
     expect(io.out()).toContain('--refreeze');
     expect(io.out()).toContain('--unfreeze');
+  });
+
+  it('resolves nextMessage to null when the daemon link closed before awaiting', async () => {
+    const [client, server] = linkPair();
+    server.close();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await nextMessage(client, (m) => m.type === 'released')).toBeNull();
   });
 });

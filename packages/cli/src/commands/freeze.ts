@@ -20,11 +20,15 @@ import { loadConfig, resolveDownloadDir } from '../config';
 import { log, type CliIo } from '../context';
 import { requireDisplay } from '../display';
 import { CliError, ExitCode, exitCodeFor, type ExitCode as Code } from '../exit';
+import { HookRunner } from '../hooks';
 import { checkLlmName, resolveLlm } from '../llm';
+import { acquireProfileLock } from '../lock';
 import { resolvePaths } from '../paths';
 import { checkProfileName, hostOf, prepareProfile, resolveProfile } from '../profiles';
 import { FsStorage } from '../storage';
 import { hostFiles, resolveVars } from '../vars';
+import { releaseProfile } from './daemon';
+import { BROWSER_PID_DEADLINE_MS } from './run';
 
 export interface FreezeCommandOptions {
   step?: string[];
@@ -41,6 +45,7 @@ export interface FreezeCommandOptions {
   humanize?: boolean;
   pdf?: PdfMode;
   timeout: number;
+  lockTimeout?: number;
   guardTimeout?: number;
   guards?: boolean;
   notify?: boolean;
@@ -246,6 +251,8 @@ export async function freezeCommand(io: CliIo, recipeRef: string, opts: FreezeCo
   const profile = resolveProfile({ flag: opts.profile, recipePin: recipe.browser?.profile, name: recipe.name, host: hostOf(recipe.url, vars, recipe.vars), config });
   checkProfileName(profile.profile);
   const { profileDir, browser: browserInfo } = await prepareProfile(io, config, paths, profile.profile, (m) => log(io, m));
+  await releaseProfile(io, profileDir, profile.profile, 'freeze', opts.force === true);
+  const lock = await acquireProfileLock(profileDir, { timeoutMs: opts.lockTimeout ?? 30_000, profileName: profile.profile });
   const downloadDir = resolveDownloadDir(undefined, config, io.cwd, io.homedir);
 
   const runToOriginal = new Map<string, AgentStepTarget>();
@@ -260,11 +267,17 @@ export async function freezeCommand(io: CliIo, recipeRef: string, opts: FreezeCo
 
   const traces = new Map<string, RecordedAgentAction[]>();
   const emitter = new RunEmitter();
-  const browser = await io.createBrowser(config, io.env, browserInfo);
+  const hooks = new HookRunner(
+    config,
+    { command: 'freeze', profile: profile.profile, profileDir, recipe: recipe.name, vars, secrets: resolved.secrets },
+    io,
+  );
+  hooks.attach(emitter, { run: false });
   const controller = new AbortController();
   const offInterrupt = io.onInterrupt(() => controller.abort());
 
   try {
+    const browser = await io.createBrowser(config, io.env, browserInfo);
     const runner = new Runner({
       recipe: runRecipe,
       browser,
@@ -273,6 +286,7 @@ export async function freezeCommand(io: CliIo, recipeRef: string, opts: FreezeCo
       files: hostFiles(io.cwd),
       timeoutMs: opts.timeout,
       emitter,
+      lifecycle: hooks.lifecycle((dir) => io.findBrowserPid(dir, BROWSER_PID_DEADLINE_MS)),
       signal: controller.signal,
       openOptions: { ...settingsOptions(settings), downloadDir },
       healing: { enabled: true, writeBack: false },
@@ -300,6 +314,8 @@ export async function freezeCommand(io: CliIo, recipeRef: string, opts: FreezeCo
     }
   } finally {
     offInterrupt();
+    lock.release();
+    await hooks.drain();
   }
 
   // Verify every selected step ran and compile its actions before modifying the recipe.
