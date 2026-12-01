@@ -89,8 +89,18 @@ describe('pruneCandidates', () => {
     expect(tags('image')).toEqual(['img', 'div']);
     expect(tags('date')).toEqual(['span', 'time']);
     expect(tags('html')).toEqual(['div', 'span', 'img', 'time', 'div']);
+    expect(tags('markdown')).toEqual(['div', 'span', 'img', 'time', 'div']);
     const attr = pruneCandidates(root, field('f', 'text', { attr: 'datetime' }), noCtx, new MockLlm({ responses: [] }));
     expect(attr.map((c) => c.node.tag)).toEqual(['time']);
+  });
+
+  it('accepts any visible element for markdown fields', () => {
+    const root = annotate(
+      h('html', {}, h('body', {}, h('div', {}, 'one'), h('section', {}, 'two'), h('a', { href: '/x' }, 'three'), h('script', {}, 'x()'))),
+    );
+    const tags = pruneCandidates(root, field('body', 'markdown'), noCtx, new MockLlm({ responses: [] })).map((c) => c.node.tag);
+    expect(tags).toEqual(expect.arrayContaining(['div', 'section', 'a']));
+    expect(tags).not.toContain('script');
   });
 
   it('ranks by fingerprint score, best first', () => {

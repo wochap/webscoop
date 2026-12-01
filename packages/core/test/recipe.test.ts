@@ -957,6 +957,17 @@ describe('recipe captures', () => {
     expect(messages).toContain('"downloads" is reserved');
     expect(messages).toContain('duplicate capture name "subs"');
   });
+
+  it('accepts markdown field type and round-trips it on save', () => {
+    const input = base({
+      fields: [{ name: 'body', type: 'markdown', selectors: [{ strategy: 'css', value: '.body', stability: 'medium' }] }],
+    });
+    expect(validateRecipe(input).ok).toBe(true);
+    const loaded = loadRecipe(input);
+    expect(loaded.fields?.[0]?.type).toBe('markdown');
+    const saved = JSON.parse(JSON.stringify(loaded));
+    expect(loadRecipe(saved).fields?.[0]?.type).toBe('markdown');
+  });
 });
 
 describe('cli fixtures', () => {

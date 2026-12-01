@@ -69,6 +69,7 @@ describe('FakeBrowser strategies', () => {
     expect(await session.read(link!, { attr: 'missing', mode: 'text' })).toBe('');
     const [title] = await session.resolve(c('css', 'h2'), containers[0]);
     expect(await session.read(title!, { mode: 'html' })).toBe('Product 1');
+    expect(await session.read(title!, { mode: 'outer' })).toBe('<h2 class="product-title">Product 1</h2>');
     expect(await session.same(containers[0]!, containers[0]!)).toBe(true);
     expect(await session.same(containers[0]!, containers[1]!)).toBe(false);
   });

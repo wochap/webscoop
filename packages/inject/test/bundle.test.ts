@@ -24,4 +24,9 @@ describe('recorder bundle', () => {
     expect(await bundle(false)).not.toContain('__webscoopTest');
     expect(await bundle(true)).toContain('__webscoopTest');
   });
+
+  it('does not pull in the markdown conversion pipeline', async () => {
+    const code = await bundle(false);
+    expect(code).not.toMatch(/rehype|unified|mdast/);
+  });
 });

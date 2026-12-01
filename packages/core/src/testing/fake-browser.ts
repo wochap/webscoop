@@ -22,7 +22,7 @@ import type {
 import { FillUnresolvedError, MAIN_WINDOW, PAGE_TEXT_LIMIT, TimeoutError, uniqueFileName } from '../ports';
 import type { SelectorCandidate } from '../recipe/schema';
 import { compileCss } from './css';
-import { accessibleName, indexTree, innerHtml, normalize, roleOf, textContent, type DomNode } from './dom';
+import { accessibleName, indexTree, innerHtml, normalize, outerHtml, roleOf, textContent, type DomNode } from './dom';
 import { evaluateXPath } from './xpath';
 
 /**
@@ -646,6 +646,7 @@ export class FakeSession implements Session {
     this.assertOpen();
     const { el } = (ref as FakeRef).node;
     if (opts.attr) return el.attrs[opts.attr] ?? '';
+    if (opts.mode === 'outer') return outerHtml(el);
     return opts.mode === 'html' ? innerHtml(el) : textContent(el);
   }
 

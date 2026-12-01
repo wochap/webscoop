@@ -159,3 +159,28 @@ test('results with a questions block among the containers: it is highlighted, an
   expect((await r.closeWindow()).code).toBe(0);
   expect(JSON.parse(await readFile(path, 'utf8')).fields[0].fallback).toBe(true);
 });
+
+test('markdown field type appears last in the type menu and previews converted Markdown', async ({ scoop }) => {
+  const r = await scoop.record([template(scoop.playground.port), '--var', 'tier=0', '--name', 'md-preview']);
+  const panel = sidebar(r);
+  await panel.titlesAsList();
+
+  await r.pick('article a', 0);
+  await r.until((s) => s.host?.selected !== null);
+  await r.mousePanel(ws('pick-form-type'));
+  expect(await r.count(ws('pick-form-type-option'))).toBe(7);
+  const last = await r.query(ws('pick-form-type-option'), 6);
+  expect(last!.attrs['data-value']).toBe('markdown');
+  expect(last!.text).toContain('M↓');
+  expect(last!.text).toContain('**Blue** shirt');
+
+  await r.mousePanel(ws('pick-form-type-option', '[data-value="markdown"]'));
+  await r.fill(ws('pick-form-name'), 'link_md');
+  await r.clickPanel(ws('pick-add-field'));
+  await r.until((s) => s.host!.draft.tables[0]!.fields.length === 2);
+  const field = (await r.state()).host!.draft.tables[0]!.fields[1]!;
+  expect(field.type).toBe('markdown');
+  expect(field.sample).toMatch(/^\[.+?\]\(http:\/\/127\.0\.0\.1:/);
+
+  expect((await r.closeWindow()).code).toBe(0);
+});

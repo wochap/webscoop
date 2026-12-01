@@ -1,4 +1,5 @@
-import { convertValue, defaultAttr } from '../convert';
+import { defaultAttr, readMode } from '../convert';
+import { convertValue } from '../value';
 import { containersFor, excludeContainers, extractPage, listParent, resolveFirst } from '../extract';
 import { MAIN_WINDOW, type ElementRef, type FilePort, type InteractiveSession, type LlmPort, type PageInfo, type RecorderWindow, type RequestEvent, type SavedDownload, type SerializedElement, type StoragePort } from '../ports';
 import { CaptureSet } from '../captures';
@@ -1543,7 +1544,7 @@ export class RecorderController {
       const [ref] = await this.session.resolve(bare(primary), within);
       if (!ref) return null;
       const attr = field.attr ?? defaultAttr(field.type);
-      const raw = await this.session.read(ref, { ...(attr ? { attr } : {}), mode: field.type === 'html' ? 'html' : 'text' });
+      const raw = await this.session.read(ref, { ...(attr ? { attr } : {}), mode: readMode(field.type) });
       const value = convertValue(field.type, raw, this.current.url);
       return value === null ? null : String(value).slice(0, 120);
     } catch {

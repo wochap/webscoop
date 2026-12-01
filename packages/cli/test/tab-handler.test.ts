@@ -110,7 +110,7 @@ describe('Target resolution and TabHandler', () => {
     expect(htmlRes).toEqual({
       type: 'tab.html',
       tabId: tab.tabId,
-      html: 'Original Title',
+      html: '<h1 id="title">Original Title</h1>',
     });
 
     // fill

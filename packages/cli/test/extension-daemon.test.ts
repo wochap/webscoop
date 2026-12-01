@@ -80,7 +80,7 @@ function attachRpcResponder(extLink: ClientLink, handler?: (op: ExtensionRpcOp) 
             type: 'ext.rpc.result',
             requestId: msg.requestId,
             ok: true,
-            result: msg.op.mode === 'html' ? '<button id="go">Submit</button>' : 'Submit',
+            result: msg.op.mode === 'outer' ? '<button id="go">Submit</button>' : 'Submit',
           });
           break;
         case 'geometry':

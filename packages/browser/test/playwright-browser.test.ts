@@ -180,6 +180,7 @@ describe.skipIf(!hasDisplay).each(drivers)('PlaywrightBrowser (integration, %s)'
     expect(await session.read(link!, { attr: 'href', mode: 'text' })).toBe(dataset[2]!.url);
     const [price] = await session.resolve(c('testid', 'price'), third);
     expect(await session.read(price!, { mode: 'html' })).toBe('$34.50');
+    expect(await session.read(price!, { mode: 'outer' })).toBe('<p class="product-price" data-testid="price">$34.50</p>');
     expect(await session.same(cards[0]!, cards[0]!)).toBe(true);
     expect(await session.same(cards[0]!, cards[1]!)).toBe(false);
   });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { convertValue, parseDate } from '../convert';
+import { parseDate } from '../convert';
+import { convertValue } from '../value';
 import { completeJson } from '../llm/json';
 import type { ChatMessage, LlmPort } from '../ports';
 import type { Fingerprint, StepKind } from '../recipe/schema';
@@ -98,6 +99,7 @@ export function plausible(node: AnnotatedNode, target: HealTarget): boolean {
         case 'date':
           return directText(node) !== '' || 'datetime' in node.attrs;
         case 'html':
+        case 'markdown':
           return true;
       }
   }

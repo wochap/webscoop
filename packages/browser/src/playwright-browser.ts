@@ -454,6 +454,7 @@ export class PlaywrightSession implements InteractiveSession {
         const el = els[0];
         if (!el) return null;
         if (o.attr) return el.getAttribute(o.attr) ?? '';
+        if (o.mode === 'outer') return el.outerHTML;
         if (o.mode === 'html') return el.innerHTML;
         return el.textContent ?? '';
       },

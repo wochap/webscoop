@@ -10,6 +10,8 @@ export * from './downloads';
 export * from './captures';
 export * from './events';
 export * from './convert';
+export * from './markdown';
+export * from './value';
 export * from './extract';
 export * from './healing';
 export * from './guards';

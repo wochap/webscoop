@@ -64,7 +64,7 @@ export type ExtensionRpcOp =
   | { method: 'snapshot'; scope: ExtensionScope; boundOrigin: string; withinDomRefId?: string }
   | { method: 'resolve'; scope: ExtensionScope; boundOrigin: string; candidate: SelectorCandidate; withinDomRefId?: string }
   | { method: 'resolveDomRef'; scope: ExtensionScope; boundOrigin: string; domRefId: string }
-  | { method: 'read'; scope: ExtensionScope; boundOrigin: string; domRefId: string; mode: 'text' | 'html' | 'value'; attr?: string }
+  | { method: 'read'; scope: ExtensionScope; boundOrigin: string; domRefId: string; mode: 'text' | 'html' | 'outer' | 'value'; attr?: string }
   | { method: 'same'; boundOrigin: string; a: string; b: string }
   | { method: 'geometry'; scope: ExtensionScope; boundOrigin: string; domRefId: string }
   | { method: 'click'; scope: ExtensionScope; boundOrigin: string; domRefId: string; visual?: boolean; label?: string }

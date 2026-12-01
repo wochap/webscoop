@@ -118,17 +118,31 @@ describe('ContentDomSession scope pruning and DOM execution', () => {
       boundOrigin: ORIGIN,
       candidate: { strategy: 'css', value: 'body', stability: 'stable' },
     })) as ExtensionResolvedRef[];
-    const html = (await session.execute({
+    const innerHtml = (await session.execute({
       method: 'read',
       scope,
       boundOrigin: ORIGIN,
       domRefId: bodyRefs[0]!.domRefId,
       mode: 'html',
     })) as string;
-    expect(html).toContain('Public Summary');
-    expect(html).not.toContain('dm-sidebar');
-    expect(html).not.toContain('Private DM');
-    expect(html).not.toContain('API-KEY-12345');
+    expect(innerHtml).toContain('Public Summary');
+    expect(innerHtml).not.toMatch(/^<body\b/);
+    expect(innerHtml).not.toContain('dm-sidebar');
+    expect(innerHtml).not.toContain('Private DM');
+    expect(innerHtml).not.toContain('API-KEY-12345');
+
+    const outerHtml = (await session.execute({
+      method: 'read',
+      scope,
+      boundOrigin: ORIGIN,
+      domRefId: bodyRefs[0]!.domRefId,
+      mode: 'outer',
+    })) as string;
+    expect(outerHtml).toMatch(/^<body\b/);
+    expect(outerHtml).toContain('Public Summary');
+    expect(outerHtml).not.toContain('dm-sidebar');
+    expect(outerHtml).not.toContain('Private DM');
+    expect(outerHtml).not.toContain('API-KEY-12345');
 
     // Clicking inside blacklisted subtree is rejected.
     await expect(

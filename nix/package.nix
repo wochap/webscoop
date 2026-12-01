@@ -28,7 +28,7 @@ stdenv.mkDerivation {
   npmDeps = fetchNpmDeps {
     inherit src;
     fetcherVersion = 2;
-    hash = "sha256-onUMq5DUXTUbF8coqYFabgG903MUHklATjCd7ajWlS8=";
+    hash = "sha256-G31Yug1XYiEekOvFDrDQe973u5ImPfCbCLpBqufP4lQ=";
   };
 
   nativeBuildInputs = [

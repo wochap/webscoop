@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countItems, extractPage, loadRecipe, resolveFirst, tablesOf } from '../src';
-import { FakeBrowser } from '../src/testing';
+import { FakeBrowser, h } from '../src/testing';
 import { catalog, cards, css, frameId, framedCatalog, mixedPage, PAGE, recipe, tablesRecipe, testid } from './helpers';
 
 async function session(dom: ReturnType<typeof catalog>) {
@@ -364,5 +364,30 @@ describe('framed tables', () => {
     expect(out.rows).toEqual([]);
     expect(out.missingRequired).toEqual(['frame', 'item', 'title', 'price', 'url', 'category']);
     expect(out.frame?.outcome).toEqual({ kind: 'unresolved' });
+  });
+});
+
+describe('markdown fields', () => {
+  it('reads outer HTML, converts to Markdown, and drops rows whose required markdown field is empty', async () => {
+    const dom = h(
+      'html',
+      {},
+      h(
+        'body',
+        {},
+        h('div', { class: 'card' }, h('a', { class: 'body', href: '/p/42' }, h('b', {}, 'Blue'), ' shirt')),
+        h('div', { class: 'card' }, h('div', { class: 'body' }, h('script', {}, 'x()'))),
+      ),
+    );
+    const s = await session(dom);
+    const r = loadRecipe(
+      recipe({
+        item: { selectors: [{ strategy: 'css', value: '.card', stability: 'medium' }] },
+        fields: [{ name: 'body', type: 'markdown', selectors: [{ strategy: 'css', value: '.body', stability: 'medium' }] }],
+      }),
+    );
+    const out = (await extractPage(s, r, { pageUrl: PAGE, page: 1 })).tables[0]!;
+    expect(out.rows).toEqual([{ _page: 1, _index: 0, body: '[**Blue** shirt](https://shop.test/p/42)' }]);
+    expect(out.dropped).toEqual([{ index: 1, fields: ['body'] }]);
   });
 });

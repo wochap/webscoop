@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertValue, parseDate, parseNumber } from '../src';
+import { convertValue, parseDate, parseNumber, readMode } from '../src';
 
 const page = 'https://shop.test/c/shoes';
 
@@ -24,6 +24,21 @@ describe('value conversion', () => {
 
   it('trims html', () => {
     expect(convertValue('html', '  <b>x</b>\n', page)).toBe('<b>x</b>');
+  });
+
+  it('converts markdown and yields null when empty', () => {
+    expect(convertValue('markdown', '<a href="/p/42"><b>Blue</b> shirt</a>', page)).toBe('[**Blue** shirt](https://shop.test/p/42)');
+    expect(convertValue('markdown', '<div><script>x()</script></div>', page)).toBeNull();
+  });
+
+  it('maps each field type to its read mode', () => {
+    expect(readMode('markdown')).toBe('outer');
+    expect(readMode('html')).toBe('html');
+    expect(readMode('text')).toBe('text');
+    expect(readMode('number')).toBe('text');
+    expect(readMode('url')).toBe('text');
+    expect(readMode('image')).toBe('text');
+    expect(readMode('date')).toBe('text');
   });
 
   it('parses ISO and the listed date formats', () => {

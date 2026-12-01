@@ -1,3 +1,4 @@
+import type { ReadOptions } from './ports';
 import type { FieldType } from './recipe/schema';
 
 export function collapseWhitespace(raw: string): string {
@@ -63,26 +64,16 @@ export function parseDate(raw: string): string | null {
   return null;
 }
 
-/** Convert a raw string read from the page into the row value for the field type. */
-export function convertValue(type: FieldType, raw: string, pageUrl: string): string | number | null {
-  switch (type) {
-    case 'text':
-      return collapseWhitespace(raw);
-    case 'number':
-      return parseNumber(raw);
-    case 'url':
-    case 'image':
-      return resolveUrl(raw, pageUrl);
-    case 'date':
-      return parseDate(raw) ?? collapseWhitespace(raw);
-    case 'html':
-      return raw.trim();
-  }
-}
-
 /** Attribute read by default when a field does not set `attr`. */
 export function defaultAttr(type: FieldType): string | undefined {
   if (type === 'url') return 'href';
   if (type === 'image') return 'src';
   return undefined;
+}
+
+/** Read mode used when a field reads element content. */
+export function readMode(type: FieldType): ReadOptions['mode'] {
+  if (type === 'markdown') return 'outer';
+  if (type === 'html') return 'html';
+  return 'text';
 }

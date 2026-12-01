@@ -1,4 +1,5 @@
-import { convertValue, defaultAttr } from './convert';
+import { defaultAttr, readMode } from './convert';
+import { convertValue } from './value';
 import type { FieldReport, FrameReport, Row, RunReport } from './events';
 import { healContext, SnapshotCache } from './healing/context';
 import { rankMatches } from './healing/fuzzy';
@@ -141,7 +142,7 @@ export async function excludeContainers(
 
 async function readValue(session: Session, field: RecipeField, ref: ElementRef, pageUrl: string): Promise<unknown> {
   const attr = field.attr ?? defaultAttr(field.type);
-  const raw = await session.read(ref, { ...(attr ? { attr } : {}), mode: field.type === 'html' ? 'html' : 'text' });
+  const raw = await session.read(ref, { ...(attr ? { attr } : {}), mode: readMode(field.type) });
   return convertValue(field.type, raw, pageUrl);
 }
 

@@ -76,6 +76,17 @@ describe('clearing the selection', () => {
     expect(t.controller.state.selected).toBeNull();
     expect(t.controller.draft.tables[0]!.fields[1]).toMatchObject({ name: 'amount', type: 'number', optional: true, key: false, count: 24 });
   });
+
+  it('shows converted Markdown as the sample when a field type is changed to markdown', async () => {
+    const dom = h('html', {}, h('body', {}, h('p', { class: 'desc' }, h('b', {}, 'Blue'), ' shirt')));
+    const url = 'https://shop.test/p/1';
+    const t = await harness(dom, emptyDraft({ name: 'shirt', url, vars: [] }), url);
+    await t.pick(byClass(t.page, 'desc', 0));
+    await t.send({ kind: 'draft.addField', patch: { name: 'desc', type: 'text', scope: 'page', attr: null, optional: false, key: false } });
+    expect(t.controller.draft.tables[0]!.fields[0]).toMatchObject({ name: 'desc', type: 'text', sample: 'Blue shirt' });
+    await t.send({ kind: 'draft.updateField', index: 0, patch: { type: 'markdown' } });
+    expect(t.controller.draft.tables[0]!.fields[0]).toMatchObject({ name: 'desc', type: 'markdown', sample: '**Blue** shirt' });
+  });
 });
 
 describe('typed selection selector', () => {

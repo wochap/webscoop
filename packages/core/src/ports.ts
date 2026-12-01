@@ -80,7 +80,7 @@ export interface SettleOptions {
 export interface ReadOptions {
   /** Attribute to read instead of content. */
   attr?: string;
-  mode: 'text' | 'html';
+  mode: 'text' | 'html' | 'outer';
 }
 
 export interface BrowserPort {

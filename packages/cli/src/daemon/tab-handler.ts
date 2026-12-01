@@ -376,7 +376,7 @@ async function executeTabOperation(
       if (node) {
         html = outerHtml(node as AnnotatedNode).slice(0, 2000);
       } else {
-        html = (await tab.session.read(ref, { mode: 'html' })).slice(0, 2000);
+        html = (await tab.session.read(ref, { mode: 'outer' })).slice(0, 2000);
       }
       return { type: 'tab.html', tabId: tab.tabId, html };
     }

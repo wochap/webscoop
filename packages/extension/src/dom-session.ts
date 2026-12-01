@@ -377,8 +377,11 @@ export class ContentDomSession {
         if (op.scope.kind === 'blacklist' && joined) {
           clone.querySelectorAll(joined).forEach((n) => n.remove());
         }
-        if (op.mode === 'html') {
+        if (op.mode === 'outer') {
           return clone.outerHTML;
+        }
+        if (op.mode === 'html') {
+          return clone.innerHTML;
         }
         return normalizeText(clone.textContent ?? '');
       }

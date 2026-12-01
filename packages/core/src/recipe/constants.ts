@@ -5,7 +5,7 @@ export const DESCRIPTION_MAX = 2000;
 
 export const STRATEGIES = ['role', 'testid', 'id', 'text', 'css', 'class', 'xpath'] as const;
 export const STABILITIES = ['stable', 'medium', 'fragile'] as const;
-export const FIELD_TYPES = ['text', 'number', 'url', 'image', 'date', 'html'] as const;
+export const FIELD_TYPES = ['text', 'number', 'url', 'image', 'date', 'html', 'markdown'] as const;
 export const FIELD_SCOPES = ['item', 'page'] as const;
 /** `none` stands for a recipe without a paginate block. */
 export const PAGINATION_KINDS = ['none', 'url', 'next', 'more', 'scroll'] as const;

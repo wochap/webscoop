@@ -20,6 +20,7 @@ export const FIELD_TYPE_TAGS: Record<FieldType, { glyph: ReactNode; example: str
   image: { glyph: '▣', example: 'img src' },
   date: { glyph: '◷', example: '2026-09-28' },
   html: { glyph: '<>', example: '<b>…</b>' },
+  markdown: { glyph: 'M↓', example: '**Blue** shirt' },
 };
 
 const TYPE_OPTIONS: DropdownOption<FieldType>[] = FIELD_TYPES.map((t) => ({ value: t, glyph: FIELD_TYPE_TAGS[t].glyph, name: t, hint: FIELD_TYPE_TAGS[t].example }));
