@@ -388,25 +388,6 @@ Exit code 2 SHALL be used only when a run was paused on a guard and the guard ti
 - **WHEN** `webscoop run shop --skip-flows` runs the same recipe
 - **THEN** no flow runs and the run reports the fields as missing behind the gate
 
-### Requirement: `export` command
-`webscoop export <recipe> [--format ts|py] [--out <path>] [--headless]` SHALL load the recipe by name or path, validate it, render the script for the format (default `ts`), and write it to `--out` or print it to stdout. `--headless` SHALL make the generated script default to headless. Invalid recipes SHALL exit 1 with the validation errors. Recipes with any number of tables SHALL be accepted. The command SHALL NOT open a browser and SHALL NOT require a display.
-
-#### Scenario: Export to stdout
-- **WHEN** `webscoop export playground-catalog` is executed
-- **THEN** stdout holds a TypeScript script whose header names `playground-catalog` and the exit code is 0
-
-#### Scenario: Export Python to a file
-- **WHEN** `webscoop export playground-catalog --format py --out scrape.py` is executed
-- **THEN** `scrape.py` exists, starts with the header comment, and stdout is empty
-
-#### Scenario: No display needed
-- **WHEN** `webscoop export playground-catalog` runs without `WAYLAND_DISPLAY` or `DISPLAY`
-- **THEN** it succeeds
-
-#### Scenario: Export a multi-table recipe
-- **WHEN** `webscoop export results` is executed and `results` declares two tables
-- **THEN** stdout holds a script that declares both tables and the exit code is 0
-
 ### Requirement: Warning for encoded variable values
 Variable values are URL-encoded when they are substituted into the URL template, unless the variable is declared `raw`. When `record`, `run`, or `test` receives a `--var` value that contains a `+`, or a `%` followed by two hexadecimal digits, and the template uses that variable and the variable is not raw, the command SHALL print one warning line on stderr per such variable and SHALL continue. The warning SHALL name the variable and say that the value is encoded again. For a `+` it SHALL suggest the value with spaces in place of each `+`; for `%XX` escapes it SHALL suggest the decoded value. At `record`, the warning SHALL also say that the variable can be marked raw in the panel. No warning SHALL be printed for variables that only `type` steps use, because step values are typed as is, nor for raw variables, because their values are not encoded. The command line SHALL offer no option to mark a variable raw.
 
