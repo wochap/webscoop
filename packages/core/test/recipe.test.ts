@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { draftFromRecipe, draftToRecipe, isReactive, loadRecipe, maxRetriesOf, paginationOf, RecipeError, saveRecipe, tablesOf, validateRecipe, type RecipeInput } from '../src';
+import { draftFromRecipe, draftToRecipe, isReactive, loadRecipe, maxRetriesOf, paginationOf, RecipeError, recipeJsonSchema, saveRecipe, tablesOf, validateRecipe, type RecipeInput } from '../src';
 import { tablesRecipe } from './helpers';
 
 const referencePath = fileURLToPath(new URL('../../cli/fixtures/playground-catalog.json', import.meta.url));
@@ -983,5 +983,22 @@ describe('cli fixtures', () => {
     const recipe = loadRecipe(readFileSync(`${dir}playground-video.json`, 'utf8'));
     expect(recipe.captures).toEqual([{ name: 'videos', match: '/playlist\\.m3u8(\\?|$)', count: 1, optional: false, description: 'HLS playlist URL' }]);
     expect(recipe.vars.map((v) => v.name)).toEqual(['id', 'port']);
+  });
+});
+
+describe('recipeJsonSchema', () => {
+  it('generates a JSON Schema describing schemaVersion 2 recipes and step provenance fields', () => {
+    const schema = recipeJsonSchema() as {
+      type?: string;
+      properties?: Record<string, unknown>;
+    };
+    expect(schema.type).toBe('object');
+    expect(schema.properties).toBeDefined();
+    for (const key of ['schemaVersion', 'flows', 'sequence', 'tables', 'captures']) {
+      expect(schema.properties).toHaveProperty(key);
+    }
+    const serialized = JSON.stringify(schema);
+    expect(serialized).toContain('"disabled"');
+    expect(serialized).toContain('"generatedBy"');
   });
 });

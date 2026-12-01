@@ -12,7 +12,7 @@ import { attentionCommand, daemonStatusCommand, daemonStopCommand } from './comm
 import { doctorCommand } from './commands/doctor';
 import { freezeCommand, type FreezeCommandOptions } from './commands/freeze';
 import { nativeHostCommand, type NativeHostOptions } from './commands/native-host';
-import { recipesCommand } from './commands/recipes';
+import { recipesCommand, recipesSaveCommand, recipesSchemaCommand, recipesValidateCommand } from './commands/recipes';
 import { recordCommand, type RecordCommandOptions } from './commands/record';
 import { runCommand, testCommand, type RunCommandOptions, type TestCommandOptions } from './commands/run';
 import {
@@ -331,11 +331,30 @@ working selector first (unless --no-save).`,
     .addHelpText('after', RECORD_KEYS_HELP)
     .action(async (recipe: string, opts: Omit<RecordCommandOptions, 'edit'>) => setCode(await recordCommand(io, undefined, { ...opts, edit: recipe })));
 
-  program
+  const recipes = program
     .command('recipes')
-    .description('list saved recipes')
+    .description('list saved recipes, print the recipe JSON Schema, or validate/save recipe files')
     .option('--json', 'print a JSON array')
     .action(async (opts: { json?: boolean }) => setCode(await recipesCommand(io, opts)));
+
+  recipes
+    .command('schema')
+    .description('print the recipe JSON Schema to stdout')
+    .action(async () => setCode(await recipesSchemaCommand(io)));
+
+  recipes
+    .command('validate')
+    .description('validate a recipe JSON file (or - for stdin)')
+    .argument('<file>', 'path to a recipe JSON file, or - to read from stdin')
+    .option('--json', 'print the validation result as JSON')
+    .action(async (file: string, _opts: { json?: boolean }, cmd: Command) => setCode(await recipesValidateCommand(io, file, cmd.optsWithGlobals())));
+
+  recipes
+    .command('save')
+    .description('validate and save a recipe JSON file (or - for stdin) into the recipes directory')
+    .argument('<file>', 'path to a recipe JSON file, or - to read from stdin')
+    .option('--json', 'print the saved recipe name and path as JSON')
+    .action(async (file: string, _opts: { json?: boolean }, cmd: Command) => setCode(await recipesSaveCommand(io, file, cmd.optsWithGlobals())));
 
   llmOptions(humanizeOptions(pdfOption(proxyOptions(program.command('freeze')))), 'fail agent steps without calling a language model')
     .description('freeze agent steps into deterministic steps (or --refreeze / --unfreeze them)')

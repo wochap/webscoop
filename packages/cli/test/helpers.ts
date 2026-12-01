@@ -68,6 +68,7 @@ export function testIo(opts: {
   env?: Record<string, string | undefined>;
   cwd?: string;
   homedir?: string;
+  stdin?: NodeJS.ReadableStream;
   browser?: BrowserPort;
   chromium?: Partial<BrowserInfo>;
   /** Answers for terminal prompts, in order; null plays closed input. */
@@ -93,6 +94,7 @@ export function testIo(opts: {
   const io: TestIo = {
     stdout: { write: (s: string) => (out += s) },
     stderr: { write: (s: string) => (err += s) },
+    ...(opts.stdin ? { stdin: opts.stdin } : {}),
     env: opts.env ?? {},
     cwd: opts.cwd ?? '/',
     homedir: opts.homedir ?? '/home/test',

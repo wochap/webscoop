@@ -7,6 +7,7 @@ import { testIo } from './helpers';
 
 const RECIPE_FILE = fileURLToPath(new URL('../../../skills/webscoop-use-recipe/SKILL.md', import.meta.url));
 const TAB_FILE = fileURLToPath(new URL('../../../skills/webscoop-control-tab/SKILL.md', import.meta.url));
+const AUTHOR_FILE = fileURLToPath(new URL('../../../skills/webscoop-author-recipe/SKILL.md', import.meta.url));
 
 /** The `key: value` lines of the YAML frontmatter. */
 function frontmatter(text: string): Map<string, string> {
@@ -95,5 +96,30 @@ describe('webscoop-control-tab skill', () => {
   it('names a flag the CLI does not define', () => {
     expect(unknownFlags(`${text}\n\`webscoop tab open --nonexistent\``, program, ['tab', 'tabs'])).toEqual(['--nonexistent']);
     expect(unknownCommands(`${text}\n\`webscoop tab invalid\``, program)).toEqual(['tab invalid']);
+  });
+});
+
+describe('webscoop-author-recipe skill', () => {
+  const text = readFileSync(AUTHOR_FILE, 'utf8');
+  const program = buildProgram(testIo({}), () => {});
+  const commands = ['recipes', 'tab', 'tabs', 'test', 'run', 'freeze'];
+
+  it('has the required frontmatter', () => {
+    const meta = frontmatter(text);
+    expect(meta.get('name')).toBe('webscoop-author-recipe');
+    expect(meta.get('description')).toBeTruthy();
+  });
+
+  it('mentions only commands the CLI defines', () => {
+    expect(unknownCommands(text, program)).toEqual([]);
+  });
+
+  it('mentions only flags the CLI defines', () => {
+    expect(unknownFlags(text, program, commands)).toEqual([]);
+  });
+
+  it('names a flag or subcommand the CLI does not define', () => {
+    expect(unknownFlags(`${text}\n\`webscoop recipes save x.json --bogus\``, program, commands)).toEqual(['--bogus']);
+    expect(unknownCommands(`${text}\n\`webscoop recipes bogus\``, program)).toEqual(['recipes bogus']);
   });
 });

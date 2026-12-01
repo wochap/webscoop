@@ -341,6 +341,11 @@ export const RecipeSchema = RecipeObjectSchema.transform((recipe: ParsedRecipe):
   } as Recipe;
 });
 
+/** Generate a JSON Schema object directly from `RecipeObjectSchema`. */
+export function recipeJsonSchema(): Record<string, unknown> {
+  return z.toJSONSchema(RecipeObjectSchema, { unrepresentable: 'any' }) as Record<string, unknown>;
+}
+
 export type SelectorCandidate = z.infer<typeof SelectorCandidateSchema>;
 export type Strategy = SelectorCandidate['strategy'];
 export type Stability = SelectorCandidate['stability'];

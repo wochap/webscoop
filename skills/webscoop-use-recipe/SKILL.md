@@ -30,7 +30,7 @@ It prints a JSON array (nothing when there are no recipes). Each entry has:
 
 Match the user's request against each recipe's `description`, its tables' descriptions and field names, its captures' names and descriptions, and its variables' descriptions. The URL helps when descriptions are missing.
 
-When no recipe fits, use the `webscoop-control-tab` skill to interactively inspect and scrape the page. Alternatively, suggest that the user records a recipe with `webscoop record <url>` (the user runs it; it needs them in the browser).
+When no recipe fits, use the `webscoop-control-tab` skill to interactively inspect and scrape the page. If the user asks to create a new recipe, switch to the `webscoop-author-recipe` skill (or suggest `webscoop record <url>`, which the user runs in the browser).
 
 ## 3. Fill the variables
 
@@ -75,7 +75,7 @@ webscoop run bing-search --var query=cats --jsonl --quiet
 - `0`: success. Use the rows.
 - `1`: error. Report it to the user with the stderr text.
 - `2`: the browser needed the user (login, captcha, or a submit confirmation) and nobody answered in time. When caused by a submit confirmation, ask the user whether to allow the submit; do not pass `--submit allow` on your own. Then retry the command.
-- `3`: the page changed and a required field or capture was not found. Tell the user the recipe needs repair with `webscoop edit <recipe>`. When the recipe has `agent: true`, exit 3 instead means the model gave up on that page or did not reach the goal (for example, no file was downloaded); tell the user that, since it is not a recipe repair case.
+- `3`: the page changed and a required field or capture was not found. Tell the user the recipe needs repair (either via `webscoop edit <recipe>`, or ask if they want you to repair it using the `webscoop-author-recipe` skill). When the recipe has `agent: true`, exit 3 instead means the model gave up on that page or did not reach the goal (for example, no file was downloaded); tell the user that, since it is not a recipe repair case.
 
 ## Parallel runs and pauses
 
@@ -83,6 +83,6 @@ You may start several runs at once. Webscoop queues or shares them, so no extra 
 
 ## Never
 
-- Never edit recipe files.
+- Never edit recipe files directly under this skill. When the user explicitly asks to create, edit, repair, or freeze a recipe, use the `webscoop-author-recipe` skill instead.
 - Never run `webscoop record`, `webscoop edit`, or `webscoop daemon stop` yourself. These are for the user.
 - Never pass `--submit allow` unless the user explicitly requested it.

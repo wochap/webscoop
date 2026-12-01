@@ -13,6 +13,8 @@ export interface Output {
 export interface CliIo {
   stdout: Output;
   stderr: Output;
+  /** Standard input stream; defaults to `process.stdin` when omitted. */
+  stdin?: NodeJS.ReadableStream;
   env: Env;
   cwd: string;
   homedir: string;
