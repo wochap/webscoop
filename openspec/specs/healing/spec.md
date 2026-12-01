@@ -111,7 +111,7 @@ The model rung SHALL run only when all hold: an adapter is available, the recipe
 - **THEN** later targets in the same run skip the model rung
 
 ### Requirement: Candidate pruning for the model
-Before asking the model, the rung SHALL build a candidate list from the target's scope: elements whose tag is in the field type's plausible set (`text` and `number`: any element with own text; `url`: anchors; `image`: images and elements with a background image attribute; `date`: elements with own text or a `datetime` attribute; `html`: any element), excluding script, style, and hidden elements, ranked by fingerprint score, capped so that the serialized prompt fits within 40 percent of the configured context window and never exceeds 60 candidates. Each candidate SHALL be serialized as one line with its index, tag, role, key attributes, own text truncated to 80 characters, and its ancestor path truncated to 4 tokens.
+Before asking the model, the rung SHALL build a candidate list from the target's scope: elements whose tag is in the field type's plausible set (`text` and `number`: any element with own text; `url`: anchors; `image`: images and elements with a background image attribute; `date`: elements with own text or a `datetime` attribute; `html` and `markdown`: any element), excluding script, style, and hidden elements, ranked by fingerprint score, capped so that the serialized prompt fits within 40 percent of the configured context window and never exceeds 60 candidates. Each candidate SHALL be serialized as one line with its index, tag, role, key attributes, own text truncated to 80 characters, and its ancestor path truncated to 4 tokens.
 
 #### Scenario: Budget respected
 - **WHEN** the scope has 400 plausible elements and the context window is 32768 tokens
@@ -120,6 +120,10 @@ Before asking the model, the rung SHALL build a candidate list from the target's
 #### Scenario: Type filter
 - **WHEN** the target is a `url` field
 - **THEN** only anchor elements appear in the candidate list
+
+#### Scenario: Markdown fields accept any element
+- **WHEN** the target is a `markdown` field and its scope holds a `div`, a `section`, and an `a` that are visible
+- **THEN** all three appear in the candidate list
 
 ### Requirement: Model prompt and answer contract
 The prompt SHALL contain the field's name and type, the stored fingerprint (tag, role, name, text sample, stable attributes, ancestors), the last known sample value when present, and the candidate list. When the recipe has a `description`, the prompt SHALL contain it. When the target belongs to a table that has a `description`, the prompt SHALL contain the table's name and description. Each description SHALL be included with its whitespace runs collapsed to single spaces, wrapped into at most 4 lines, each shorter than the prompt's line limit, and cut beyond that. The model SHALL answer with a JSON object `{ "index": <integer or null>, "confidence": <0 to 1>, "reason": <string> }`. Answers with an index outside the list, a missing field, or confidence below 0.5 SHALL count as no pick.

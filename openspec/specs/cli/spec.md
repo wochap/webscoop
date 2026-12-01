@@ -78,7 +78,7 @@ Extracted data SHALL go to stdout only. Logs, progress, and errors SHALL go to s
 - **THEN** `./data/page.json` and `./data/products.json` exist, each a JSON array, and stdout is empty
 
 ### Requirement: Row shape
-Each emitted row SHALL contain one key per field of its table, plus `_page` (1-based page number) and `_index` (0-based index within the page and table). In JSONL output of a recipe with several tables, each row SHALL also carry `_table`. Values SHALL be converted per field type: `number` parses the first numeric token in the text and yields `null` when none is found; `url` and `image` resolve relative URLs against the page URL; `date` yields an ISO 8601 string when parseable, else the raw text; `html` yields inner HTML; `text` yields trimmed, whitespace-collapsed text.
+Each emitted row SHALL contain one key per field of its table, plus `_page` (1-based page number) and `_index` (0-based index within the page and table). In JSONL output of a recipe with several tables, each row SHALL also carry `_table`. Values SHALL be converted per field type: `number` parses the first numeric token in the text and yields `null` when none is found; `url` and `image` resolve relative URLs against the page URL; `date` yields an ISO 8601 string when parseable, else the raw text; `html` yields inner HTML; `markdown` yields the element's outer HTML converted to GitHub-flavored Markdown, with `script`, `style`, `noscript`, and `template` content dropped and relative link and image URLs resolved against the page URL, and yields `null` when the Markdown is empty; `text` yields trimmed, whitespace-collapsed text. Rows with `markdown` fields SHALL be emitted as they are extracted, page by page, like any other row.
 
 #### Scenario: Number parsing
 - **WHEN** a `number` field's text is `$1,299.00`
@@ -91,6 +91,22 @@ Each emitted row SHALL contain one key per field of its table, plus `_page` (1-b
 #### Scenario: Page table row
 - **WHEN** the table `page` has a `heading` field and the run extracts 2 pages
 - **THEN** `page` yields two rows with `_page` 1 and 2, both with `_index` 0
+
+#### Scenario: Markdown conversion keeps structure and the element itself
+- **WHEN** a `markdown` field matches `<a href="/p/42"><b>Blue</b> shirt</a>` on `https://shop.test/c/shoes`
+- **THEN** the row value is `[**Blue** shirt](https://shop.test/p/42)`
+
+#### Scenario: Markdown resolves images and drops scripts
+- **WHEN** a `markdown` field matches `<div><h2>Shoe</h2><img src="img.png" alt="Shoe"><script>track()</script></div>` on `https://shop.test/p/1`
+- **THEN** the row value is a level-2 heading `Shoe` followed by `![Shoe](https://shop.test/p/img.png)` and does not contain `track()`
+
+#### Scenario: Markdown tables use GFM
+- **WHEN** a `markdown` field matches a `<table>` with a header row `Size | Stock` and one body row `42 | 3`
+- **THEN** the row value is a GitHub-flavored Markdown table with that header and row
+
+#### Scenario: Empty markdown is missing
+- **WHEN** a required `markdown` field matches `<div><script>x()</script></div>` on one row
+- **THEN** the converted Markdown is empty, the row value is `null`, and the row is dropped as missing a required field
 
 ### Requirement: `run` command
 `webscoop run <recipe> [--var name=value]... [--jsonl] [--out path] [--table name] [--profile name] [--timeout ms]` SHALL load the named recipe, substitute variables from `--var` and declared defaults, fail with exit 1 when a variable has no value, execute the recipe, and emit rows. `<recipe>` SHALL be either a recipe name in the recipes directory or a path to a recipe file.

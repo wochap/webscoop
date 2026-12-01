@@ -314,7 +314,7 @@ While the list setup is open, the user SHALL be able to add and remove exclusion
 - **THEN** the Rows section shows no exclusion area
 
 ### Requirement: Add as field
-The user SHALL be able to turn the selection into a field with a name (defaulting to a slug of the accessible name or text, unique within its table), a type among `text`, `number`, `url`, `image`, `date`, `html` (defaulting to `url` for links, `image` for images, `number` when the text is numeric, else `text`), an attribute to read (defaulting to `href` for links and `src` for images), optional flag, and dedup key flag. The field's scope SHALL follow the table's mode as defined in "One mode per table", and the form SHALL offer no scope choice. The field SHALL go to the active table: the Pick section lives inside the active table's tab and offers no other target table. When the active table is a list, "Add field" SHALL be available only for a selection inside one of its containers. Activating another tab while an element is selected SHALL recompute the selection for that table. Adding the `+` tab while an element is selected SHALL create the table, activate it, and recompute the selection for it. The selection panel SHALL show these options as a form prefilled with the defaults before the field is added, and adding SHALL use the form's values. After a field is added, the panel SHALL return to the empty state described in "Clear the selection". Fields SHALL be listed under their table with name, type, sample value, and match count, and SHALL be reorderable within their table by drag or Alt+Up and Alt+Down. The Pick section SHALL also offer to mark the selection as the pagination target and to record it as a step.
+The user SHALL be able to turn the selection into a field with a name (defaulting to a slug of the accessible name or text, unique within its table), a type among `text`, `number`, `url`, `image`, `date`, `html`, `markdown` (defaulting to `url` for links, `image` for images, `number` when the text is numeric, else `text`), an attribute to read (defaulting to `href` for links and `src` for images), optional flag, and dedup key flag. The field's scope SHALL follow the table's mode as defined in "One mode per table", and the form SHALL offer no scope choice. The field SHALL go to the active table: the Pick section lives inside the active table's tab and offers no other target table. When the active table is a list, "Add field" SHALL be available only for a selection inside one of its containers. Activating another tab while an element is selected SHALL recompute the selection for that table. Adding the `+` tab while an element is selected SHALL create the table, activate it, and recompute the selection for it. The selection panel SHALL show these options as a form prefilled with the defaults before the field is added, and adding SHALL use the form's values. After a field is added, the panel SHALL return to the empty state described in "Clear the selection". Fields SHALL be listed under their table with name, type, sample value, and match count, and SHALL be reorderable within their table by drag or Alt+Up and Alt+Down. The Pick section SHALL also offer to mark the selection as the pagination target and to record it as a step.
 
 #### Scenario: Link becomes url field
 - **WHEN** the table is a list and the user adds a product link inside a card as a field
@@ -355,6 +355,10 @@ The user SHALL be able to turn the selection into a field with a name (defaultin
 #### Scenario: Adding returns to the empty state
 - **WHEN** the user adds the selection as a field
 - **THEN** the inspector, the candidate list, and the selected element highlight are gone, and the pick strip offers a new pick
+
+#### Scenario: Markdown sample value
+- **WHEN** the user changes a field's type to `markdown` on an element containing `<b>Blue</b> shirt`
+- **THEN** the field's sample value shows the converted Markdown `**Blue** shirt`, as the run would read it
 
 ### Requirement: Zero match fields
 A field whose primary selector matches nothing on the current page SHALL be marked with a warning in the field list and offer to re-pick or mark optional. When the sequence has flow blocks before the table's extract block, the warning SHALL also say that the element may appear only after those flows and offer to replay them in order.
@@ -1322,11 +1326,11 @@ The panel SHALL render its choice menus (the selector input's strategy choice an
 - **THEN** the menu opens above the trigger, fully visible
 
 ### Requirement: Field type menu content
-The field type menu SHALL list `text`, `number`, `url`, `image`, `date`, and `html`, in that order. Each row SHALL show a glyph, the type name, and a short grey example of what the type reads.
+The field type menu SHALL list `text`, `number`, `url`, `image`, `date`, `html`, and `markdown`, in that order. Each row SHALL show a glyph, the type name, and a short grey example of what the type reads.
 
 #### Scenario: Type rows
 - **WHEN** the user opens the field type menu
-- **THEN** it lists the six types in order, each with a glyph and an example, and the current type has the accent background
+- **THEN** it lists the seven types in order, each with a glyph and an example, and the current type has the accent background
 
 ### Requirement: Humanize toggle
 The Recipe section SHALL offer a "Humanize input" toggle with a short hint that it slows runs to look like a person and that it helps on sites with bot protection. The toggle SHALL show the draft's `browser.humanize`, off when it is absent. Turning it on SHALL set `browser.humanize` to `true` in the draft. Turning it off SHALL remove the key, and an empty `browser` block SHALL then be removed too. Saving SHALL write the value to the recipe. Editing a recipe SHALL keep its other `browser` keys (`proxy`, `timezone`, `locale`) unchanged. The recording session itself SHALL NOT use humanized input.
