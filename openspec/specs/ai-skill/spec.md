@@ -94,3 +94,28 @@ When `skills/webscoop-use-recipe/SKILL.md` instructs an agent on what to do when
 #### Scenario: Fallback instructions
 - **WHEN** an agent reads `skills/webscoop-use-recipe/SKILL.md` and no recipe matches
 - **THEN** the text suggests using `webscoop-control-tab` to interactively inspect and scrape the page
+
+### Requirement: Recipe authoring skill file
+The repository SHALL contain `skills/webscoop-author-recipe/SKILL.md` with YAML frontmatter holding `name: webscoop-author-recipe` and a non-empty `description`. Its body SHALL instruct agents to inspect pages with `webscoop tab`, consult `webscoop recipes schema`, author or edit recipes (including `disabled`, `id`, and `generatedBy`), validate with `webscoop recipes validate`, save with `webscoop recipes save`, and verify or freeze with `webscoop test`, `webscoop run`, and `webscoop freeze`.
+
+#### Scenario: Authoring skill frontmatter
+- **WHEN** `skills/webscoop-author-recipe/SKILL.md` is parsed
+- **THEN** its frontmatter has `name: webscoop-author-recipe` and a non-empty `description`
+
+#### Scenario: Authoring skill packaged by Nix
+- **WHEN** the Nix package is built
+- **THEN** `$out/share/webscoop/skills/webscoop-author-recipe/SKILL.md` exists and matches the repository file
+
+### Requirement: Authoring skill CLI validation
+Every `webscoop` command, subcommand, and `--flag` mentioned in `skills/webscoop-author-recipe/SKILL.md` SHALL be defined by the CLI parser.
+
+#### Scenario: Authoring skill CLI check passes
+- **WHEN** the CLI test suite validates `skills/webscoop-author-recipe/SKILL.md`
+- **THEN** zero unknown commands and zero unknown flags are reported
+
+### Requirement: Recipe skill authoring handoff
+`skills/webscoop-use-recipe/SKILL.md` SHALL remain read-only for normal recipe execution, and SHALL direct agents to `webscoop-author-recipe` when the user explicitly asks to create, edit, repair, or freeze a recipe.
+
+#### Scenario: Use-recipe skill references author-recipe
+- **WHEN** an agent reads `skills/webscoop-use-recipe/SKILL.md`
+- **THEN** it instructs the agent to use `webscoop-author-recipe` for creating, editing, repairing, or freezing recipes rather than editing recipe files directly under `webscoop-use-recipe`

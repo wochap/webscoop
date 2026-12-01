@@ -821,3 +821,32 @@ When running in the browser (freeze or `--refreeze`), the command SHALL accept t
 - **WHEN** a recipe's only `agent` step has `disabled: true` and `webscoop recipes --json` is executed
 - **THEN** the recipe's JSON entry omits `"agent"`
 
+### Requirement: `recipes schema` subcommand
+`webscoop recipes schema` SHALL print the recipe JSON Schema generated directly from the recipe schema definition to stdout and exit 0. It SHALL NOT require a browser or display.
+
+#### Scenario: Print recipe JSON Schema
+- **WHEN** `webscoop recipes schema` is executed without `WAYLAND_DISPLAY` or `DISPLAY`
+- **THEN** stdout contains a valid JSON Schema object describing schemaVersion 2 recipes and the exit code is 0
+
+### Requirement: `recipes validate` subcommand
+`webscoop recipes validate <file> [--json]` SHALL read a recipe JSON document from `<file>` (or stdin when `<file>` is `-`), run full recipe validation including cross-field checks, and exit 0 when valid or 1 with validation errors when invalid. It SHALL NOT require a browser or display.
+
+#### Scenario: Validate a valid recipe file
+- **WHEN** `webscoop recipes validate shop.json --json` is executed on a valid recipe
+- **THEN** stdout prints `{"ok":true,"name":"shop"}` and the exit code is 0
+
+#### Scenario: Validate an invalid recipe file
+- **WHEN** `webscoop recipes validate broken.json --json` is executed on a recipe with validation errors
+- **THEN** stdout prints `{"ok":false,"errors":[...]}` with path and message entries and the exit code is 1
+
+### Requirement: `recipes save` subcommand
+`webscoop recipes save <file> [--json]` SHALL read a recipe JSON document from `<file>` (or stdin when `<file>` is `-`), validate it, write canonical serialized JSON to `<recipesDir>/<name>.json`, print the saved path (or JSON object with `name` and `path` under `--json`), and exit 0. Invalid recipes SHALL exit 1 without writing.
+
+#### Scenario: Save a valid recipe to the recipes directory
+- **WHEN** `webscoop recipes save /tmp/draft.json --json` is executed with a valid recipe named `news`
+- **THEN** `<recipesDir>/news.json` is written, stdout prints `{"name":"news","path":"..."}`, and the exit code is 0
+
+#### Scenario: Reject saving an invalid recipe
+- **WHEN** `webscoop recipes save /tmp/broken.json` is executed with an invalid recipe
+- **THEN** it exits 1 with validation errors on stderr and writes no file in `<recipesDir>`
+
