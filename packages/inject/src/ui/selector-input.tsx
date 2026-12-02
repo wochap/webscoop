@@ -98,9 +98,9 @@ export function SelectorInput({
   strategyTestId?: string;
   extra?: ReactNode;
   /** Counts the text in place of the host's page count, also while it equals `value`; `error` marks text that cannot be resolved. */
-  counter?: (selector: string) => Promise<{ count: number; error: string | null } | null>;
+  counter?: (selector: string) => Promise<{ count: number; error: string | null; evaluated?: string | null; warning?: string | null } | null>;
   /** The text and its live count after each count; null while counting. */
-  onLive?: (selector: string, result: { count: number; error: string | null } | null) => void;
+  onLive?: (selector: string, result: { count: number; error: string | null; evaluated?: string | null; warning?: string | null } | null) => void;
   onEscape?: () => void;
   /** The closers that apply this input's pending text. */
   pendingGroup?: string;

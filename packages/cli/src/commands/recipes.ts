@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { isValidTag, loadRecipe, RecipeError, recipeJsonSchema, type Recipe, type ValidationError } from '@webscoop/core';
+import { isValidTag, loadRecipe, RecipeError, recipeJsonSchema, validateRecipeGraph, type Recipe, type ValidationError } from '@webscoop/core';
 import type { CliIo } from '../context';
 import { log } from '../context';
 import { CooldownStore, cooldownsPath } from '../cooldown';
@@ -223,6 +223,14 @@ export async function recipesValidateCommand(io: CliIo, file: string, opts: { js
   if (!result.ok) {
     if (opts.json) io.stdout.write(`${JSON.stringify({ ok: false, errors: result.errors })}\n`);
     else io.stderr.write(`${result.formatted}\n`);
+    return ExitCode.Error;
+  }
+  const paths = resolvePaths(io.env, io.homedir);
+  const storage = new FsStorage(paths.recipesDir, io.cwd);
+  const graphErrors = await validateRecipeGraph(result.recipe, (name) => storage.tryLoad(name));
+  if (graphErrors.length > 0) {
+    if (opts.json) io.stdout.write(`${JSON.stringify({ ok: false, errors: graphErrors })}\n`);
+    else io.stderr.write(`${graphErrors.map((e) => `${e.path}: ${e.message}`).join('\n')}\n`);
     return ExitCode.Error;
   }
   if (opts.json) io.stdout.write(`${JSON.stringify({ ok: true, name: result.recipe.name })}\n`);

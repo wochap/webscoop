@@ -7,7 +7,7 @@ import { Tooltip } from './tooltip';
 
 const LOG_TAB = '__log__';
 
-export function TestRunSummary({ results, durationMs }: { results: TestTable; durationMs: number }) {
+export function TestRunSummary({ results, durationMs, subRecipeSampled }: { results: TestTable; durationMs: number; subRecipeSampled?: number | undefined }) {
   return (
     <span className="ws-row" data-ws="results-summary">
       <span className="ws-title" data-ws="results-rows">
@@ -16,6 +16,11 @@ export function TestRunSummary({ results, durationMs }: { results: TestTable; du
       {results.dropped.count > 0 && (
         <span className="ws-badge ws-medium" data-ws="results-dropped">
           {results.dropped.count} row{results.dropped.count === 1 ? '' : 's'} dropped: {results.dropped.fields.join(', ')}
+        </span>
+      )}
+      {subRecipeSampled !== undefined && subRecipeSampled > 0 && (
+        <span className="ws-badge ws-subrecipe-sampled" data-ws="results-subrecipe-sampled">
+          Sub-recipes sampled on first {subRecipeSampled} row{subRecipeSampled === 1 ? '' : 's'}
         </span>
       )}
       <span className="ws-meta">in {durationMs} ms · page 1 only</span>
@@ -427,7 +432,7 @@ export function ResultsDrawer({
           <CaptureSummary capture={capture} durationMs={results.durationMs} />
         ) : table ? (
           <>
-            <TestRunSummary results={table} durationMs={results.durationMs} />
+            <TestRunSummary results={table} durationMs={results.durationMs} subRecipeSampled={results.subRecipeSampled} />
             <FieldStatusList fields={table.fields} />
           </>
         ) : (

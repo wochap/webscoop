@@ -97,6 +97,24 @@ export class FsStorage implements StoragePort {
     }
   }
 
+  /** Load a recipe by name or path, returning `null` when the file does not exist. */
+  async tryLoad(ref: string): Promise<Recipe | null> {
+    const path = this.pathFor(ref);
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+    try {
+      return loadRecipe(text, path);
+    } catch (error) {
+      if (error instanceof RecipeError) throw new CliError(error.format());
+      throw error;
+    }
+  }
+
   async save(recipe: Recipe): Promise<void> {
     await this.saveTo(join(this.recipesDir, `${recipe.name}.json`), recipe);
   }

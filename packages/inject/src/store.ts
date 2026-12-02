@@ -200,7 +200,10 @@ export interface Actions {
   /** Select the element at a path, keeping the original breadcrumb trail. */
   selectPath(path: Path): void;
   /** Count typed selector text for a target edit in the target's window and frame; null when it cannot be counted. */
-  countTarget?(ref: TargetRef, selector: string): Promise<{ count: number; error: string | null } | null>;
+  countTarget?(
+    ref: TargetRef,
+    selector: string,
+  ): Promise<{ count: number; error: string | null; evaluated?: string | null; warning?: string | null } | null>;
   /** Outline the first match of typed selector text with the match highlight; null clears it. */
   previewSelector?(selector: string | null): void;
   /** Outline the element at a path on the page while a ladder row is hovered; null clears it. */

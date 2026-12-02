@@ -1,7 +1,7 @@
 import { defaultAttr, readMode } from '../convert';
 import { convertValue } from '../value';
 import { containersFor, excludeContainers, extractPage, listParent, resolveFirst } from '../extract';
-import { MAIN_WINDOW, type ElementRef, type FilePort, type InteractiveSession, type LlmPort, type PageInfo, type RecorderWindow, type RequestEvent, type SavedDownload, type SerializedElement, type StoragePort } from '../ports';
+import { MAIN_WINDOW, type BrowserPort, type ElementRef, type FilePort, type InteractiveSession, type LlmPort, type PageInfo, type RecorderWindow, type RequestEvent, type SavedDownload, type SerializedElement, type Session, type StoragePort } from '../ports';
 import { CaptureSet } from '../captures';
 import type { CaptureRow } from '../events';
 
@@ -11,7 +11,9 @@ import { scoreFingerprint } from '../healing/score';
 import type { Capture, FieldScope, FieldType, Fingerprint, Flow, Recipe, SelectorCandidate } from '../recipe/schema';
 import { DESCRIPTION_MAX, DEFAULT_MAX_TURNS, isValidTag } from '../recipe/constants';
 import { tablesOf } from '../recipe/tables';
-import { validateRecipe } from '../recipe/validate';
+import { nonUrlRecipeVariables, validateRecipe, validateRecipeGraph } from '../recipe/validate';
+import { RunEmitter, type Row } from '../events';
+import { runRecipe, shapeSubRecipeOutput } from '../runner';
 import { RunFailure } from '../failure';
 import { runFlow, splitPaths, type FlowContext, type StepReport } from '../flows/replay';
 import { RunWindows } from '../flows/windows';
@@ -38,7 +40,7 @@ import {
   type ItemLevel,
   type ItemProposal,
 } from '../selectors';
-import { fillTemplate, retemplateUrl, templateProblem } from '../template';
+import { fillTemplate, interpolateSelector, retemplateUrl, templateProblem, templateVariables } from '../template';
 import {
   bare,
   defaultFlowName,
@@ -68,6 +70,7 @@ import {
   parsePageMessage,
   scopeForTable,
   tableMode,
+  type AvailableRecipe,
   type DraftItem,
   type DraftTable,
   type Draft,
@@ -146,6 +149,9 @@ export interface RecorderOptions {
   llmFor?: (name?: string) => LlmPort;
   /** Existing saved recipe metadata when opened via `--edit`. */
   saved?: { name: string; path?: string; at?: string };
+  /** Browser port + profile directory for running sampled sub-recipes during Full test previews. */
+  browser?: BrowserPort;
+  profileDir?: string;
 }
 
 /** A one-line toast for a step or flow replay. */
@@ -449,6 +455,7 @@ export class RecorderController {
       saved: opts.saved ? { name: opts.saved.name, ...(opts.saved.path ? { path: opts.saved.path } : {}), at: opts.saved.at ?? '' } : null,
       busy: null,
       error: null,
+      availableRecipes: [],
       panel: { collapsed: { recipe: false, flows: false, sequence: true, captures: (draft.captures ?? []).length === 0 } },
     };
     this.closedPromise = new Promise((resolve) => (this.closedResolve = resolve));
@@ -639,8 +646,73 @@ export class RecorderController {
 
   /** Expose the bridge, inject the bundle, and open the target URL. */
   async start(): Promise<PageInfo> {
+    await this.refreshAvailableRecipes();
     await this.attach();
     return this.open();
+  }
+
+  /** Load stored recipes for the sub-recipe picker, with output shape and cycle eligibility. */
+  async refreshAvailableRecipes(): Promise<void> {
+    try {
+      const summaries = await this.opts.storage.list();
+      const loaded = new Map<string, Recipe>();
+      for (const s of summaries) {
+        try {
+          loaded.set(s.name, await this.opts.storage.load(s.name));
+        } catch {
+          // Skip invalid recipes in the store when listing picker options.
+        }
+      }
+      const currentName = this.draft.name;
+      const reachesCurrent = (start: string): string[] | null => {
+        if (start === currentName) return [currentName, start];
+        const visited = new Set<string>([currentName]);
+        const dfs = (name: string, path: string[]): string[] | null => {
+          const r = loaded.get(name);
+          if (!r) return null;
+          for (const t of tablesOf(r)) {
+            for (const f of t.fields) {
+              if (f.type !== 'recipe' || !f.recipe) continue;
+              if (f.recipe === currentName) return [...path, f.recipe];
+              if (!visited.has(f.recipe)) {
+                visited.add(f.recipe);
+                const found = dfs(f.recipe, [...path, f.recipe]);
+                if (found) return found;
+              }
+            }
+          }
+          return null;
+        };
+        return dfs(start, [currentName, start]);
+      };
+
+      const available: AvailableRecipe[] = [];
+      for (const r of loaded.values()) {
+        const tables = tablesOf(r);
+        const shape: AvailableRecipe['shape'] = tables.length > 1 ? 'tables' : tables[0]?.item ? 'list' : 'object';
+        const urlVars = new Set(templateVariables(r.url));
+        const nonUrlVars = nonUrlRecipeVariables(r);
+        const cycle = reachesCurrent(r.name);
+        available.push({
+          name: r.name,
+          url: r.url,
+          shape,
+          vars: r.vars.map((v) => ({
+            name: v.name,
+            type: v.type,
+            ...(v.secret ? { secret: true } : {}),
+            ...(v.default !== undefined ? { default: v.default } : {}),
+            urlOnly: urlVars.has(v.name) && !nonUrlVars.has(v.name),
+          })),
+          createsCycle: cycle !== null,
+          ...(cycle ? { cyclePath: cycle.join(' → ') } : {}),
+        });
+      }
+      available.sort((a, b) => a.name.localeCompare(b.name));
+      this.current = { ...this.current, availableRecipes: available };
+    } catch {
+      // Storage unavailable: keep empty list.
+    }
   }
 
   /** Open the target URL; one that downloads leaves the window on a blank page with the panel. */
@@ -2993,6 +3065,40 @@ export class RecorderController {
   }
 
   private async addField(patch: FieldPatch): Promise<void> {
+    // `+ Sub-recipe` can add a `type: "recipe"` field directly without selecting a DOM element.
+    if (patch.type === 'recipe' && !this.current.selected) {
+      if (this.current.proposal) throw new Error('finish the list setup first: accept or cancel it');
+      const scope = scopeForTable(this.table());
+      const taken = new Set(this.table().fields.map((f) => f.name));
+      let name = patch.name?.trim() || 'details';
+      if (taken.has(name)) {
+        for (let n = 2; ; n++) {
+          if (!taken.has(`${name}_${n}`)) {
+            name = `${name}_${n}`;
+            break;
+          }
+        }
+      }
+      this.apply({
+        type: 'addField',
+        field: {
+          name,
+          type: 'recipe',
+          scope,
+          selectors: [],
+          optional: patch.optional ?? false,
+          key: false,
+          ...(patch.recipe ? { recipe: patch.recipe } : {}),
+          ...(patch.overrideUrl ? { overrideUrl: patch.overrideUrl } : {}),
+          ...(patch.vars ? { vars: patch.vars } : {}),
+          ...(patch.delayMs !== undefined && patch.delayMs !== null && patch.delayMs > 0 ? { delayMs: patch.delayMs } : {}),
+          ...(patch.timeoutMs !== undefined && patch.timeoutMs !== null ? { timeoutMs: patch.timeoutMs } : {}),
+          count: null,
+          sample: null,
+        },
+      });
+      return;
+    }
     if (!this.current.selected) throw new Error('select an element first');
     if (this.current.proposal) throw new Error('finish the list setup first: accept or cancel it');
     // The target table: the form's, else the one the selection was computed for. It becomes active.
@@ -3191,6 +3297,37 @@ export class RecorderController {
     const trimmed = text.trim();
     if (!trimmed) return { kind: 'inspect.countResult', count: 0, error: 'type a selector' };
     const candidate = parseSelector(trimmed);
+    const varNames = templateVariables(candidate.value);
+    if (varNames.length > 0) {
+      for (const name of varNames) {
+        const decl = this.draft.vars.find((v) => v.name === name);
+        if (!decl) {
+          return { kind: 'inspect.countResult', count: 0, error: `Undeclared variable {${name}} cannot be used in a target selector.` };
+        }
+        if (decl.secret) {
+          return { kind: 'inspect.countResult', count: 0, error: `Secret variable {${name}} cannot be used in a target selector.` };
+        }
+        if (decl.type === 'path') {
+          return { kind: 'inspect.countResult', count: 0, error: `Path variable {${name}} cannot be used in a target selector.` };
+        }
+        if (!decl.value) {
+          return {
+            kind: 'inspect.countResult',
+            count: 0,
+            warning: `Set a test value for {${name}} in Variables to preview matches · Use still saves it.`,
+          };
+        }
+      }
+      const recipeVars = this.draft.vars.map((v) => ({ name: v.name, type: (v.type ?? 'string') as 'string' | 'path', ...(v.secret ? { secret: true } : {}), ...(v.raw ? { raw: true } : {}), ...(v.value ? { default: v.value } : {}) }));
+      const values = Object.fromEntries(this.draft.vars.map((v) => [v.name, v.value]));
+      try {
+        const interpolated = interpolateSelector(bare(candidate), recipeVars, values);
+        const matched = (await this.session.resolve(interpolated)).length;
+        return { kind: 'inspect.countResult', count: matched, evaluated: interpolated.value };
+      } catch (error) {
+        return { kind: 'inspect.countResult', count: 0, error: `invalid selector: ${(error as Error).message.split('\n')[0]}` };
+      }
+    }
     try {
       return { kind: 'inspect.countResult', count: (await this.session.resolve(bare(candidate))).length };
     } catch (error) {
@@ -3539,9 +3676,91 @@ export class RecorderController {
   // Test run and save --------------------------------------------------------
 
   /** Extract all tables and settle captures for page 1 on the current page. */
-  private async extractAndCapture(recipe: Recipe, started: Date): Promise<TestResults> {
+  private async extractAndCapture(recipe: Recipe, started: Date, mode: 'quick' | 'full' = 'quick'): Promise<TestResults> {
+    const SUB_RECIPE_PREVIEW_LIMIT = 3;
     const extracted = (await extractPage(this.raw, recipe, { pageUrl: this.current.url, page: 1, hover: false, frameTimeoutMs: this.opts.timeoutMs ?? 30_000 })).tables;
     const recipeTables = tablesOf(recipe);
+    const parentVars = Object.fromEntries(this.draft.vars.map((v) => [v.name, v.value]));
+    let sampledCount = 0;
+    let detailSession: Session | undefined;
+
+    const quickLabel = (field: Recipe['fields'] extends (infer F)[] | undefined ? F : never, row: Record<string, unknown>): string => {
+      const target = field.recipe ?? '';
+      let url: string | undefined;
+      if (field.overrideUrl === 'element' && typeof row[field.name] === 'string') url = row[field.name] as string;
+      else if (field.overrideUrl && typeof field.overrideUrl === 'object' && typeof row[field.overrideUrl.field] === 'string') {
+        url = row[field.overrideUrl.field] as string;
+      }
+      return url ? `→ ${target} (URL: ${url})` : `→ ${target}`;
+    };
+
+    try {
+      for (let t = 0; t < extracted.length; t++) {
+        const extraction = extracted[t]!;
+        const table = recipeTables[t];
+        if (!table) continue;
+        const recipeFields = table.fields.filter((f) => f.type === 'recipe');
+        if (recipeFields.length === 0) continue;
+
+        for (let rIdx = 0; rIdx < extraction.rows.length; rIdx++) {
+          const row = extraction.rows[rIdx]!;
+          for (const field of recipeFields) {
+            if (mode === 'quick' || rIdx >= SUB_RECIPE_PREVIEW_LIMIT || !this.opts.browser) {
+              row[field.name] = quickLabel(field, row);
+              continue;
+            }
+            sampledCount = Math.max(sampledCount, rIdx + 1);
+            try {
+              const childRecipe = await this.opts.storage.load(field.recipe!);
+              let overrideUrl: string | undefined;
+              if (field.overrideUrl === 'element' && typeof row[field.name] === 'string') overrideUrl = row[field.name] as string;
+              else if (field.overrideUrl && typeof field.overrideUrl === 'object' && typeof row[field.overrideUrl.field] === 'string') {
+                overrideUrl = row[field.overrideUrl.field] as string;
+              }
+              const childVars: Record<string, string> = {};
+              if (field.vars) {
+                for (const [k, b] of Object.entries(field.vars)) {
+                  if (typeof b === 'string') childVars[k] = b;
+                  else if ('var' in b && parentVars[b.var] !== undefined) childVars[k] = parentVars[b.var]!;
+                  else if ('field' in b && row[b.field] !== null && row[b.field] !== undefined) childVars[k] = String(row[b.field]);
+                }
+              }
+              if (!detailSession || detailSession.isClosed()) {
+                detailSession = await this.opts.browser.open(this.opts.profileDir ?? '/tmp/webscoop-preview');
+              }
+              const tableRows = new Map<string, Row[]>();
+              const childEmitter = new RunEmitter();
+              childEmitter.on('row.emitted', (e) => {
+                const list = tableRows.get(e.table) ?? [];
+                list.push(e.row);
+                tableRows.set(e.table, list);
+              });
+              const res = await runRecipe({
+                recipe: childRecipe,
+                browser: this.opts.browser,
+                profileDir: this.opts.profileDir ?? '/tmp/webscoop-preview',
+                vars: childVars,
+                timeoutMs: field.timeoutMs ?? this.opts.timeoutMs ?? 30_000,
+                emitter: childEmitter,
+                healing: { enabled: true, writeBack: false },
+                loadRecipe: async (n) => this.opts.storage.load(n).catch(() => null),
+                ...(overrideUrl ? { overrideUrl } : {}),
+                existingSession: detailSession,
+                callStack: [recipe.name],
+              });
+              row[field.name] = res.ok ? shapeSubRecipeOutput(childRecipe, tableRows) : null;
+            } catch {
+              row[field.name] = null;
+            }
+          }
+        }
+      }
+    } finally {
+      if (detailSession && !detailSession.isClosed()) {
+        await detailSession.close().catch(() => {});
+      }
+    }
+
     const results: TestResults = {
       tables: extracted.map((extraction, t): TestTable => {
         const causes = new Set(extraction.dropped.flatMap((d) => d.fields));
@@ -3574,6 +3793,8 @@ export class RecorderController {
       captures: recipe.captures ? await this.testCaptures(recipe.captures) : [],
       durationMs: Math.max(0, this.now().getTime() - started.getTime()),
       warnings: extracted.flatMap((e) => e.warnings),
+      mode,
+      ...(sampledCount > 0 ? { subRecipeSampled: sampledCount } : {}),
     };
     return results;
   }
@@ -3610,7 +3831,7 @@ export class RecorderController {
           error: validated.errors.map((e) => `${e.path}: ${e.message}`).join('\n'),
         };
       } else {
-        results = await this.extractAndCapture(validated.recipe, started);
+        results = await this.extractAndCapture(validated.recipe, started, 'quick');
       }
       this.current = { ...this.current, test: results };
       const failed = results.tables.filter((t) => t.error);
@@ -3754,7 +3975,7 @@ export class RecorderController {
       );
 
       if (abort.signal.aborted) throw new RunFailure('aborted', 'run was interrupted');
-      results = await this.extractAndCapture(recipe, started);
+      results = await this.extractAndCapture(recipe, started, 'full');
       await this.recount();
       const durationMs = Math.max(0, this.now().getTime() - startedAt);
       progress = { ...progress, status: 'done', durationMs };
@@ -3838,6 +4059,10 @@ export class RecorderController {
     const validated = validateRecipe(draftToRecipe(this.draft));
     if (errors.length > 0 || !validated.ok) {
       return { kind: 'save.result', ok: false, errors, state: this.current };
+    }
+    const graphErrors = await validateRecipeGraph(validated.recipe, (n) => this.opts.storage.load(n).catch(() => null));
+    if (graphErrors.length > 0) {
+      return { kind: 'save.result', ok: false, errors: graphErrors.map((e) => ({ path: e.path, message: e.message })), state: this.current };
     }
     await this.opts.storage.save(validated.recipe);
     this.apply({ type: 'markSaved' });

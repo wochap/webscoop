@@ -11,13 +11,13 @@ import { applyPromotions } from './healing/apply';
 import type { Promotion } from './healing/promote';
 import { targetName, type HealTarget, type Resolution, type Resolver } from './healing/types';
 import { TimeoutError, type BrowserPort, type ElementRef, type FilePort, type LifecyclePort, type LlmPort, type NotifyPort, type OpenOptions, type SavedDownload, type Session } from './ports';
-import type { AgentSubmit, Fingerprint, Recipe, SelectorCandidate } from './recipe/schema';
+import { DEFAULT_MAX_SUB_RECIPE_DEPTH, type AgentSubmit, type Fingerprint, type Recipe, type RecipeTable, type SelectorCandidate } from './recipe/schema';
 import { paginationOf } from './recipe/sequence';
 import { tablesOf } from './recipe/tables';
 import { createStrategy } from './pagination/strategies';
 import { DEFAULT_PAGE_CAP, PaginationInputError, type PageStrategy } from './pagination/types';
 import { quietly, SequenceRun, type RunStateName } from './sequence';
-import { fillText, MissingVariableError } from './template';
+import { fillText, interpolateSelectors, MissingVariableError } from './template';
 
 export type RunState = RunStateName;
 
@@ -104,6 +104,16 @@ export interface RunOptions {
    * instead of it being closed; its popups still close.
    */
   handoff?: (failure: RunFailure, guard: GuardMatch | null) => ((session: Session) => void) | null;
+  /** Resolve stored sub-recipes by name for `type: "recipe"` fields. */
+  loadRecipe?: (name: string) => Promise<Recipe | null>;
+  /** Override the recipe's starting URL (bypasses URL template expansion and URL-only variable checks). */
+  overrideUrl?: string;
+  /** Reuse an already-open browser session (for nested sub-recipe runs; not closed on exit). */
+  existingSession?: Session;
+  /** Active recipe call stack for cycle and depth checks in nested sub-recipe runs. */
+  callStack?: readonly string[];
+  /** Maximum nested sub-recipe call depth. Default `DEFAULT_MAX_SUB_RECIPE_DEPTH` (5). */
+  maxDepth?: number;
 }
 
 export interface FlowOptions {
@@ -312,6 +322,7 @@ export class Runner {
     };
     let opened = false;
     let session: Session | undefined;
+    let detailSession: Session | undefined;
     let windows: RunWindows | undefined;
     let closing: Promise<void> | undefined;
     /** The guard the run is paused on, from its raise until it clears. */
@@ -319,11 +330,18 @@ export class Runner {
     const offRaised = this.emitter.on('guard.raised', (e) => (pausedOn = { kind: e.kind, reason: e.reason }));
     const offCleared = this.emitter.on('guard.cleared', () => (pausedOn = null));
     const closeSession = (receiver?: (session: Session) => void): Promise<void> => {
-      if (!session) return Promise.resolve();
+      if (!session && !detailSession) return Promise.resolve();
       return (closing ??= (async () => {
+        if (detailSession && !detailSession.isClosed()) {
+          await detailSession.close().catch(() => {});
+        }
         await windows?.close();
-        if (receiver && !session!.isClosed()) receiver(session!);
-        else await session!.close().catch(() => {});
+        // Do not close a session borrowed from a parent run.
+        if (this.opts.existingSession) return;
+        if (session) {
+          if (receiver && !session.isClosed()) receiver(session);
+          else await session.close().catch(() => {});
+        }
       })());
     };
     const onAbort = () => void closeSession();
@@ -331,14 +349,28 @@ export class Runner {
 
     try {
       if (signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+      const stack = this.opts.callStack ?? [];
+      const maxDepth = this.opts.maxDepth ?? DEFAULT_MAX_SUB_RECIPE_DEPTH;
+      const cycleIdx = stack.indexOf(recipe.name);
+      if (cycleIdx !== -1) {
+        const cycle = [...stack.slice(cycleIdx), recipe.name].join(' -> ');
+        throw new RunFailure('invalid-input', `cyclic sub-recipe reference: ${cycle}`);
+      }
+      if (stack.length > maxDepth) {
+        const chain = [...stack, recipe.name].join(' -> ');
+        throw new RunFailure('invalid-input', `sub-recipe nesting depth exceeded maximum of ${maxDepth}: ${chain}`);
+      }
+
       const pagination = paginationOf(recipe);
       let strategy: PageStrategy;
       try {
-        strategy = createStrategy(recipe, pagination, this.opts.vars);
-        // Fill values need their variables too; a missing one fails before the browser opens.
+        strategy = createStrategy(recipe, pagination, this.opts.vars, this.opts.overrideUrl);
+        // Step values, agent goals, and parameterized step target selectors need their variables too.
         for (const flow of recipe.flows) for (const step of flow.steps) {
+          if (step.disabled) continue;
           if ((step.kind === 'fill' || step.kind === 'download' || step.kind === 'agent') && step.value) fillText(step.value, recipe.vars, this.opts.vars);
           if (step.kind === 'agent' && step.goal) fillText(step.goal, recipe.vars, this.opts.vars);
+          if (step.target) interpolateSelectors(step.target.selectors, recipe.vars, this.opts.vars);
         }
       } catch (error) {
         if (error instanceof MissingVariableError || error instanceof PaginationInputError) {
@@ -349,22 +381,26 @@ export class Runner {
 
       this.transition('opening');
       const lifecycle = this.opts.lifecycle;
-      if (lifecycle?.beforeLaunch) await quietly(() => lifecycle.beforeLaunch!());
       const launchArgs = lifecycle?.extraArgs ?? [];
       const openOptions =
         launchArgs.length > 0 ? { ...this.opts.openOptions, args: [...(this.opts.openOptions?.args ?? []), ...launchArgs] } : this.opts.openOptions;
-      session = await browser.open(profileDir, openOptions);
-      opened = true;
+      if (this.opts.existingSession) {
+        session = this.opts.existingSession;
+      } else {
+        if (lifecycle?.beforeLaunch) await quietly(() => lifecycle.beforeLaunch!());
+        session = await browser.open(profileDir, openOptions);
+        opened = true;
+      }
       const live = session;
       windows = new RunWindows(live);
       live.onDownload((d) => untaken.set(d.id, downloadReport(d, currentPage, null)));
       // Listen before the recipe URL opens, so requests of the first load count.
       if (captures.size > 0) live.onRequest((event) => captures.handle(event));
-      const pid = lifecycle?.browserPid ? await lifecycle.browserPid().catch(() => undefined) : undefined;
-      this.emitter.emit('browser.started', pid !== undefined ? { pid } : {});
+      const pid = !this.opts.existingSession && lifecycle?.browserPid ? await lifecycle.browserPid().catch(() => undefined) : undefined;
+      if (!this.opts.existingSession) this.emitter.emit('browser.started', pid !== undefined ? { pid } : {});
       if (signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
       // Window manager rules can match the initial title; the first navigation replaces it.
-      await quietly(() => live.setTitle(WINDOW_TITLE));
+      if (!this.opts.existingSession) await quietly(() => live.setTitle(WINDOW_TITLE));
       this.emitter.emit('run.start', { recipe: recipe.name, url: strategy.url, profileDir, at: report.startedAt });
 
       const healing = this.opts.healing ?? { enabled: true, writeBack: true };
@@ -374,6 +410,161 @@ export class Runner {
       const resolvers = (healing.resolvers ?? []).filter((r) => !r.recipeGated || recipe.healing.llm);
       const guardOpts = this.opts.guards;
       const cap = this.opts.pagination?.cap ?? DEFAULT_PAGE_CAP;
+
+      const loadedSubRecipes = new Map<string, Recipe>();
+      const fieldInvocations = new Map<string, number>();
+      const nextStack = [...stack, recipe.name];
+      const enrichSubRecipes = async (
+        table: RecipeTable,
+        keptRows: Row[],
+        page: number,
+      ): Promise<{ kept: Row[]; droppedCount: number; warnings: string[] }> => {
+        const recipeFields = table.fields.filter((f) => f.type === 'recipe');
+        if (recipeFields.length === 0 || keptRows.length === 0) {
+          return { kept: keptRows, droppedCount: 0, warnings: [] };
+        }
+        const out: Row[] = [];
+        let droppedCount = 0;
+        const warnings: string[] = [];
+
+        for (const [rowIdx, row] of keptRows.entries()) {
+          let dropRow = false;
+          for (const field of recipeFields) {
+            if (signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+            const targetName = field.recipe!;
+            let childRecipe = loadedSubRecipes.get(targetName);
+            if (!childRecipe) {
+              if (!this.opts.loadRecipe) {
+                throw new RunFailure('invalid-input', `cannot resolve sub-recipe "${targetName}": no recipe loader configured`);
+              }
+              const loaded = await this.opts.loadRecipe(targetName);
+              if (!loaded) {
+                throw new RunFailure('invalid-input', `recipe field "${field.name}" references missing sub-recipe "${targetName}"`);
+              }
+              childRecipe = loaded;
+              loadedSubRecipes.set(targetName, childRecipe);
+            }
+
+            let resolvedOverrideUrl: string | undefined;
+            if (field.overrideUrl === 'element') {
+              const rawUrl = row[field.name];
+              if (typeof rawUrl === 'string' && rawUrl.trim() !== '') resolvedOverrideUrl = rawUrl;
+            } else if (field.overrideUrl && typeof field.overrideUrl === 'object') {
+              const sibling = row[field.overrideUrl.field];
+              if (typeof sibling === 'string' && sibling.trim() !== '') resolvedOverrideUrl = sibling;
+            }
+            if (field.overrideUrl !== undefined && !resolvedOverrideUrl) {
+              if (field.optional) {
+                row[field.name] = null;
+                continue;
+              }
+              dropRow = true;
+              warnings.push(`dropped row ${rowIdx} on page ${page}: required recipe field "${field.name}" has no URL to override`);
+              break;
+            }
+
+            const childVars: Record<string, string> = {};
+            if (field.vars) {
+              for (const [childVar, binding] of Object.entries(field.vars)) {
+                if (typeof binding === 'string') {
+                  childVars[childVar] = binding;
+                } else if ('var' in binding) {
+                  const val = this.opts.vars?.[binding.var] ?? recipe.vars.find((v) => v.name === binding.var)?.default;
+                  if (val !== undefined) childVars[childVar] = val;
+                } else if ('field' in binding) {
+                  const val = row[binding.field];
+                  if (val !== null && val !== undefined) childVars[childVar] = String(val);
+                }
+              }
+            }
+
+            const countKey = `${table.name}:${field.name}`;
+            const seenCount = fieldInvocations.get(countKey) ?? 0;
+            if (seenCount > 0 && (field.delayMs ?? 0) > 0) {
+              await delay(field.delayMs!, signal);
+            }
+            fieldInvocations.set(countKey, seenCount + 1);
+
+            if (!detailSession || detailSession.isClosed()) {
+              detailSession = await browser.open(profileDir, openOptions);
+            }
+
+            const invocationTimeout = field.timeoutMs ?? this.opts.timeoutMs ?? 30_000;
+            const childController = new AbortController();
+            let timedOut = false;
+            const onParentAbort = () => childController.abort();
+            signal?.addEventListener('abort', onParentAbort, { once: true });
+            const timeoutHandle = setTimeout(() => {
+              timedOut = true;
+              childController.abort();
+            }, invocationTimeout);
+
+            const tableRows = new Map<string, Row[]>();
+            const childEmitter = new RunEmitter();
+            childEmitter.on('row.emitted', (e) => {
+              let list = tableRows.get(e.table);
+              if (!list) {
+                list = [];
+                tableRows.set(e.table, list);
+              }
+              list.push(e.row);
+            });
+
+            let childResult: RunResult;
+            try {
+              childResult = await runRecipe({
+                recipe: childRecipe,
+                browser,
+                profileDir,
+                vars: childVars,
+                timeoutMs: invocationTimeout,
+                emitter: childEmitter,
+                signal: childController.signal,
+                ...(openOptions ? { openOptions } : {}),
+                ...(this.opts.now ? { now: this.opts.now } : {}),
+                ...(this.opts.files ? { files: this.opts.files } : {}),
+                healing: { enabled: healing.enabled, writeBack: false, resolvers: healing.resolvers },
+                ...(this.opts.guards ? { guards: this.opts.guards } : {}),
+                ...(this.opts.llmFor ? { llmFor: this.opts.llmFor } : {}),
+                ...(this.opts.submitPolicy ? { submitPolicy: this.opts.submitPolicy } : {}),
+                ...(this.opts.attention ? { attention: this.opts.attention } : {}),
+                ...(this.opts.loadRecipe ? { loadRecipe: this.opts.loadRecipe } : {}),
+                ...(resolvedOverrideUrl !== undefined ? { overrideUrl: resolvedOverrideUrl } : {}),
+                existingSession: detailSession,
+                callStack: nextStack,
+                maxDepth,
+              });
+            } finally {
+              clearTimeout(timeoutHandle);
+              signal?.removeEventListener('abort', onParentAbort);
+            }
+
+            if (signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+            if (!childResult.ok) {
+              // Graph cycle / depth errors abort the whole run loudly.
+              if (
+                childResult.reason === 'invalid-input' &&
+                (childResult.message.includes('cyclic sub-recipe') || childResult.message.includes('nesting depth exceeded'))
+              ) {
+                throw new RunFailure('invalid-input', childResult.message);
+              }
+              const why = timedOut ? `timed out after ${invocationTimeout} ms` : childResult.message;
+              if (field.optional) {
+                row[field.name] = null;
+                warnings.push(`optional recipe field "${field.name}" failed on page ${page} row ${rowIdx}: ${why}`);
+                continue;
+              }
+              dropRow = true;
+              warnings.push(`dropped row ${rowIdx} on page ${page}: required recipe field "${field.name}" failed: ${why}`);
+              break;
+            }
+            row[field.name] = shapeSubRecipeOutput(childRecipe, tableRows);
+          }
+          if (dropRow) droppedCount++;
+          else out.push(row);
+        }
+        return { kept: out, droppedCount, warnings };
+      };
 
       const program = new SequenceRun({
         recipe,
@@ -424,6 +615,7 @@ export class Runner {
           untaken.delete(download.id);
           saved(downloadReport(download, page, step));
         },
+        enrichSubRecipes,
       });
 
       const reason = await program.run();
@@ -518,6 +710,33 @@ function toFailure(error: unknown, signal: AbortSignal | undefined): RunFailure 
   if (error instanceof RunFailure) return error;
   if (error instanceof TimeoutError) return new RunFailure('timeout', error.message);
   return new RunFailure('error', error instanceof Error ? error.message : String(error));
+}
+
+/** Strip internal `_page`/`_index` metadata from a nested sub-recipe row. */
+function cleanSubRow(row: Row): Record<string, unknown> {
+  const { _page: _p, _index: _i, ...rest } = row;
+  return rest;
+}
+
+/**
+ * Shape a child recipe's extracted table rows into the value attached to a parent `type: "recipe"` field:
+ * - 1 table without `item` -> single object (or null if empty)
+ * - 1 table with `item` -> array of row objects
+ * - multiple tables -> object keyed by table name
+ */
+export function shapeSubRecipeOutput(child: Recipe, tableRows: ReadonlyMap<string, Row[]>): unknown {
+  const tables = tablesOf(child);
+  if (tables.length === 1) {
+    const t = tables[0]!;
+    const rows = (tableRows.get(t.name) ?? []).map(cleanSubRow);
+    return t.item ? rows : (rows[0] ?? null);
+  }
+  const out: Record<string, unknown> = {};
+  for (const t of tables) {
+    const rows = (tableRows.get(t.name) ?? []).map(cleanSubRow);
+    out[t.name] = t.item ? rows : (rows[0] ?? null);
+  }
+  return out;
 }
 
 /** Convenience wrapper: build a runner and execute it. */

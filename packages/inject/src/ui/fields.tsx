@@ -1,5 +1,5 @@
 import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { currentTable, defaultAttr, FIELD_TYPES, flowsBefore, type DraftField, type DraftItem, type FieldOptions, type FieldPatch, type FrameTarget } from '@webscoop/core/page';
+import { currentTable, defaultAttr, FIELD_TYPES, flowsBefore, type AvailableRecipe, type DraftField, type DraftItem, type FieldOptions, type FieldPatch, type FrameTarget } from '@webscoop/core/page';
 import { selectorChain } from '../chain';
 import { useActions, useSnapshot } from './context';
 import { dropIndex, lineClass, rowHeader, useDragList, type DragRowState } from './drag';
@@ -22,6 +22,7 @@ export const FIELD_TYPE_TAGS: Record<FieldType, { glyph: ReactNode; example: str
   date: { glyph: '◷', example: '2026-09-28' },
   html: { glyph: '<>', example: '<b>…</b>' },
   markdown: { glyph: 'M↓', example: '**Blue** shirt' },
+  recipe: { glyph: <Icon name="flow-arrow" size={11} />, example: '{ details }' },
 };
 
 const TYPE_OPTIONS: DropdownOption<FieldType>[] = FIELD_TYPES.map((t) => ({ value: t, glyph: FIELD_TYPE_TAGS[t].glyph, name: t, hint: FIELD_TYPE_TAGS[t].example }));
@@ -170,7 +171,495 @@ function NameField({ field, index }: { field: DraftField; index: number }) {
   );
 }
 
-export function FieldRow({
+export const SHAPE_BADGE: Record<AvailableRecipe['shape'], string> = {
+  object: '{ object }',
+  list: '[ list ]',
+  tables: '{ tables }',
+};
+
+type VarBinding = NonNullable<DraftField['vars']>[string];
+
+function SubRecipeFieldRow({
+  field,
+  index,
+  focused,
+  repicking,
+  editLocked = false,
+  onFocus,
+  drag,
+}: {
+  field: DraftField;
+  index: number;
+  focused: boolean;
+  repicking: boolean;
+  editLocked?: boolean;
+  onFocus: () => void;
+  drag: { props: Omit<HTMLAttributes<HTMLDivElement>, 'className'>; state: DragRowState };
+}) {
+  const actions = useActions();
+  const host = useSnapshot().host;
+  const draft = host?.draft;
+  const available = host?.availableRecipes ?? [];
+  const table = draft ? currentTable(draft) : null;
+  const siblingFields = (table?.fields ?? []).filter((f) => f.type !== 'recipe' && f.name !== field.name);
+  const urlSiblings = [...siblingFields.filter((f) => f.type === 'url'), ...siblingFields.filter((f) => f.type !== 'url')];
+  const parentVars = draft?.vars ?? [];
+
+  const [expanded, setExpanded] = useState(!field.recipe);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState('');
+
+  // Local editor state synced when opening
+  const [name, setName] = useState(field.name);
+  const [recipeName, setRecipeName] = useState(field.recipe ?? '');
+  const [overrideOn, setOverrideOn] = useState(field.overrideUrl !== undefined);
+  const [overrideKind, setOverrideKind] = useState<'field' | 'element'>(field.overrideUrl === 'element' ? 'element' : 'field');
+  const [overrideField, setOverrideField] = useState(
+    field.overrideUrl && typeof field.overrideUrl === 'object' ? field.overrideUrl.field : (urlSiblings[0]?.name ?? ''),
+  );
+  const [varsMap, setVarsMap] = useState<Record<string, VarBinding>>(field.vars ?? {});
+  const [optional, setOptional] = useState(field.optional);
+  const [delayMs, setDelayMs] = useState(field.delayMs ? String(field.delayMs) : '');
+  const [timeoutMs, setTimeoutMs] = useState(field.timeoutMs ? String(field.timeoutMs) : '');
+
+  useEffect(() => {
+    setName(field.name);
+    setRecipeName(field.recipe ?? '');
+    setOverrideOn(field.overrideUrl !== undefined);
+    setOverrideKind(field.overrideUrl === 'element' ? 'element' : 'field');
+    setOverrideField(field.overrideUrl && typeof field.overrideUrl === 'object' ? field.overrideUrl.field : (urlSiblings[0]?.name ?? ''));
+    setVarsMap(field.vars ?? {});
+    setOptional(field.optional);
+    setDelayMs(field.delayMs ? String(field.delayMs) : '');
+    setTimeoutMs(field.timeoutMs ? String(field.timeoutMs) : '');
+  }, [field.name, field.recipe, field.overrideUrl, field.vars, field.optional, field.delayMs, field.timeoutMs]);
+
+  const targetMeta = available.find((r) => r.name === (expanded ? recipeName : field.recipe));
+  const missingVars = (targetMeta?.vars ?? []).filter((v) => {
+    if ((expanded ? overrideOn : field.overrideUrl !== undefined) && v.urlOnly) return false;
+    const bound = (expanded ? varsMap : (field.vars ?? {}))[v.name];
+    if (bound !== undefined && bound !== '') return false;
+    return v.default === undefined;
+  });
+
+  const commit = () => {
+    const cleanedVars: Record<string, VarBinding> = {};
+    for (const [k, v] of Object.entries(varsMap)) {
+      if (typeof v === 'string' && v === '') continue;
+      if (typeof v === 'object' && 'field' in v && !v.field) continue;
+      if (typeof v === 'object' && 'var' in v && !v.var) continue;
+      cleanedVars[k] = v;
+    }
+    const parsedDelay = delayMs.trim() ? Math.max(0, Number.parseInt(delayMs, 10) || 0) : 0;
+    const parsedTimeout = timeoutMs.trim() ? Math.max(1, Number.parseInt(timeoutMs, 10) || 0) : null;
+    const nextOverride = overrideOn
+      ? overrideKind === 'element'
+        ? ('element' as const)
+        : overrideField
+          ? { field: overrideField }
+          : null
+      : null;
+
+    void actions.send({
+      kind: 'draft.updateField',
+      index,
+      patch: {
+        name: name.trim() || field.name,
+        recipe: recipeName || null,
+        overrideUrl: nextOverride,
+        vars: Object.keys(cleanedVars).length > 0 ? cleanedVars : null,
+        optional,
+        delayMs: parsedDelay,
+        timeoutMs: parsedTimeout,
+      },
+    });
+    setExpanded(false);
+    setPickerOpen(false);
+  };
+
+  const boundCount = Object.keys(field.vars ?? {}).length;
+  const overrideBadge =
+    field.overrideUrl === 'element'
+      ? 'URL ← picked href'
+      : field.overrideUrl && typeof field.overrideUrl === 'object'
+        ? `URL ← field: ${field.overrideUrl.field}`
+        : null;
+  const filteredRecipes = available.filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const selectedSibling = siblingFields.find((f) => f.name === overrideField);
+  const coverage = field.scope === 'item' ? field.coverage : null;
+
+  if (!expanded) {
+    return (
+      <div
+        {...drag.props}
+        className={`ws-field ws-field-subrecipe${focused ? ' ws-field-focused' : ''}${missingVars.length > 0 ? ' ws-field-subrecipe-err' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}`}
+        data-ws="field"
+        data-type="recipe"
+        data-name={field.name}
+        tabIndex={-1}
+        draggable
+        onFocus={onFocus}
+        onClick={onFocus}
+      >
+        <div className="ws-row ws-field-line1">
+          <span className="ws-handle" aria-hidden="true">
+            <Icon name="dots-six-vertical" size={12} />
+          </span>
+          <span className="ws-mono-sm ws-ellipsis" style={{ width: '66px', flex: 'none' }}>
+            {field.name}
+          </span>
+          <span className="ws-badge ws-badge-recipe" data-ws="field-type-badge">
+            <Icon name="flow-arrow" size={10} />
+            recipe
+          </span>
+          <span className="ws-subrecipe-name ws-spacer ws-ellipsis" onClick={() => !editLocked && setExpanded(true)} data-ws="field-subrecipe-target">
+            {field.recipe || 'Select recipe…'}
+          </span>
+          <button
+            type="button"
+            className="ws-icon-btn"
+            aria-label={`Edit sub-recipe ${field.name}`}
+            disabled={editLocked}
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded(true);
+            }}
+            data-ws="field-edit"
+          >
+            <Icon name="pencil-simple" size={11} />
+          </button>
+          <button
+            type="button"
+            className="ws-icon-btn ws-field-remove"
+            aria-label={`Remove field ${field.name}`}
+            onClick={() => void actions.send({ kind: 'draft.removeField', index })}
+            data-ws="field-remove"
+          >
+            <Icon name="x" size={11} />
+          </button>
+        </div>
+        <div className="ws-row ws-wrap ws-field-line2">
+          {overrideBadge ? (
+            <span className="ws-badge ws-badge-amber" data-ws="field-subrecipe-url-badge">
+              <Icon name="link-simple" size={10} />
+              {overrideBadge}
+            </span>
+          ) : (
+            <span className="ws-badge" data-ws="field-subrecipe-url-badge">
+              URL: child template
+            </span>
+          )}
+          {field.overrideUrl === 'element' && field.selectors[0] && (
+            <SelectorChip candidate={field.selectors[0]} level={field.scope === 'item' ? 'field' : 'page'} />
+          )}
+          {field.overrideUrl === 'element' && coverage && (
+            <span className="ws-coverage" data-partial={coverage.matched < coverage.total}>
+              {coverage.matched}/{coverage.total}
+            </span>
+          )}
+          {boundCount > 0 && <span className="ws-badge">{boundCount} var{boundCount === 1 ? '' : 's'}</span>}
+          {missingVars.length > 0 && (
+            <span className="ws-badge ws-fragile" data-ws="field-subrecipe-missing-vars">
+              {missingVars.length} var{missingVars.length === 1 ? '' : 's'} missing
+            </span>
+          )}
+          <span className="ws-spacer" />
+          {field.optional && <span className="ws-badge ws-badge-recipe">opt</span>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ws-col ws-subrecipe-editor" data-ws="field-subrecipe-editor" data-name={field.name}>
+      <div className="ws-row">
+        <input
+          className="ws-input ws-input-sm ws-mono-sm ws-spacer"
+          value={name}
+          aria-label="Field name"
+          onChange={(e) => setName(e.target.value)}
+          data-ws="field-subrecipe-name"
+        />
+        <span className="ws-badge ws-badge-recipe">
+          <Icon name="flow-arrow" size={10} />
+          recipe
+        </span>
+      </div>
+
+      {/* Target recipe picker */}
+      <div className="ws-col">
+        <div className="ws-row">
+          <span className="ws-meta" style={{ width: '52px' }}>recipe</span>
+          <button
+            type="button"
+            className="ws-btn ws-btn-sm ws-spacer ws-row ws-row-between"
+            onClick={() => setPickerOpen((o) => !o)}
+            data-ws="field-subrecipe-picker-btn"
+          >
+            <span className="ws-mono-sm ws-ellipsis">{recipeName || 'Select recipe…'}</span>
+            {targetMeta && <span className="ws-meta ws-mono-sm">{SHAPE_BADGE[targetMeta.shape]}</span>}
+          </button>
+        </div>
+        {pickerOpen && (
+          <div className="ws-col ws-subrecipe-dropdown" data-ws="field-subrecipe-dropdown">
+            <input
+              className="ws-input ws-input-sm"
+              placeholder="Search recipes…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              data-ws="field-subrecipe-search"
+            />
+            {filteredRecipes.length === 0 && <span className="ws-meta">No stored recipes found.</span>}
+            {filteredRecipes.map((r) => (
+              <button
+                key={r.name}
+                type="button"
+                className={`ws-row ws-row-between ws-subrecipe-option${r.name === recipeName ? ' ws-selected' : ''}`}
+                disabled={r.createsCycle}
+                title={r.createsCycle ? `${r.cyclePath ?? r.name} creates a cycle and cannot be selected.` : r.url}
+                onClick={() => {
+                  setRecipeName(r.name);
+                  setPickerOpen(false);
+                }}
+                data-ws="field-subrecipe-option"
+                data-recipe={r.name}
+                data-cycle={r.createsCycle || undefined}
+              >
+                <span className="ws-mono-sm">{r.name}</span>
+                {r.createsCycle ? (
+                  <span className="ws-badge ws-fragile">Creates cycle</span>
+                ) : (
+                  <span className="ws-meta ws-mono-sm">{SHAPE_BADGE[r.shape]}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Explicit URL Override card */}
+      <div className={`ws-col ${overrideOn ? 'ws-amber-card' : 'ws-neutral-card'}`} data-ws="field-subrecipe-override-card" data-active={overrideOn || undefined}>
+        <div className="ws-row ws-row-between">
+          <span className="ws-row">
+            <Toggle on={overrideOn} onChange={setOverrideOn} label="Override child URL" testId="field-subrecipe-override-toggle" />
+            <span className="ws-title-sm">Override child URL</span>
+          </span>
+          <span className={`ws-mono-sm ${overrideOn ? 'ws-amber-text' : 'ws-meta'}`}>
+            {overrideOn ? 'ACTIVE' : 'USING CHILD TEMPLATE'}
+          </span>
+        </div>
+
+        {targetMeta && (
+          <div className="ws-col ws-subrecipe-url-preview">
+            {overrideOn && <span className="ws-amber-text">Child URL template overridden</span>}
+            <span className={`ws-mono-sm ws-ellipsis${overrideOn ? ' ws-strike' : ''}`}>{targetMeta.url}</span>
+          </div>
+        )}
+
+        {overrideOn && (
+          <>
+            <div className="ws-row">
+              <span className="ws-meta" style={{ width: '48px' }}>source</span>
+              <div className="ws-seg">
+                <button
+                  type="button"
+                  aria-pressed={overrideKind === 'field'}
+                  onClick={() => setOverrideKind('field')}
+                  data-ws="field-subrecipe-source-field"
+                >
+                  Sibling field
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={overrideKind === 'element'}
+                  onClick={() => setOverrideKind('element')}
+                  data-ws="field-subrecipe-source-element"
+                >
+                  Picked element
+                </button>
+              </div>
+            </div>
+
+            {overrideKind === 'field' ? (
+              <div className="ws-col">
+                <div className="ws-row">
+                  <span className="ws-meta" style={{ width: '48px' }}>field</span>
+                  <select
+                    className="ws-input ws-input-sm ws-mono-sm ws-spacer"
+                    value={overrideField}
+                    onChange={(e) => setOverrideField(e.target.value)}
+                    data-ws="field-subrecipe-override-field"
+                  >
+                    <option value="">Select field…</option>
+                    {urlSiblings.map((f) => (
+                      <option key={f.name} value={f.name}>
+                        {f.name} ({f.type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {selectedSibling?.sample && (
+                  <span className="ws-meta ws-mono-sm ws-ellipsis">Row 1 → {selectedSibling.sample}</span>
+                )}
+              </div>
+            ) : (
+              <div className="ws-col">
+                <div className="ws-row ws-row-between">
+                  {field.selectors[0] ? (
+                    <SelectorChip candidate={field.selectors[0]} level={field.scope === 'item' ? 'field' : 'page'} />
+                  ) : (
+                    <span className="ws-meta">No element picked yet</span>
+                  )}
+                  <button
+                    type="button"
+                    className="ws-btn ws-btn-sm"
+                    onClick={() => {
+                      void actions.send({ kind: 'draft.repickTarget', target: 'field', index });
+                      actions.startPicking();
+                    }}
+                    data-ws="field-subrecipe-pick-element"
+                  >
+                    <Icon name="crosshair-simple" size={11} />
+                    {repicking ? 'Picking…' : 'Pick element'}
+                  </button>
+                </div>
+                {coverage && (
+                  <span className="ws-meta ws-mono-sm">
+                    {coverage.matched}/{coverage.total} rows have href{field.sample ? ` · ${field.sample}` : ''}
+                  </span>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Variables mapping table */}
+      {targetMeta && targetMeta.vars.length > 0 && (
+        <div className="ws-col" data-ws="field-subrecipe-vars">
+          <span className="ws-meta">Variables</span>
+          <div className="ws-col ws-subrecipe-vars-box">
+            {targetMeta.vars.map((v) => {
+              if (overrideOn && v.urlOnly) {
+                return (
+                  <div key={v.name} className="ws-row ws-subrecipe-var-skipped">
+                    <span className="ws-mono-sm" style={{ width: '64px' }}>{v.name}</span>
+                    <span className="ws-meta">skipped · URL overridden</span>
+                  </div>
+                );
+              }
+              const binding = varsMap[v.name];
+              const sourceKind: 'field' | 'var' | 'static' =
+                binding && typeof binding === 'object' ? ('field' in binding ? 'field' : 'var') : 'static';
+              const isMissing = missingVars.some((m) => m.name === v.name);
+              return (
+                <div key={v.name} className="ws-row" data-ws="field-subrecipe-var-row" data-var={v.name}>
+                  <span className={`ws-mono-sm${isMissing ? ' ws-error' : ''}`} style={{ width: '64px' }}>
+                    {v.name}
+                    {isMissing ? ' *' : ''}
+                  </span>
+                  <select
+                    className="ws-input ws-input-sm"
+                    style={{ width: '64px' }}
+                    value={sourceKind}
+                    onChange={(e) => {
+                      const k = e.target.value as 'field' | 'var' | 'static';
+                      setVarsMap((prev) => ({
+                        ...prev,
+                        [v.name]: k === 'field' ? { field: siblingFields[0]?.name ?? '' } : k === 'var' ? { var: parentVars[0]?.name ?? '' } : '',
+                      }));
+                    }}
+                  >
+                    <option value="field">Field</option>
+                    <option value="var">Var</option>
+                    <option value="static">Static</option>
+                  </select>
+                  {sourceKind === 'field' ? (
+                    <select
+                      className={`ws-input ws-input-sm ws-mono-sm ws-spacer${isMissing ? ' ws-invalid' : ''}`}
+                      value={binding && typeof binding === 'object' && 'field' in binding ? binding.field : ''}
+                      onChange={(e) => setVarsMap((prev) => ({ ...prev, [v.name]: { field: e.target.value } }))}
+                    >
+                      <option value="">Select field…</option>
+                      {siblingFields.map((f) => (
+                        <option key={f.name} value={f.name}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : sourceKind === 'var' ? (
+                    <select
+                      className={`ws-input ws-input-sm ws-mono-sm ws-spacer${isMissing ? ' ws-invalid' : ''}`}
+                      value={binding && typeof binding === 'object' && 'var' in binding ? binding.var : ''}
+                      onChange={(e) => setVarsMap((prev) => ({ ...prev, [v.name]: { var: e.target.value } }))}
+                    >
+                      <option value="">Select var…</option>
+                      {parentVars.map((pv) => (
+                        <option key={pv.name} value={pv.name}>
+                          {`{${pv.name}}`}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className={`ws-input ws-input-sm ws-mono-sm ws-spacer${isMissing ? ' ws-invalid' : ''}`}
+                      value={typeof binding === 'string' ? binding : ''}
+                      placeholder={v.default !== undefined ? `default: ${v.default}` : 'value'}
+                      onChange={(e) => setVarsMap((prev) => ({ ...prev, [v.name]: e.target.value }))}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            {!overrideOn && missingVars.length > 0 && (
+              <span className="ws-error">Required by child recipe unless Override URL is enabled.</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Options */}
+      <div className="ws-row ws-wrap">
+        <span className="ws-row">
+          <Toggle on={optional} onChange={setOptional} label="Optional" testId="field-subrecipe-optional" />
+          <span className="ws-meta">optional</span>
+        </span>
+        <span className="ws-meta">delay</span>
+        <input
+          className="ws-input ws-input-sm ws-mono-sm"
+          style={{ width: '54px' }}
+          value={delayMs}
+          placeholder="0"
+          aria-label="Delay in milliseconds"
+          onChange={(e) => setDelayMs(e.target.value)}
+          data-ws="field-subrecipe-delay"
+        />
+        <span className="ws-meta">timeout</span>
+        <input
+          className="ws-input ws-input-sm ws-mono-sm"
+          style={{ width: '58px' }}
+          value={timeoutMs}
+          placeholder="auto"
+          aria-label="Timeout in milliseconds"
+          onChange={(e) => setTimeoutMs(e.target.value)}
+          data-ws="field-subrecipe-timeout"
+        />
+      </div>
+
+      <div className="ws-row">
+        <span className="ws-spacer" />
+        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => setExpanded(false)} data-ws="field-subrecipe-cancel">
+          Cancel
+        </button>
+        <button type="button" className="ws-btn ws-btn-outline ws-btn-sm" onClick={commit} data-ws="field-subrecipe-done">
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FieldRow({
   field,
   index,
   item = null,
@@ -373,22 +862,35 @@ export function FieldList({
   if (fields.length === 0) return <span className="ws-meta">No fields yet. Pick an element and add it as a field.</span>;
   return (
     <div className="ws-col" {...drag.containerProps}>
-      {fields.map((field, index) => (
-        <FieldRow
-          key={`${index}-${field.name}`}
-          field={field}
-          index={index}
-          item={item}
-          frame={frame}
-          focused={focused === index}
-          repicking={repick === index}
-          editing={editing === index}
-          editLocked={editLocked}
-          onFocus={() => onFocus(index)}
-          onEdit={() => onEdit(index)}
-          drag={drag.row(index)}
-        />
-      ))}
+      {fields.map((field, index) =>
+        field.type === 'recipe' ? (
+          <SubRecipeFieldRow
+            key={`${index}-${field.name}`}
+            field={field}
+            index={index}
+            focused={focused === index}
+            repicking={repick === index}
+            editLocked={editLocked}
+            onFocus={() => onFocus(index)}
+            drag={drag.row(index)}
+          />
+        ) : (
+          <FieldRow
+            key={`${index}-${field.name}`}
+            field={field}
+            index={index}
+            item={item}
+            frame={frame}
+            focused={focused === index}
+            repicking={repick === index}
+            editing={editing === index}
+            editLocked={editLocked}
+            onFocus={() => onFocus(index)}
+            onEdit={() => onEdit(index)}
+            drag={drag.row(index)}
+          />
+        ),
+      )}
     </div>
   );
 }

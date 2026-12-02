@@ -66,7 +66,7 @@ export function parseDate(raw: string): string | null {
 
 /** Attribute read by default when a field does not set `attr`. */
 export function defaultAttr(type: FieldType): string | undefined {
-  if (type === 'url') return 'href';
+  if (type === 'url' || type === 'recipe') return 'href';
   if (type === 'image') return 'src';
   return undefined;
 }

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { templateProblem, templateVariables } from '../template';
 import { RecipeSchema, type Recipe } from './schema';
+import { tablesOf } from './tables';
 
 export interface ValidationError {
   /** JSON path of the offending value, e.g. `$.fields[1].type`. */
@@ -30,12 +31,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Field checks within one table: unique names, one key at most, `item` scope only with an item block. */
-function fieldErrors(fields: unknown[], hasItem: boolean, at: (string | number)[], table?: string): ValidationError[] {
+/** Field checks within one table: unique names, one key at most, `item` scope only with an item block, and sub-recipe bindings. */
+function fieldErrors(
+  fields: unknown[],
+  hasItem: boolean,
+  at: (string | number)[],
+  declaredVars: ReadonlySet<string>,
+  table?: string,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   const seen = new Map<string, number>();
+  const fieldTypes = new Map<string, unknown>();
   const keys: number[] = [];
   const where = table === undefined ? 'the recipe has' : `table "${table}" has`;
+  fields.forEach((field, index) => {
+    if (!isRecord(field)) return;
+    if (typeof field.name === 'string' && !fieldTypes.has(field.name)) {
+      fieldTypes.set(field.name, field.type);
+    }
+  });
   fields.forEach((field, index) => {
     if (!isRecord(field)) return;
     const name = typeof field.name === 'string' ? field.name : `#${index}`;
@@ -56,6 +70,49 @@ function fieldErrors(fields: unknown[], hasItem: boolean, at: (string | number)[
       }
     }
     if (field.key === true) keys.push(index);
+
+    if (field.type === 'recipe') {
+      if (isRecord(field.overrideUrl) && typeof field.overrideUrl.field === 'string') {
+        const ref = field.overrideUrl.field;
+        if (!fieldTypes.has(ref)) {
+          errors.push({
+            path: jsonPath([...at, index, 'overrideUrl', 'field']),
+            message: `recipe field "${name}" references unknown sibling field "${ref}"`,
+          });
+        } else if (fieldTypes.get(ref) === 'recipe') {
+          errors.push({
+            path: jsonPath([...at, index, 'overrideUrl', 'field']),
+            message: `recipe field "${name}" cannot reference recipe field "${ref}"`,
+          });
+        }
+      }
+      if (isRecord(field.vars)) {
+        for (const [childVar, binding] of Object.entries(field.vars)) {
+          if (isRecord(binding) && typeof binding.field === 'string') {
+            const ref = binding.field;
+            if (!fieldTypes.has(ref)) {
+              errors.push({
+                path: jsonPath([...at, index, 'vars', childVar, 'field']),
+                message: `recipe field "${name}" var "${childVar}" references unknown sibling field "${ref}"`,
+              });
+            } else if (fieldTypes.get(ref) === 'recipe') {
+              errors.push({
+                path: jsonPath([...at, index, 'vars', childVar, 'field']),
+                message: `recipe field "${name}" var "${childVar}" cannot reference recipe field "${ref}"`,
+              });
+            }
+          } else if (isRecord(binding) && typeof binding.var === 'string') {
+            const ref = binding.var;
+            if (!declaredVars.has(ref)) {
+              errors.push({
+                path: jsonPath([...at, index, 'vars', childVar, 'var']),
+                message: `recipe field "${name}" var "${childVar}" references undeclared parent variable "${ref}"`,
+              });
+            }
+          }
+        }
+      }
+    }
   });
   for (const index of keys.slice(1)) {
     errors.push({
@@ -94,9 +151,12 @@ function crossFieldErrors(input: Record<string, unknown>): ValidationError[] {
       : [],
   );
   const secrets = new Set<string>();
+  const pathVars = new Set<string>();
   if (Array.isArray(input.vars)) {
     input.vars.forEach((v, index) => {
-      if (!isRecord(v) || v.secret !== true || typeof v.name !== 'string') return;
+      if (!isRecord(v) || typeof v.name !== 'string') return;
+      if (v.type === 'path') pathVars.add(v.name);
+      if (v.secret !== true) return;
       secrets.add(v.name);
       if (v.default !== undefined) {
         errors.push({ path: jsonPath(['vars', index, 'default']), message: `secret variable "${v.name}" cannot have a default` });
@@ -158,7 +218,7 @@ function crossFieldErrors(input: Record<string, unknown>): ValidationError[] {
       if (isRecord(block) && isRecord(block.paginate)) nested(block.paginate.target, ['sequence', index, 'paginate', 'target'], 'the paginate target');
     });
   }
-  if (Array.isArray(input.fields)) errors.push(...fieldErrors(input.fields, input.item !== undefined, ['fields']));
+  if (Array.isArray(input.fields)) errors.push(...fieldErrors(input.fields, input.item !== undefined, ['fields'], declared));
   if (Array.isArray(input.tables)) {
     const names = new Map<string, number>();
     input.tables.forEach((table, index) => {
@@ -175,12 +235,12 @@ function crossFieldErrors(input: Record<string, unknown>): ValidationError[] {
       }
       if (Array.isArray(table.fields)) {
         const label = typeof table.name === 'string' ? table.name : `#${index}`;
-        errors.push(...fieldErrors(table.fields, table.item !== undefined, ['tables', index, 'fields'], label));
+        errors.push(...fieldErrors(table.fields, table.item !== undefined, ['tables', index, 'fields'], declared, label));
       }
     });
   }
 
-  errors.push(...flowErrors(input, declared));
+  errors.push(...flowErrors(input, declared, secrets, pathVars));
   errors.push(...sequenceErrors(input));
   errors.push(...captureErrors(input));
 
@@ -190,7 +250,12 @@ function crossFieldErrors(input: Record<string, unknown>): ValidationError[] {
 const flowName = (flow: unknown, index: number): string => (isRecord(flow) && typeof flow.name === 'string' ? flow.name : `#${index}`);
 
 /** Flow checks: unique names, retries only on reactive flows, and the per-kind step rules. */
-function flowErrors(input: Record<string, unknown>, declared: ReadonlySet<string>): ValidationError[] {
+function flowErrors(
+  input: Record<string, unknown>,
+  declared: ReadonlySet<string>,
+  secrets: ReadonlySet<string>,
+  pathVars: ReadonlySet<string>,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   if (!Array.isArray(input.flows)) return errors;
   const names = new Map<string, number>();
@@ -256,6 +321,21 @@ function flowErrors(input: Record<string, unknown>, declared: ReadonlySet<string
         for (const variable of templateVariables(step.value)) {
           if (!declared.has(variable)) errors.push({ path: at('value'), message: `template variable "${variable}" is not declared under vars` });
         }
+      }
+      if (isRecord(step.target) && Array.isArray(step.target.selectors)) {
+        step.target.selectors.forEach((cand, cIndex) => {
+          if (!isRecord(cand) || typeof cand.value !== 'string') return;
+          for (const variable of templateVariables(cand.value)) {
+            const cPath = at('target', 'selectors', cIndex, 'value');
+            if (!declared.has(variable)) {
+              errors.push({ path: cPath, message: `${what} target selector uses undeclared variable "${variable}"` });
+            } else if (secrets.has(variable)) {
+              errors.push({ path: cPath, message: `${what} target selector cannot use secret variable "${variable}"` });
+            } else if (pathVars.has(variable)) {
+              errors.push({ path: cPath, message: `${what} target selector cannot use path variable "${variable}"` });
+            }
+          }
+        });
       }
     });
   });
@@ -405,4 +485,76 @@ export function validateRecipe(input: unknown): ValidationResult {
   const errors = [...(parsed.success ? [] : zodErrors(parsed.error)), ...crossFieldErrors(input)];
   if (errors.length > 0 || !parsed.success) return { ok: false, errors };
   return { ok: true, recipe: parsed.data, errors: [] };
+}
+
+/** Variables referenced by a recipe outside its `url` template (in step values, goals, and target selectors). */
+export function nonUrlRecipeVariables(recipe: Recipe): Set<string> {
+  const used = new Set<string>();
+  for (const flow of recipe.flows) {
+    for (const step of flow.steps) {
+      if (step.disabled) continue;
+      if (step.goal) for (const v of templateVariables(step.goal)) used.add(v);
+      if (step.value) for (const v of templateVariables(step.value)) used.add(v);
+      if (step.target) {
+        for (const cand of step.target.selectors) {
+          for (const v of templateVariables(cand.value)) used.add(v);
+        }
+      }
+    }
+  }
+  for (const table of tablesOf(recipe)) {
+    for (const field of table.fields) {
+      if (field.type === 'recipe' && field.vars) {
+        for (const binding of Object.values(field.vars)) {
+          if (typeof binding === 'object' && 'var' in binding) used.add(binding.var);
+        }
+      }
+    }
+  }
+  return used;
+}
+
+/** Validate that every `type: "recipe"` reference exists and forms an acyclic graph. */
+export async function validateRecipeGraph(
+  root: Recipe,
+  loadByName: (name: string) => Promise<Recipe | null>,
+): Promise<ValidationError[]> {
+  const errors: ValidationError[] = [];
+  const validated = new Set<string>();
+
+  const walk = async (recipe: Recipe, stack: string[], isRoot: boolean): Promise<void> => {
+    const tables = tablesOf(recipe);
+    for (let t = 0; t < tables.length; t++) {
+      const table = tables[t]!;
+      for (let f = 0; f < table.fields.length; f++) {
+        const field = table.fields[f]!;
+        if (field.type !== 'recipe' || !field.recipe) continue;
+        const targetName = field.recipe;
+        const path = isRoot
+          ? recipe.tables
+            ? jsonPath(['tables', t, 'fields', f, 'recipe'])
+            : jsonPath(['fields', f, 'recipe'])
+          : jsonPath(['sub-recipe', recipe.name, table.name, field.name, 'recipe']);
+
+        const cycleIdx = stack.indexOf(targetName);
+        if (cycleIdx !== -1) {
+          const cycle = [...stack.slice(cycleIdx), targetName].join(' -> ');
+          errors.push({ path, message: `cyclic sub-recipe reference: ${cycle}` });
+          continue;
+        }
+        if (validated.has(targetName)) continue;
+
+        const child = await loadByName(targetName);
+        if (!child) {
+          errors.push({ path, message: `recipe field "${field.name}" references missing sub-recipe "${targetName}"` });
+          continue;
+        }
+        await walk(child, [...stack, targetName], false);
+        validated.add(targetName);
+      }
+    }
+  };
+
+  await walk(root, [root.name], true);
+  return errors;
 }

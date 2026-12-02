@@ -11,6 +11,7 @@ export function convertValue(type: FieldType, raw: string, pageUrl: string): str
       return parseNumber(raw);
     case 'url':
     case 'image':
+    case 'recipe':
       return resolveUrl(raw, pageUrl);
     case 'date':
       return parseDate(raw) ?? collapseWhitespace(raw);

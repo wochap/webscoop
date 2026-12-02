@@ -26,6 +26,7 @@ import {
   type Resolver,
   type Row,
   Runner,
+  validateRecipeGraph,
   type RunReport,
   type SelectorCandidate,
   type FlowOptions,
@@ -593,7 +594,12 @@ export async function clientOptions(io: CliIo, recipeRef: string, opts: VarSourc
   const paths = resolvePaths(io.env, io.homedir);
   const config = await loadConfig(paths);
   if (typeof opts.llm === 'string') checkLlmName(config, opts.llm);
-  const recipe = await new FsStorage(paths.recipesDir, io.cwd).load(recipeRef);
+  const storage = new FsStorage(paths.recipesDir, io.cwd);
+  const recipe = await storage.load(recipeRef);
+  const graphErrors = await validateRecipeGraph(recipe, (name) => storage.tryLoad(name));
+  if (graphErrors.length > 0) {
+    throw new CliError(graphErrors.map((e) => `${e.path}: ${e.message}`).join('\n'));
+  }
   return { resolvedVars: await resolveVars(recipe, opts, config, io.cwd), downloadDir: resolveDownloadDir(opts.downloadDir, config, io.cwd, io.homedir) };
 }
 
@@ -654,6 +660,7 @@ export async function executeRun(io: CliIo, prepared: Prepared, opts: RunCommand
       guards: guardsFromFlags(io, opts, DEFAULT_GUARD_TIMEOUT_MS, banner, prepared.config.notify),
       flows: flowsFromFlags(opts),
       saveRecipe: (promoted) => (job.saveRecipe ? job.saveRecipe(prepared.recipePath, () => save(promoted)) : save(promoted)),
+      loadRecipe: (name) => storage.tryLoad(name),
       openOptions: { ...(settings.humanize ? { humanize: true } : {}), downloadDir: prepared.downloadDir },
       ...(repick ? { repick } : {}),
       ...(job.attention ? { attention: job.attention } : {}),
@@ -836,6 +843,7 @@ export async function executeTest(io: CliIo, prepared: Prepared, opts: TestComma
       ...(opts.submit ? { submitPolicy: opts.submit } : {}),
       guards: guardsFromFlags(io, opts, 0, banner, config.notify),
       flows: flowsFromFlags(opts),
+      loadRecipe: (name) => prepared.storage.tryLoad(name),
       openOptions: { ...(settings.humanize ? { humanize: true } : {}), downloadDir: prepared.downloadDir },
       ...(job.attention ? { attention: job.attention } : {}),
       ...(handoffOf(job, banner) ? { handoff: handoffOf(job, banner)! } : {}),

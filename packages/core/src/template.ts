@@ -1,4 +1,4 @@
-import type { RecipeVar } from './recipe/schema';
+import type { RecipeVar, SelectorCandidate, Strategy } from './recipe/schema';
 
 /** A `{name}` variable: group 1 is the name. */
 export const VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
@@ -117,6 +117,90 @@ export function renameVariable(text: string, from: string, to: string): string {
 /** Replace every `{name}` with the value, URL-encoded when `encode` is set. */
 export function inlineVariable(text: string, name: string, value: string, encode: boolean): string {
   return text.replace(VARIABLE, (whole, found: string) => (found !== name ? whole : encodeValue(!encode, value)));
+}
+
+/** Whether a selector candidate list contains any `{name}` variable placeholder. */
+export function isParameterizedTarget(selectors: readonly Pick<SelectorCandidate, 'value'>[]): boolean {
+  return selectors.some((c) => templateVariables(c.value).length > 0);
+}
+
+/** Escape a non-raw variable value for CSS/class attribute or string contexts. */
+function escapeCssString(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/'/g, "\\'");
+}
+
+/** Turn a string into a valid XPath 1.0 string literal expression, using concat() if it contains both quote kinds. */
+function xpathLiteral(value: string): string {
+  if (!value.includes('"')) return `"${value}"`;
+  if (!value.includes("'")) return `'${value}'`;
+  const parts = value.split('"').map((p) => `"${p}"`);
+  return `concat(${parts.join(', \'"\', ')})`;
+}
+
+/**
+ * Substitute `{name}` placeholders inside a selector candidate's `value`.
+ * Rejects `secret` variables. Escapes values for `css`/`class` and `xpath`
+ * unless the variable is declared `raw: true`.
+ */
+export function interpolateSelector(
+  candidate: SelectorCandidate,
+  vars: readonly RecipeVar[],
+  values: Readonly<Record<string, string>> = {},
+): SelectorCandidate {
+  const names = templateVariables(candidate.value);
+  if (names.length === 0) return candidate;
+
+  const resolved = new Map<string, { value: string; raw: boolean }>();
+  const missing: string[] = [];
+  for (const name of names) {
+    const decl = vars.find((v) => v.name === name);
+    if (decl?.secret) {
+      throw new Error(`secret variable "${name}" cannot be used in a target selector`);
+    }
+    const val = values[name] ?? decl?.default;
+    if (val === undefined) missing.push(name);
+    else resolved.set(name, { value: val, raw: decl?.raw === true });
+  }
+  if (missing.length > 0) throw new MissingVariableError(missing);
+
+  const strategy: Strategy = candidate.strategy;
+  if (strategy === 'xpath') {
+    // Handle quoted literals containing `{var}` so XPath 1.0 stays valid even with embedded quotes.
+    const replacedQuoted = candidate.value.replace(/(["'])([^"']*?\{[A-Za-z_][A-Za-z0-9_]*\}[^"']*?)\1/g, (whole, quote: string, inner: string) => {
+      let hasNonRaw = false;
+      const expanded = inner.replace(VARIABLE, (_, name: string) => {
+        const entry = resolved.get(name)!;
+        if (!entry.raw) hasNonRaw = true;
+        return entry.value;
+      });
+      if (!hasNonRaw) return `${quote}${expanded}${quote}`;
+      if (!expanded.includes(quote)) return `${quote}${expanded}${quote}`;
+      return xpathLiteral(expanded);
+    });
+    // Replace any remaining unquoted `{var}` tokens.
+    const finalValue = replacedQuoted.replace(VARIABLE, (_, name: string) => {
+      const entry = resolved.get(name)!;
+      return entry.raw ? entry.value : xpathLiteral(entry.value);
+    });
+    return { ...candidate, value: finalValue };
+  }
+
+  const finalValue = candidate.value.replace(VARIABLE, (_, name: string) => {
+    const entry = resolved.get(name)!;
+    if (entry.raw) return entry.value;
+    if (strategy === 'css' || strategy === 'class') return escapeCssString(entry.value);
+    return entry.value;
+  });
+  return { ...candidate, value: finalValue };
+}
+
+/** Substitute `{name}` placeholders across a list of selector candidates. */
+export function interpolateSelectors(
+  selectors: readonly SelectorCandidate[],
+  vars: readonly RecipeVar[],
+  values: Readonly<Record<string, string>> = {},
+): SelectorCandidate[] {
+  return selectors.map((c) => interpolateSelector(c, vars, values));
 }
 
 function occurrences(text: string, needle: string): number[] {

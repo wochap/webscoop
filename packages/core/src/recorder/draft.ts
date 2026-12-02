@@ -277,13 +277,18 @@ function recipeField(f: DraftField) {
     name: f.name,
     type: f.type,
     scope: f.scope,
-    selectors: f.selectors.map(bare),
+    ...(f.selectors.length > 0 ? { selectors: f.selectors.map(bare) } : {}),
     ...(f.attr ? { attr: f.attr } : {}),
     optional: f.optional,
     ...(f.fallback ? { fallback: true } : {}),
     ...(f.hover ? { hover: true } : {}),
     ...(f.key ? { key: true } : {}),
     ...(f.fingerprint ? { fingerprint: f.fingerprint } : {}),
+    ...(f.recipe ? { recipe: f.recipe } : {}),
+    ...(f.overrideUrl !== undefined ? { overrideUrl: f.overrideUrl } : {}),
+    ...(f.vars && Object.keys(f.vars).length > 0 ? { vars: f.vars } : {}),
+    ...(f.delayMs !== undefined && f.delayMs > 0 ? { delayMs: f.delayMs } : {}),
+    ...(f.timeoutMs !== undefined ? { timeoutMs: f.timeoutMs } : {}),
   };
 }
 
@@ -538,13 +543,18 @@ export function draftFromRecipe(
         name: f.name,
         type: f.type,
         scope: f.scope,
-        selectors: f.selectors.map(bare),
+        selectors: (f.selectors ?? []).map(bare),
         ...(f.attr ? { attr: f.attr } : {}),
         optional: f.optional,
         key: f.key ?? false,
         ...(f.fallback ? { fallback: true } : {}),
-    ...(f.hover ? { hover: true } : {}),
+        ...(f.hover ? { hover: true } : {}),
         ...(f.fingerprint ? { fingerprint: f.fingerprint } : {}),
+        ...(f.recipe ? { recipe: f.recipe } : {}),
+        ...(f.overrideUrl !== undefined ? { overrideUrl: f.overrideUrl } : {}),
+        ...(f.vars ? { vars: f.vars } : {}),
+        ...(f.delayMs !== undefined ? { delayMs: f.delayMs } : {}),
+        ...(f.timeoutMs !== undefined ? { timeoutMs: f.timeoutMs } : {}),
         count: null,
         sample: null,
       }),
@@ -673,6 +683,11 @@ export interface NewField {
   fallback?: boolean;
   hover?: boolean;
   fingerprint?: DraftField['fingerprint'];
+  recipe?: DraftField['recipe'];
+  overrideUrl?: DraftField['overrideUrl'];
+  vars?: DraftField['vars'];
+  delayMs?: DraftField['delayMs'];
+  timeoutMs?: DraftField['timeoutMs'];
   count?: number | null;
   coverage?: DraftField['coverage'];
   sample?: string | null;
@@ -847,6 +862,16 @@ function applyFieldPatch(field: DraftField, patch: FieldPatch): DraftField {
   if (patch.hover !== undefined) next.hover = patch.hover;
   if (patch.attr === null || patch.attr === '') delete next.attr;
   else if (patch.attr !== undefined) next.attr = patch.attr;
+  if (patch.recipe === null || patch.recipe === '') delete next.recipe;
+  else if (patch.recipe !== undefined) next.recipe = patch.recipe;
+  if (patch.overrideUrl === null) delete next.overrideUrl;
+  else if (patch.overrideUrl !== undefined) next.overrideUrl = patch.overrideUrl;
+  if (patch.vars === null) delete next.vars;
+  else if (patch.vars !== undefined) next.vars = patch.vars;
+  if (patch.delayMs === null || patch.delayMs === 0) delete next.delayMs;
+  else if (patch.delayMs !== undefined) next.delayMs = patch.delayMs;
+  if (patch.timeoutMs === null) delete next.timeoutMs;
+  else if (patch.timeoutMs !== undefined) next.timeoutMs = patch.timeoutMs;
   return next;
 }
 
@@ -862,6 +887,11 @@ function toDraftField(f: NewField): DraftField {
     ...(f.fallback ? { fallback: true } : {}),
     ...(f.hover ? { hover: true } : {}),
     ...(f.fingerprint ? { fingerprint: f.fingerprint } : {}),
+    ...(f.recipe ? { recipe: f.recipe } : {}),
+    ...(f.overrideUrl !== undefined ? { overrideUrl: f.overrideUrl } : {}),
+    ...(f.vars ? { vars: f.vars } : {}),
+    ...(f.delayMs !== undefined && f.delayMs > 0 ? { delayMs: f.delayMs } : {}),
+    ...(f.timeoutMs !== undefined ? { timeoutMs: f.timeoutMs } : {}),
     count: f.count ?? null,
     ...(f.coverage !== undefined ? { coverage: f.coverage } : {}),
     sample: f.sample ?? null,

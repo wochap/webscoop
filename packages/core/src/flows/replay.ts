@@ -8,7 +8,7 @@ import { isHealed, type HealOutcome, type HealTarget, type Resolver } from '../h
 import { downloadNameProblem } from '../downloads';
 import { FillUnresolvedError, type ElementRef, type FilePort, type FillOptions, type LlmPort, type PageInfo, type SavedDownload, type Session } from '../ports';
 import { DEFAULT_MAX_TURNS, type AgentSubmit, type Flow, type Recipe, type SelectorCandidate, type Step, type StepKind } from '../recipe/schema';
-import { fillText, templateVariables } from '../template';
+import { fillText, interpolateSelectors, isParameterizedTarget, templateVariables } from '../template';
 import { targetPresent, type RunWindows } from './windows';
 
 /** How long a `wait` step sleeps between looks for its target. */
@@ -211,10 +211,19 @@ export const awaitUserLabel = (flow: string, step: Step, index: number) => step.
  * resolves nowhere (`disappears`), looked for in every open window of the run,
  * so a login popup can wait for the button of the main window to go away.
  */
-export async function awaitUserHolds(windows: RunWindows, step: Step): Promise<boolean> {
+export async function awaitUserHolds(
+  windows: RunWindows,
+  step: Step,
+  recipe?: Recipe,
+  vars?: Readonly<Record<string, string>>,
+): Promise<boolean> {
+  const target = step.target!;
+  const resolvedTarget = recipe && isParameterizedTarget(target.selectors)
+    ? { ...target, selectors: interpolateSelectors(target.selectors, recipe.vars, vars) }
+    : target;
   let present = false;
   for (const window of windows.open()) {
-    if (await targetPresent(window, step.target!)) {
+    if (await targetPresent(window, resolvedTarget)) {
       present = true;
       break;
     }
@@ -302,10 +311,10 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
           step,
           window: session,
           label: awaitUserLabel(flow.name, step, index),
-          stillNeeded: async () => !(await awaitUserHolds(ctx.windows, step)),
+          stillNeeded: async () => !(await awaitUserHolds(ctx.windows, step, recipe, ctx.vars)),
         };
         if (ctx.awaitUser) await ctx.awaitUser(request);
-        else await pollUntil(() => awaitUserHolds(ctx.windows, step), step.timeoutMs ?? ctx.timeoutMs, ctx.pollMs ?? WAIT_POLL_MS, sleep, () => fail(`was not satisfied within ${step.timeoutMs ?? ctx.timeoutMs} ms`, { heal: null, candidate: null }));
+        else await pollUntil(() => awaitUserHolds(ctx.windows, step, recipe, ctx.vars), step.timeoutMs ?? ctx.timeoutMs, ctx.pollMs ?? WAIT_POLL_MS, sleep, () => fail(`was not satisfied within ${step.timeoutMs ?? ctx.timeoutMs} ms`, { heal: null, candidate: null }));
         finish({ ...base, outcome: 'ok', heal: null, candidate: null });
         continue;
       }
@@ -511,6 +520,64 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
     within = frame.root;
     frameSelectors = frame.selectors;
   }
+  const rawSelectors = step.target!.selectors;
+  if (isParameterizedTarget(rawSelectors)) {
+    const interpolated = interpolateSelectors(rawSelectors, recipe.vars, ctx.vars);
+    const ladder = ctx.ladder ?? [candidatesResolver];
+    // Healing disabled uses only the first candidate; otherwise try all stored candidates in order.
+    // Fuzzy fingerprint matching is always disabled for parameterized targets.
+    const healingEnabled = ladder.includes(candidatesResolver) || ladder.length > 1;
+    const toTry = healingEnabled ? interpolated : interpolated.slice(0, 1);
+    const stepTarget: HealTarget = {
+      kind: 'step',
+      flow,
+      index,
+      step: step.kind,
+      optional: step.optional,
+      ...(step.label ? { label: step.label } : {}),
+      selectors: rawSelectors,
+    };
+
+    if (step.kind === 'wait') {
+      const deadline = Date.now() + ctx.timeoutMs;
+      for (;;) {
+        const hit = await resolveFirst(session, toTry, within);
+        if (hit) {
+          if (hit.index > 0 && healingEnabled) {
+            const promoted = [rawSelectors[hit.index]!, ...rawSelectors.filter((_, i) => i !== hit.index)];
+            ctx.onHealed?.({
+              target: stepTarget,
+              outcome: { kind: 'candidate', index: hit.index },
+              oldPrimary: rawSelectors[0]!,
+              newPrimary: rawSelectors[hit.index]!,
+              selectors: promoted,
+            });
+          }
+          return { ref: hit.refs[0]!, heal: { kind: 'candidate', index: hit.index }, candidate: rawSelectors[hit.index]!, notes: [], ...frameReport };
+        }
+        if (Date.now() >= deadline) break;
+        await sleep(Math.min(ctx.pollMs ?? WAIT_POLL_MS, Math.max(0, deadline - Date.now())));
+      }
+      return { ref: null, heal: { kind: 'unresolved' }, candidate: null, notes: ['fuzzy matching disabled for parameterized target'], ...frameReport };
+    }
+
+    const hit = await resolveFirst(session, toTry, within);
+    if (!hit) {
+      return { ref: null, heal: { kind: 'unresolved' }, candidate: null, notes: ['fuzzy matching disabled for parameterized target'], ...frameReport };
+    }
+    if (hit.index > 0 && healingEnabled) {
+      const promoted = [rawSelectors[hit.index]!, ...rawSelectors.filter((_, i) => i !== hit.index)];
+      ctx.onHealed?.({
+        target: stepTarget,
+        outcome: { kind: 'candidate', index: hit.index },
+        oldPrimary: rawSelectors[0]!,
+        newPrimary: rawSelectors[hit.index]!,
+        selectors: promoted,
+      });
+    }
+    return { ref: hit.refs[0]!, heal: { kind: 'candidate', index: hit.index }, candidate: rawSelectors[hit.index]!, notes: [], ...frameReport };
+  }
+
   if (cached) {
     const hit = await resolveFirst(session, cached.selectors, within);
     if (hit) return { ref: hit.refs[0]!, heal: { kind: 'candidate', index: 0 }, candidate: hit.candidate, notes: [], ...frameReport };

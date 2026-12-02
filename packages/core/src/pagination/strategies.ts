@@ -43,7 +43,12 @@ function startValue(pagination: Pagination, vars: Readonly<Record<string, string
 }
 
 /** Build the strategy for the paginate block's kind (`none` without one). Throws when variables are missing or invalid. */
-export function createStrategy(recipe: Recipe, pagination: Pagination, vars: Readonly<Record<string, string>> = {}): PageStrategy {
+export function createStrategy(
+  recipe: Recipe,
+  pagination: Pagination,
+  vars: Readonly<Record<string, string>> = {},
+  overrideUrl?: string,
+): PageStrategy {
   const { kind } = pagination;
   const goto = (ctx: PagerContext, url: string) => ctx.session.goto(url, { timeoutMs: ctx.timeoutMs });
 
@@ -52,9 +57,15 @@ export function createStrategy(recipe: Recipe, pagination: Pagination, vars: Rea
     if (!param) throw new PaginationInputError('pagination kind url needs a param');
     const start = startValue(pagination, vars);
     // A template without the page variable (as the recorder saves it) gets it as a query parameter.
-    const inTemplate = templateVariables(recipe.url).includes(param.name);
+    const inTemplate = overrideUrl === undefined && templateVariables(recipe.url).includes(param.name);
     const urlFor = (page: number) => {
       const value = String(start + param.step * (page - 1));
+      if (overrideUrl !== undefined) {
+        if (page === 1) return overrideUrl;
+        const url = new URL(overrideUrl);
+        url.searchParams.set(param.name, value);
+        return url.href;
+      }
       const filled = fillTemplate(recipe.url, recipe.vars, { ...vars, [param.name]: value });
       if (inTemplate) return filled;
       const url = new URL(filled);
@@ -74,7 +85,7 @@ export function createStrategy(recipe: Recipe, pagination: Pagination, vars: Rea
     };
   }
 
-  const url = fillTemplate(recipe.url, recipe.vars, vars);
+  const url = overrideUrl ?? fillTemplate(recipe.url, recipe.vars, vars);
   const first = (ctx: PagerContext) => goto(ctx, url);
   switch (kind) {
     case 'none':

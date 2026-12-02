@@ -10,6 +10,7 @@ const fp = { tag: 'span', textSample: '$1', attrs: {}, ancestors: ['a'], bbox: {
 
 const sampleState: RecorderState = {
   url: CATALOG,
+  availableRecipes: [],
   draft: newDraft(),
   selected: null,
   proposal: null,
@@ -182,7 +183,7 @@ describe('protocol', () => {
     { kind: 'inspect.countResult', count: 24 },
     {
       kind: 'test.results',
-      results: { tables: [{ name: 'items', rows: [{ _page: 1, _index: 0, title: 'x' }], rowCount: 1, dropped: { count: 0, fields: [] }, fields: [{ name: 'title', status: 'ok' }] }], captures: [], durationMs: 12, warnings: [] },
+      results: { tables: [{ name: 'items', rows: [{ _page: 1, _index: 0, title: 'x' }], rowCount: 1, dropped: { count: 0, fields: [] }, fields: [{ name: 'title', status: 'ok' }] }], captures: [], durationMs: 12, warnings: [], mode: 'quick' },
       state: sampleState,
     },
     { kind: 'save.result', ok: false, errors: [{ path: '$.fields', message: 'a recipe needs at least one field' }], state: sampleState },

@@ -526,12 +526,22 @@ export class Runtime implements Actions {
 
   /** Outline the element at a path (a hovered ladder row), or clear it. */
   /** Count typed selector text for a target edit through the host. */
-  async countTarget(ref: TargetRef, selector: string): Promise<{ count: number; error: string | null } | null> {
+  async countTarget(
+    ref: TargetRef,
+    selector: string,
+  ): Promise<{ count: number; error: string | null; evaluated?: string | null; warning?: string | null } | null> {
     const fn = this.hostFn();
     if (!fn) return null;
     try {
       const reply = parseHostMessage(await fn({ kind: 'target.edit.count', ref, selector }));
-      return reply.kind === 'inspect.countResult' ? { count: reply.count, error: reply.error ?? null } : null;
+      return reply.kind === 'inspect.countResult'
+        ? {
+            count: reply.count,
+            error: reply.error ?? null,
+            ...(reply.evaluated !== undefined ? { evaluated: reply.evaluated } : {}),
+            ...(reply.warning !== undefined ? { warning: reply.warning } : {}),
+          }
+        : null;
     } catch {
       return null;
     }

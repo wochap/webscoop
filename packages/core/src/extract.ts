@@ -384,7 +384,7 @@ function fieldTarget(field: RecipeField, index: number, table: string): HealTarg
     optional: field.optional,
     type: field.type,
     ...(field.attr ? { attr: field.attr } : {}),
-    selectors: field.selectors,
+    selectors: field.selectors ?? [],
     ...(field.fingerprint ? { fingerprint: field.fingerprint } : {}),
   };
 }
@@ -621,6 +621,11 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
   let probed: Promise<ElementRef | undefined> | undefined;
   const probe = () => (probed ??= probeContainer(session, cache, realContainers, table.item?.fingerprint, itemFingerprint, threshold, base));
   for (const [index, field] of table.fields.entries()) {
+    // Recipe fields without `overrideUrl: 'element'` have no DOM target to extract in Phase 1.
+    if (field.type === 'recipe' && field.overrideUrl !== 'element') {
+      states.push({ field, settled: null, pageValue: { value: null, found: true }, missingRows: [] });
+      continue;
+    }
     const target = fieldTarget(field, index, table.name);
     if (reused) {
       const selectors = reused.fields[index] ?? null;
@@ -695,8 +700,10 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
 
   const fields: FieldReport[] = states.map(({ field, settled, missingRows }) => {
     const outcome = settled?.resolution.outcome ?? UNRESOLVED;
-    const status: FieldReport['status'] =
-      containerCount === 0 || missingRows.length === containerCount
+    const noDom = field.type === 'recipe' && field.overrideUrl !== 'element';
+    const status: FieldReport['status'] = noDom
+      ? 'ok'
+      : containerCount === 0 || missingRows.length === containerCount
         ? 'missing'
         : missingRows.length > 0
           ? 'partial'

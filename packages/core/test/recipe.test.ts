@@ -412,7 +412,7 @@ describe('selector candidates', () => {
 
   it('rejects an unknown strategy and names it', () => {
     const input = base();
-    (input.fields![0]!.selectors[0] as { strategy: string }).strategy = 'magic';
+    (input.fields![0]!.selectors![0] as { strategy: string }).strategy = 'magic';
     const errors = errorsOf(input);
     expect(errors).toHaveLength(1);
     expect(errors[0]!.path).toBe('$.fields[0].selectors[0].strategy');

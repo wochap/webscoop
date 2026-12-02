@@ -93,6 +93,7 @@ export function plausible(node: AnnotatedNode, target: HealTarget): boolean {
         case 'number':
           return directText(node) !== '';
         case 'url':
+        case 'recipe':
           return node.tag === 'a';
         case 'image':
           return node.tag === 'img' || hasBackgroundImage(node);

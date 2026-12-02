@@ -11,8 +11,10 @@ export function isValidTag(value: string): boolean {
 
 export const STRATEGIES = ['role', 'testid', 'id', 'text', 'css', 'class', 'xpath'] as const;
 export const STABILITIES = ['stable', 'medium', 'fragile'] as const;
-export const FIELD_TYPES = ['text', 'number', 'url', 'image', 'date', 'html', 'markdown'] as const;
+export const FIELD_TYPES = ['text', 'number', 'url', 'image', 'date', 'html', 'markdown', 'recipe'] as const;
 export const FIELD_SCOPES = ['item', 'page'] as const;
+/** Maximum nested sub-recipe call depth unless overridden. */
+export const DEFAULT_MAX_SUB_RECIPE_DEPTH = 5;
 /** `none` stands for a recipe without a paginate block. */
 export const PAGINATION_KINDS = ['none', 'url', 'next', 'more', 'scroll'] as const;
 export const PAGINATE_KINDS = ['url', 'next', 'more', 'scroll'] as const;

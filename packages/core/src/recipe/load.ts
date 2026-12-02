@@ -54,10 +54,16 @@ export function loadRecipe(json: string | unknown, source = '<recipe>'): Recipe 
   return result.recipe;
 }
 
-/** A field as written: `fallback` and `hover` are left out when false. */
+/** A field as written: `fallback` and `hover` are left out when false, `delayMs` when 0, and empty `selectors` on `recipe` fields. */
 function savedField(field: RecipeField): Partial<RecipeField> {
-  const { fallback, hover, ...rest } = field;
-  return { ...rest, ...(fallback ? { fallback } : {}), ...(hover ? { hover } : {}) };
+  const { fallback, hover, delayMs, selectors, ...rest } = field;
+  return {
+    ...rest,
+    ...(selectors.length > 0 ? { selectors } : {}),
+    ...(fallback ? { fallback } : {}),
+    ...(hover ? { hover } : {}),
+    ...(delayMs !== undefined && delayMs > 0 ? { delayMs } : {}),
+  };
 }
 
 /** A step as written: `disabled` is left out when false. */

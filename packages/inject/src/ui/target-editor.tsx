@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Crumb, DraftStep, TargetEdit, TargetRef } from '@webscoop/core/page';
 import { SelectorCandidateList } from './candidates';
-import { useActions } from './context';
+import { useActions, useSnapshot } from './context';
 import { FrameCard } from './frame';
 import { Icon } from './icons';
 import { ElementInspector } from './picking';
@@ -13,6 +13,9 @@ import { Kbd } from './shell';
 import { Tooltip } from './tooltip';
 
 type Target = NonNullable<DraftStep['target']>;
+
+const VAR_TOKEN = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
+const hasVarToken = (text: string) => VAR_TOKEN.test(text);
 
 export const sameRef = (a: TargetRef, b: TargetRef): boolean => JSON.stringify(a) === JSON.stringify(b);
 const textOf = (c: { strategy: string; value: string }) => `${c.strategy}=${c.value}`;
@@ -41,11 +44,17 @@ export function TargetEditor({
   const own = edit && sameRef(edit.ref, targetRef) ? edit : null;
   const start = (mode: 'pick' | 'type') => void actions.send({ kind: 'target.edit.start', ref: targetRef, mode });
   const n = target?.selectors.length ?? 0;
+  const parameterized = Boolean(target?.selectors.some((c) => hasVarToken(c.value)));
   return (
     <div className="ws-col ws-spacer" data-ws={testId}>
       <div className="ws-row ws-wrap">
         <span className="ws-row" data-ws={`${testId}-chip`}>
           {target ? <SelectorChip candidate={target.selectors[0]!} level="page" /> : <span className="ws-meta">none yet</span>}
+          {parameterized && (
+            <span className="ws-badge ws-badge-recipe" data-ws={`${testId}-var-badge`}>
+              {'{var}'}
+            </span>
+          )}
         </span>
         {own && own.phase !== 'typing' ? (
           <span className="ws-meta" data-ws={`${testId}-repicking`}>
@@ -91,9 +100,12 @@ export function TargetEditor({
   );
 }
 
+type LiveCountResult = { count: number; error: string | null; evaluated?: string | null; warning?: string | null };
+
 /** What the live count of typed target text says. */
-function typedStatus(result: { count: number; error: string | null }): { text: string; tone: 'ok' | 'warn' } | null {
+function typedStatus(result: LiveCountResult): { text: string; tone: 'ok' | 'warn' } | null {
   if (result.error) return null;
+  if (result.warning) return { text: result.warning, tone: 'warn' };
   if (result.count === 0) return { text: 'Matches nothing on this page. Use still saves it.', tone: 'warn' };
   if (result.count === 1) return { text: '1 match', tone: 'ok' };
   return { text: `${result.count} matches. The first match is used.`, tone: 'warn' };
@@ -101,14 +113,25 @@ function typedStatus(result: { count: number; error: string | null }): { text: s
 
 /**
  * The typed selector input of a target edit: the live count in the target's
- * window and frame, a warning for 0 matches, the first match outlined for
- * several, an error for invalid text, and Use, which puts it first.
+ * window and frame, clickable `{var}` insert chips for step targets, live
+ * evaluated preview, a warning for 0 matches or unset test values, an error
+ * for invalid text or secret vars, and Use, which puts it first.
  */
 export function TypedTarget({ targetRef, initial, testId, cancel = true }: { targetRef: TargetRef; initial: string; testId: string; cancel?: boolean }) {
   const actions = useActions();
-  const [live, setLive] = useState<{ text: string; result: { count: number; error: string | null } | null }>({ text: initial, result: null });
+  const vars = useSnapshot().host?.draft.vars ?? [];
+  const [seed, setSeed] = useState(initial);
+  const [live, setLive] = useState<{ text: string; result: LiveCountResult | null }>({ text: initial, result: null });
   const invalid = Boolean(live.result?.error);
   const status = live.result ? typedStatus(live.result) : null;
+  const isStep = targetRef.kind === 'step';
+  const parameterized = hasVarToken(live.text);
+  const insertVar = (name: string) => {
+    const base = live.text || seed;
+    const next = base ? `${base}{${name}}` : `css={${name}}`;
+    setSeed(next);
+    setLive((prev) => ({ ...prev, text: next }));
+  };
   const apply = (text: string) => {
     if (!text || invalid) return;
     actions.previewSelector?.(null);
@@ -125,7 +148,7 @@ export function TypedTarget({ targetRef, initial, testId, cancel = true }: { tar
         <span className="ws-meta">prefilled from primary</span>
       </div>
       <SelectorInput
-        value={initial}
+        value={seed}
         label="Target selector"
         testId={`${testId}-selector`}
         counter={(text) => actions.countTarget?.(targetRef, text) ?? Promise.resolve(null)}
@@ -136,10 +159,52 @@ export function TypedTarget({ targetRef, initial, testId, cancel = true }: { tar
         onSubmit={apply}
         onEscape={cancel ? close : undefined}
       />
+      {isStep && vars.length > 0 && (
+        <div className="ws-row ws-wrap" data-ws={`${testId}-var-chips`}>
+          <span className="ws-meta">Insert:</span>
+          {vars.map((v) =>
+            v.secret || v.type === 'path' ? (
+              <Tooltip key={v.name} content={v.secret ? 'Secret vars cannot be used in selectors' : 'Path vars cannot be used in selectors'}>
+                <span className="ws-var-chip ws-var-chip-locked" data-ws="var-chip" data-var={v.name} data-locked="true">
+                  <Icon name="lock-simple" size={9} />
+                  {`{${v.name}}`}
+                </span>
+              </Tooltip>
+            ) : (
+              <button
+                key={v.name}
+                type="button"
+                className="ws-var-chip"
+                onClick={() => insertVar(v.name)}
+                data-ws="var-chip"
+                data-var={v.name}
+              >
+                {`{${v.name}}`}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+      {live.result?.evaluated && !live.result.error && (
+        <div className="ws-row ws-var-evaluated" data-ws={`${testId}-evaluated`}>
+          <span className="ws-dot-ok">●</span>
+          <span className="ws-mono-sm ws-ellipsis">
+            Evaluated: {live.result.evaluated} → {live.result.count} match{live.result.count === 1 ? '' : 'es'}
+          </span>
+        </div>
+      )}
       {status && (
         <span className={`ws-meta${status.tone === 'warn' ? ' ws-tone-warn-text' : ''}`} data-ws={`${testId}-status`} data-count={live.result?.count}>
           {status.text}
         </span>
+      )}
+      {isStep && parameterized && (
+        <div className="ws-var-healing-note" data-ws={`${testId}-healing-note`}>
+          <Icon name="sparkle" size={12} />
+          <span>
+            <strong>Healing with {'{var}'}:</strong> Candidate fallback promotes the winning {'{var}'} template (never runtime values). Fuzzy fingerprint matching is disabled for parameterized targets.
+          </span>
+        </div>
       )}
       <span className="ws-row">
         <span className="ws-spacer" />

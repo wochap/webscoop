@@ -141,14 +141,14 @@ describe('strategy and type menus', () => {
     expect(menu()!.querySelector('.ws-dd-foot')!.textContent).toBe('Paste id=… to switch automatically');
   });
 
-  it('lists the seven field types in order with glyphs and examples', () => {
+  it('lists the eight field types in order with glyphs and examples', () => {
     const chosen: string[] = [];
     render(<TypeSelect value="text" onChange={(t) => chosen.push(t)} />);
     const t = document.querySelector('[data-ws="field-type"]') as HTMLButtonElement;
     expect(t.value).toBe('text');
     t.focus();
     key('ArrowDown');
-    expect(options().map((o) => o.dataset.value)).toEqual(['text', 'number', 'url', 'image', 'date', 'html', 'markdown']);
+    expect(options().map((o) => o.dataset.value)).toEqual(['text', 'number', 'url', 'image', 'date', 'html', 'markdown', 'recipe']);
     expect(options().every((o) => o.querySelector('.ws-dd-glyph')!.textContent !== null && o.querySelector('.ws-dd-hint')!.textContent !== '')).toBe(true);
     expect(options()[0]!.getAttribute('aria-selected')).toBe('true');
     key('ArrowDown');

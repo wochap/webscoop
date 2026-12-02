@@ -60,6 +60,8 @@ export interface SequenceHost {
   onDownloadTaken?(page: number, download: SavedDownload, step: { flow: string; index: number; label?: string }): void;
   /** An `agent` step succeeded and produced a recorded action trace for freezing. */
   onAgentRecorded?(step: { flow: string; index: number; label?: string }, actions: RecordedAgentAction[]): void;
+  /** Enrich surviving, deduplicated rows of a table by executing its `type: "recipe"` fields. */
+  enrichSubRecipes?(table: RecipeTable, rows: Row[], page: number): Promise<{ kept: Row[]; droppedCount: number; warnings: string[] }>;
 }
 
 export type RunStateName = 'idle' | 'opening' | 'navigating' | 'stepping' | 'extracting' | 'guarded' | 'repicking' | 'paginating' | 'done' | 'failed';
@@ -167,7 +169,7 @@ export class SequenceRun {
     }
     const fromIndex = driving && driving.name === block.extract ? driving.fromIndex : undefined;
     const extracted = await this.extract(block.extract, fromIndex);
-    if (!driving) this.emit(extracted);
+    if (!driving) await this.emit(extracted);
     return extracted;
   }
 
@@ -417,33 +419,41 @@ export class SequenceRun {
   }
 
   /** Emit an extraction's rows and count them in the report. */
-  private emit({ found, fresh }: Extracted): void {
+  private async emit({ found, fresh }: Extracted): Promise<void> {
     const { host } = this;
     const { report } = host;
     const page = this.page;
     fresh.commit();
-    fresh.kept.forEach((row, at) => {
+    const state = this.tables.find((t) => t.table.name === found.name)!;
+    let kept = fresh.kept;
+    let extraDropped = 0;
+    if (host.enrichSubRecipes && kept.length > 0 && state.table.fields.some((f) => f.type === 'recipe')) {
+      const enriched = await host.enrichSubRecipes(state.table, kept, page);
+      kept = enriched.kept;
+      extraDropped = enriched.droppedCount;
+      report.warnings.push(...enriched.warnings);
+    }
+    kept.forEach((row, at) => {
       row._index = at;
       host.rows.push(row);
       host.emitter.emit('row.emitted', { page, table: found.name, row });
     });
     const table = report.tables.find((t) => t.name === found.name)!;
-    const state = this.tables.find((t) => t.table.name === found.name)!;
-    table.rowCount += fresh.kept.length;
+    table.rowCount += kept.length;
     table.duplicateCount = state.dedup?.duplicates ?? 0;
-    table.droppedCount += found.dropped.length;
+    table.droppedCount += found.dropped.length + extraDropped;
     let entry: PageReport | undefined = report.pages.find((p) => p.page === page);
     if (!entry) {
       entry = { page, url: this.info.url, rows: 0, dropped: 0, ...(this.multi ? { tables: [] } : {}) };
       report.pages.push(entry);
     }
-    entry.rows += fresh.kept.length;
-    entry.dropped += found.dropped.length;
-    entry.tables?.push({ name: found.name, rows: fresh.kept.length, dropped: found.dropped.length });
+    entry.rows += kept.length;
+    entry.dropped += found.dropped.length + extraDropped;
+    entry.tables?.push({ name: found.name, rows: kept.length, dropped: found.dropped.length + extraDropped });
     report.pageCount = Math.max(report.pageCount, page);
     report.rowCount = host.rows.length;
     report.duplicateCount = report.tables.find((t) => t.name === this.mirror)?.duplicateCount ?? 0;
-    report.droppedCount += found.dropped.length;
+    report.droppedCount += found.dropped.length + extraDropped;
   }
 
   // Pagination
@@ -474,7 +484,7 @@ export class SequenceRun {
             : { page, url: this.info.url, firstKey: null, raw: 1, kept: 1 };
         const verdict = evaluateStop({ current: summary, previous, kind: strategy.kind, stopRules: block.stopRules, limit: host.limit, cap: host.cap });
         if (!verdict.discard) {
-          for (const e of extracted) this.emit(e);
+          for (const e of extracted) await this.emit(e);
           const entry = host.report.pages.find((p) => p.page === page);
           host.emitter.emit('page.done', { page, rows: entry?.rows ?? 0 });
         }

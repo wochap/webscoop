@@ -480,7 +480,25 @@ export function ScoopRoot() {
                     <PickResult host={host} trail={ui.trail} />
                   </Section>
                   <div className="ws-inset-rule" />
-                  <Section id="fields" title="Fields" count={table.fields.length > 0 ? table.fields.length : null} countStyle="plain" className="ws-subsec ws-subsec-fields">
+                  <Section
+                    id="fields"
+                    title="Fields"
+                    count={table.fields.length > 0 ? table.fields.length : null}
+                    countStyle="plain"
+                    className="ws-subsec ws-subsec-fields"
+                    actions={
+                      <button
+                        type="button"
+                        className="ws-btn ws-btn-sm ws-btn-outline"
+                        disabled={locked}
+                        onClick={() => void actions.send({ kind: 'draft.addField', patch: { type: 'recipe' } })}
+                        data-ws="fields-add-subrecipe"
+                      >
+                        <Icon name="flow-arrow" size={11} />
+                        + Sub-recipe
+                      </button>
+                    }
+                  >
                     <div className="ws-col" data-ws="fields">
                       <FieldList
                         fields={table.fields}

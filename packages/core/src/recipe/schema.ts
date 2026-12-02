@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   AGENT_SCOPES,
   AGENT_SUBMIT,
+  DEFAULT_MAX_SUB_RECIPE_DEPTH,
   DEFAULT_MAX_TURNS,
   DESCRIPTION_MAX,
   FIELD_SCOPES,
@@ -25,6 +26,7 @@ export {
   AGENT_SCOPES,
   AGENT_SUBMIT,
   DEFAULT_MAX_RETRIES,
+  DEFAULT_MAX_SUB_RECIPE_DEPTH,
   DEFAULT_MAX_TURNS,
   DESCRIPTION_MAX,
   FIELD_SCOPES,
@@ -104,12 +106,23 @@ export const ItemSchema = z.object({
   fingerprint: FingerprintSchema.optional(),
 });
 
+export const OverrideUrlSchema = z.union([
+  z.literal('element'),
+  z.object({ field: z.string().regex(IDENTIFIER, 'field names must be identifiers') }).strict(),
+]);
+
+export const SubRecipeVarBindingSchema = z.union([
+  z.string(),
+  z.object({ field: z.string().regex(IDENTIFIER, 'field names must be identifiers') }).strict(),
+  z.object({ var: z.string().regex(IDENTIFIER, 'variable names must be identifiers') }).strict(),
+]);
+
 export const FieldSchema = z.object({
   name: z.string().regex(IDENTIFIER, 'field names must be identifiers'),
   type: oneOf('field type', FIELD_TYPES),
   /** Defaults from the table: `item` when it has an item block, else `page`. */
   scope: oneOf('scope', FIELD_SCOPES).optional(),
-  selectors: z.array(SelectorCandidateSchema).min(1),
+  selectors: z.array(SelectorCandidateSchema).min(1).optional(),
   attr: z.string().min(1).optional(),
   optional: z.boolean().default(false),
   /** Walk the settled candidates per row instead of using only the settled primary; omitted on save when false. */
@@ -118,6 +131,37 @@ export const FieldSchema = z.object({
   hover: z.boolean().default(false),
   key: z.boolean().optional(),
   fingerprint: FingerprintSchema.optional(),
+  /** For `type: "recipe"`: target standalone recipe name (kebab-case). */
+  recipe: z.string().regex(KEBAB, 'recipe names must be kebab-case').optional(),
+  /** For `type: "recipe"`: override the child recipe's starting URL from picked element `href` or a sibling field. */
+  overrideUrl: OverrideUrlSchema.optional(),
+  /** For `type: "recipe"`: bindings into the child recipe's declared `vars`. */
+  vars: z.record(z.string().regex(IDENTIFIER, 'variable names must be identifiers'), SubRecipeVarBindingSchema).optional(),
+  /** For `type: "recipe"`: delay in ms between consecutive sub-recipe invocations. */
+  delayMs: z.number().int().nonnegative().optional(),
+  /** For `type: "recipe"`: per-invocation timeout in ms. */
+  timeoutMs: z.number().int().positive().optional(),
+}).superRefine((f, ctx) => {
+  if (f.type === 'recipe') {
+    if (!f.recipe) {
+      ctx.addIssue({ code: 'custom', path: ['recipe'], message: `recipe field "${f.name}" requires a target recipe name` });
+    }
+    if (f.key === true) {
+      ctx.addIssue({ code: 'custom', path: ['key'], message: `recipe field "${f.name}" cannot set key: true` });
+    }
+    if (f.overrideUrl === 'element' && (!f.selectors || f.selectors.length === 0)) {
+      ctx.addIssue({ code: 'custom', path: ['selectors'], message: `recipe field "${f.name}" with overrideUrl "element" requires selectors` });
+    }
+  } else {
+    if (!f.selectors || f.selectors.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['selectors'], message: `field "${f.name}" requires at least one selector candidate` });
+    }
+    for (const key of ['recipe', 'overrideUrl', 'vars', 'delayMs', 'timeoutMs'] as const) {
+      if (f[key] !== undefined) {
+        ctx.addIssue({ code: 'custom', path: [key], message: `field "${f.name}" sets ${key}, which only recipe fields take` });
+      }
+    }
+  }
 });
 
 /** An `<iframe>` in the top document whose document holds the elements to resolve. One level only. */
@@ -334,9 +378,9 @@ const RecipeObjectSchema = z.object({
 type ParsedField = z.output<typeof FieldSchema>;
 type ParsedRecipe = z.output<typeof RecipeObjectSchema>;
 
-/** Fill each field's scope from its table: `item` when the table has an item block, else `page`. */
+/** Fill each field's scope from its table: `item` when the table has an item block, else `page`, and default `selectors` to `[]`. */
 function withScopes(fields: readonly ParsedField[], item: unknown): RecipeField[] {
-  return fields.map((f) => (f.scope ? (f as RecipeField) : { ...f, scope: item ? 'item' : 'page' }));
+  return fields.map((f) => ({ ...f, selectors: f.selectors ?? [], scope: f.scope ?? (item ? 'item' : 'page') }));
 }
 
 /** The recipe schema; parsing fills every field's `scope` from its table. */
@@ -361,10 +405,12 @@ export type Fingerprint = z.infer<typeof FingerprintSchema>;
 export type RecipeVar = z.infer<typeof VarSchema>;
 export type RecipeItem = z.infer<typeof ItemSchema>;
 export type FieldScope = (typeof FIELD_SCOPES)[number];
+export type OverrideUrl = z.infer<typeof OverrideUrlSchema>;
+export type SubRecipeVarBinding = z.infer<typeof SubRecipeVarBindingSchema>;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 export type AgentSubmit = (typeof AGENT_SUBMIT)[number];
-/** A field after parsing: `scope` is always set. */
-export type RecipeField = Omit<ParsedField, 'scope'> & { scope: FieldScope };
+/** A field after parsing: `scope` and `selectors` are always set (`selectors` is empty for non-element `recipe` fields). */
+export type RecipeField = Omit<ParsedField, 'scope' | 'selectors'> & { scope: FieldScope; selectors: SelectorCandidate[] };
 export type FieldType = RecipeField['type'];
 export type RecipeTable = Omit<z.output<typeof TableSchema>, 'fields'> & { fields: RecipeField[] };
 export type Target = z.infer<typeof TargetSchema>;

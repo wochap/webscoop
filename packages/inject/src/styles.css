@@ -1386,3 +1386,148 @@ button.ws-pill { border: 0; cursor: pointer; }
 @media (max-width: 639px) {
   #ws-guard { right: 0; flex-wrap: wrap; }
 }
+
+/* Section T: Sub-recipe fields */
+.ws-badge-recipe {
+  border-color: var(--ws-accent-700, #3f4b8c);
+  background: var(--ws-accent-900, rgba(99, 102, 241, 0.16));
+  color: var(--ws-accent-200, #c7d2fe);
+}
+.ws-badge-amber {
+  border-color: rgba(245, 185, 66, 0.45);
+  background: rgba(245, 185, 66, 0.12);
+  color: #f6d28b;
+}
+.ws-amber-text {
+  color: #f6d28b;
+  font-weight: 500;
+}
+.ws-field-subrecipe-err {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.ws-subrecipe-name {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-bg);
+  font: 500 11px/20px var(--ws-mono);
+  color: var(--ws-accent);
+  cursor: pointer;
+}
+.ws-subrecipe-editor {
+  gap: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ws-accent);
+  box-shadow: inset 2px 0 0 var(--ws-accent);
+  background: var(--ws-surface);
+}
+.ws-subrecipe-dropdown {
+  gap: 2px;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-bg);
+  max-height: 180px;
+  overflow-y: auto;
+}
+.ws-subrecipe-option {
+  padding: 5px 7px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--ws-text);
+  cursor: pointer;
+  text-align: left;
+}
+.ws-subrecipe-option:hover:not(:disabled) {
+  background: var(--ws-surface);
+}
+.ws-subrecipe-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ws-amber-card {
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 185, 66, 0.4);
+  border-left: 2px solid #f5b942;
+  background: rgba(245, 185, 66, 0.06);
+}
+.ws-neutral-card {
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-bg);
+}
+.ws-subrecipe-url-preview {
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 10.5px;
+}
+.ws-strike {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+.ws-subrecipe-vars-box {
+  gap: 5px;
+  padding: 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-bg);
+}
+.ws-subrecipe-var-skipped {
+  opacity: 0.55;
+}
+.ws-subrecipe-sampled {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+}
+
+/* Section U: Parameterized step target selectors */
+.ws-var-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ws-accent);
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--ws-accent);
+  font: 500 10.5px/1 var(--ws-mono);
+  cursor: pointer;
+}
+.ws-var-chip-locked {
+  border-color: var(--ws-border);
+  background: transparent;
+  color: var(--ws-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ws-var-evaluated {
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--ws-bg);
+  font-size: 10.5px;
+}
+.ws-dot-ok {
+  color: #4ade80;
+}
+.ws-var-healing-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-border);
+  background: rgba(99, 102, 241, 0.08);
+  font-size: 11px;
+  line-height: 1.4;
+}

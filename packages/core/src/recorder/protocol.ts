@@ -227,11 +227,39 @@ export const VarValueSchema = z.object({
   savedDefault: z.optional(z.string()),
 });
 
+export const ProtocolOverrideUrlSchema = z.union([
+  z.literal('element'),
+  z.object({ field: z.string() }),
+]);
+
+export const ProtocolVarBindingSchema = z.union([
+  z.string(),
+  z.object({ field: z.string() }),
+  z.object({ var: z.string() }),
+]);
+
+export const AvailableRecipeSchema = z.object({
+  name: z.string(),
+  url: z.string(),
+  shape: z.enum(['object', 'list', 'tables']),
+  vars: z.array(
+    z.object({
+      name: z.string(),
+      type: z.enum(['string', 'path']),
+      secret: z.optional(z.boolean()),
+      default: z.optional(z.string()),
+      urlOnly: z.boolean(),
+    }),
+  ),
+  createsCycle: z.boolean(),
+  cyclePath: z.optional(z.string()),
+});
+
 export const DraftFieldSchema = z.object({
   name: z.string(),
   type: z.enum(FIELD_TYPES),
   scope: z.enum(FIELD_SCOPES),
-  selectors: z.array(CandidateSchema).check(z.minLength(1)),
+  selectors: z.array(CandidateSchema),
   attr: z.optional(z.string()),
   optional: z.boolean(),
   key: z.boolean(),
@@ -240,6 +268,16 @@ export const DraftFieldSchema = z.object({
   /** Move the real mouse over the element before reading it at run time; absent means false. */
   hover: z.optional(z.boolean()),
   fingerprint: z.optional(ProtocolFingerprintSchema),
+  /** For `type: "recipe"`: target standalone recipe name. */
+  recipe: z.optional(z.string()),
+  /** For `type: "recipe"`: explicit URL override from picked element `href` or sibling field. */
+  overrideUrl: z.optional(ProtocolOverrideUrlSchema),
+  /** For `type: "recipe"`: bindings into the child recipe's declared `vars`. */
+  vars: z.optional(z.record(z.string(), ProtocolVarBindingSchema)),
+  /** For `type: "recipe"`: delay in ms between consecutive sub-recipe invocations. */
+  delayMs: z.optional(count()),
+  /** For `type: "recipe"`: per-invocation timeout in ms. */
+  timeoutMs: z.optional(z.int().check(z.positive())),
   /** Matches of the primary selector on the current page, null until counted. */
   count: z.nullable(count()),
   /** Item scoped fields: containers in which the primary selector matches, out of the container count. */
@@ -524,6 +562,9 @@ export const TestResultsSchema = z.object({
   durationMs: z.number().check(z.nonnegative()),
   warnings: z.array(z.string()),
   error: z.optional(z.string()),
+  mode: z.optional(z.enum(['quick', 'full'])),
+  /** When `mode` is `full` and sub-recipes were sampled on the first N rows. */
+  subRecipeSampled: z.optional(count()),
 });
 
 export const RunAgentTurnSchema = z.object({
@@ -723,6 +764,8 @@ export const RecorderStateSchema = z.object({
    * its candidates. Null for the top document.
    */
   frame: z._default(z.nullable(z.object({ path: z.nullable(PathSchema), selectors: z.array(CandidateSchema) })), null),
+  /** Available stored recipes for `type: "recipe"` sub-recipe target pickers. */
+  availableRecipes: z.optional(z.array(AvailableRecipeSchema)),
   /** Panel state kept for the session, across navigations; never saved in the recipe. */
   panel: z._default(z.object({ collapsed: z.record(z.enum(PANEL_SECTIONS), z.boolean()) }), { collapsed: { recipe: false, flows: false, sequence: true, captures: true } }),
 });
@@ -736,6 +779,11 @@ const FieldPatchSchema = z.object({
   key: z.optional(z.boolean()),
   fallback: z.optional(z.boolean()),
   hover: z.optional(z.boolean()),
+  recipe: z.optional(z.nullable(z.string())),
+  overrideUrl: z.optional(z.nullable(ProtocolOverrideUrlSchema)),
+  vars: z.optional(z.nullable(z.record(z.string(), ProtocolVarBindingSchema))),
+  delayMs: z.optional(z.nullable(count())),
+  timeoutMs: z.optional(z.nullable(z.int().check(z.positive()))),
   /** Table for a new field: an index, or a new table by name. The table becomes active. */
   table: z.optional(z.union([index(), z.object({ new: z.string() })])),
 });
@@ -970,8 +1018,13 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
 
 export const HostMessageSchema = z.discriminatedUnion('kind', [
   msg('draft.state', { state: RecorderStateSchema }),
-  /** `error` is set for selector text that cannot be resolved. */
-  msg('inspect.countResult', { count: count(), error: z.optional(z.string()) }),
+  /** `error` is set for selector text that cannot be resolved; `evaluated` and `warning` for `{var}` target previews. */
+  msg('inspect.countResult', {
+    count: count(),
+    error: z.optional(z.string()),
+    evaluated: z.optional(z.string()),
+    warning: z.optional(z.string()),
+  }),
   msg('test.results', { results: TestResultsSchema, state: RecorderStateSchema }),
   msg('run.progress', { progress: RunProgressSchema }),
   msg('save.result', {
@@ -1016,6 +1069,7 @@ export type LevelPick = z.infer<typeof LevelPickSchema>;
 export type VarValue = z.infer<typeof VarValueSchema>;
 export type DescriptionTarget = z.infer<typeof DescriptionTargetSchema>;
 export type DraftField = z.infer<typeof DraftFieldSchema>;
+export type AvailableRecipe = z.infer<typeof AvailableRecipeSchema>;
 export type DraftItem = z.infer<typeof DraftItemSchema>;
 export type DraftTable = z.infer<typeof DraftTableSchema>;
 export type DraftForm = (typeof DRAFT_FORMS)[number];
