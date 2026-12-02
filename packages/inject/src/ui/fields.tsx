@@ -58,21 +58,23 @@ export function ZeroMatchWarning({
       <span className="ws-spacer">
         Matches nothing on this page.{onReplay && ' It may appear only after the flows that run before this table.'}
       </span>
-      {onReplay && (
-        <Tooltip content="Run the flows before this table on this page, in order">
-          <button type="button" className="ws-btn ws-btn-sm" onClick={onReplay} data-ws="field-replay-flows">
-            Replay flows
-          </button>
-        </Tooltip>
-      )}
-      <button type="button" className="ws-btn ws-btn-sm" onClick={onRepick} data-ws="field-repick">
-        Re-pick
-      </button>
-      {!optional && (
-        <button type="button" className="ws-btn ws-btn-sm" onClick={onOptional} data-ws="field-make-optional">
-          Mark optional
+      <div className="ws-warning-actions">
+        {onReplay && (
+          <Tooltip content="Run the flows before this table on this page, in order">
+            <button type="button" className="ws-btn ws-btn-sm" onClick={onReplay} data-ws="field-replay-flows">
+              Replay flows
+            </button>
+          </Tooltip>
+        )}
+        <button type="button" className="ws-btn ws-btn-sm" onClick={onRepick} data-ws="field-repick">
+          Re-pick
         </button>
-      )}
+        {!optional && (
+          <button type="button" className="ws-btn ws-btn-sm" onClick={onOptional} data-ws="field-make-optional">
+            Mark optional
+          </button>
+        )}
+      </div>
     </div>
   );
 }

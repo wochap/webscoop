@@ -358,7 +358,7 @@ export class Runtime implements Actions {
     // The draft goes only to the window that owns the panel.
     if (this.store.get().ui.panelMode !== next.panelMode || this.store.get().ui.popup !== next.popup) this.store.setUi({ panelMode: next.panelMode, popup: next.popup });
     if (next.error && next.error !== prev?.error) this.toast('danger', next.error);
-    if (next.saved && next.saved.at !== prev?.saved?.at) {
+    if (prev && next.saved && next.saved.at !== prev.saved?.at) {
       this.toast('ok', `Saved ${next.saved.name}${next.saved.path ? ` to ${next.saved.path}` : ''}`);
     }
     // Picking a list level opens ready to pick; picking ends when the host clears it.

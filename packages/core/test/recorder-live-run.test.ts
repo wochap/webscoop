@@ -87,6 +87,10 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
     }
     const streamed = t.session.dispatchedOf('run.progress') as Extract<HostMessage, { kind: 'run.progress' }>[];
     expect(streamed.length).toBeGreaterThanOrEqual(4);
+    const pushedResults = t.session.dispatchedOf('test.results') as Extract<HostMessage, { kind: 'test.results' }>[];
+    expect(pushedResults).toHaveLength(1);
+    expect(pushedResults[0]?.results.tables[0]?.rows).toMatchObject([{ title: 'Ready Title' }]);
+    expect(pushedResults[0]?.state.runProgress?.status).toBe('done');
   });
 
   it('streams live turns when replaying an individual agent step', async () => {
@@ -152,5 +156,63 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
       expect(reply.state.runProgress?.status).toBe('stopped');
       expect(reply.state.runProgress?.summary).toContain('Stopped by user');
     }
+  });
+
+  it('answers session.ready immediately with live runProgress while an agent step replay is in-flight', async () => {
+    const mock = new MockLlm({
+      responses: [{ reply: JSON.stringify({ action: 'done', reason: 'navigated' }) }],
+    });
+    let calls = 0;
+    let releaseFirst!: () => void;
+    const llm = {
+      available: true,
+      contextTokens: mock.contextTokens,
+      maxOutputTokens: mock.maxOutputTokens,
+      estimateTokens: (s: string) => mock.estimateTokens(s),
+      complete: async (req: Parameters<MockLlm['complete']>[0]) => {
+        calls++;
+        if (calls === 1) {
+          await new Promise<void>((r) => {
+            releaseFirst = r;
+          });
+        }
+        return mock.complete(req);
+      },
+    };
+    const rec = makeAgentRecipe();
+    const page = livePages()[START]!;
+    const t = await harness(page.dom, draftFromRecipe(rec), START, { on: page.on }, {}, { llmFor: () => llm });
+
+    const replayPromise = t.send({ kind: 'draft.replayStep', flow: 0, index: 1 });
+    while (calls < 1) await new Promise((r) => setTimeout(r, 5));
+
+    // Must resolve immediately without waiting for releaseFirst().
+    const readyReply = (await t.send({ kind: 'session.ready', url: 'https://live.test/next' })) as HostMessage;
+    expect(readyReply.kind).toBe('draft.state');
+    if (readyReply.kind === 'draft.state') {
+      expect(readyReply.state.url).toBe('https://live.test/next');
+      expect(readyReply.state.runProgress?.status).toBe('running');
+      expect(readyReply.state.runProgress?.kind).toBe('agent');
+    }
+
+    releaseFirst();
+    const replayReply = (await replayPromise) as HostMessage;
+    expect(replayReply.kind).toBe('step.replayResult');
+  });
+
+  it('does not deadlock draft.reopen when session.ready arrives during open()', async () => {
+    const t = await harness(tier0Snapshot(), draftFromRecipe(referenceRecipe()), CATALOG);
+    const origGoto = t.session.goto.bind(t.session);
+    let readyDuringGoto!: Promise<HostMessage>;
+    t.session.goto = async (url, opts) => {
+      const info = await origGoto(url, opts);
+      readyDuringGoto = t.send({ kind: 'session.ready', url: info.url }) as Promise<HostMessage>;
+      return info;
+    };
+
+    const reopenReply = (await t.send({ kind: 'draft.reopen' })) as HostMessage;
+    expect(reopenReply.kind).toBe('draft.state');
+    const readyReply = await readyDuringGoto;
+    expect(readyReply.kind).toBe('draft.state');
   });
 });

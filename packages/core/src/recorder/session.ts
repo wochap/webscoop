@@ -877,6 +877,16 @@ export class RecorderController {
       this.activeRunAbort?.abort();
       return Promise.resolve(this.stateMessage());
     }
+    if (kind === 'session.ready' && this.activeRunAbort !== null) {
+      if (this.detached) return Promise.resolve({ kind: 'session.detach' });
+      if (windowId !== this.owner) return Promise.resolve(this.modeMessage(windowId));
+      const url = typeof (raw as { url?: unknown }).url === 'string' ? (raw as { url: string }).url : this.current.url;
+      this.readyCount++;
+      this.lastInjectionError = null;
+      this.current = { ...this.current, url, openedUrl: this.current.openedUrl || url };
+      this.emitter.emit('recorder.ready', { url });
+      return Promise.resolve(this.stateMessage());
+    }
     const op = typeof kind === 'string' && PROPOSAL_OPS.has(kind) ? ++this.proposalOp : undefined;
     const run = this.queue.then(() => this.process(raw, windowId, op));
     this.queue = run.catch(() => {});
@@ -1369,8 +1379,14 @@ export class RecorderController {
       case 'draft.reopen': {
         const target = this.targetUrl();
         this.current = { ...this.current, openedUrl: target };
-        // Navigating tears down the page that sent this message; do not wait for it.
-        void this.handleInternal(() => this.open());
+        // Navigating tears down the page that sent this message; run open() off the queue so
+        // the new page's session.ready is not blocked behind goto() / verifyReadyAfterOpen().
+        void this.open().catch(async (error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          this.current = { ...this.current, error: message };
+          this.emitter.emit('recorder.error', { message });
+          await this.push();
+        });
         return;
       }
       case 'draft.addDownloadStep': {
@@ -3384,7 +3400,10 @@ export class RecorderController {
       }
     }
     // A step can reveal content without a navigation, such as a consent click: count again.
-    if (ok) await this.recount();
+    if (ok) {
+      await this.recount();
+      if (progress) await this.push();
+    }
     this.emitter.emit('recorder.stepReplayed', { flow: draftFlow.name, index: index ?? -1, kind: index === null ? 'flow' : draftFlow.steps[index]!.kind, ok, message });
     return { kind: 'step.replayResult', index, ok, message, state: this.current };
   }
@@ -3740,7 +3759,12 @@ export class RecorderController {
       const durationMs = Math.max(0, this.now().getTime() - startedAt);
       progress = { ...progress, status: 'done', durationMs };
       this.pushRunProgress(progress);
-      this.current = { ...this.current, test: results };
+      this.current = { ...this.current, test: results, runProgress: progress };
+      try {
+        await this.raw.dispatch({ kind: 'test.results', results, state: this.outgoing() } satisfies HostMessage);
+      } catch {
+        // Page is navigating; session.ready will deliver this.current.
+      }
       const failed = results.tables.filter((t) => t.error);
       const error = results.error ?? (failed.length > 0 ? failed.map((t) => (results.tables.length > 1 ? `${t.name}: ${t.error}` : t.error)).join('; ') : undefined);
       this.emitter.emit('recorder.testRun', {

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Crumb, PanelSection, RecorderState } from '@webscoop/core/page';
 import { currentTable, tableMode } from '@webscoop/core/page';
 import { isMenuTarget, isTypingTarget, shortcutFor, walkTrail, type KeyLike, type Shortcut } from '../keyboard';
@@ -222,6 +222,16 @@ export function ScoopRoot() {
   const panelRef = useRef<HTMLDivElement>(null);
   const { host, ui, network } = snap;
   const mode = modeOf(snap);
+  const [connectStuck, setConnectStuck] = useState(false);
+
+  useEffect(() => {
+    if (host) {
+      setConnectStuck(false);
+      return;
+    }
+    const timer = setTimeout(() => setConnectStuck(true), 5000);
+    return () => clearTimeout(timer);
+  }, [host]);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (handleKey(e, e.target, snap, actions, pending)) {
@@ -234,7 +244,20 @@ export function ScoopRoot() {
     return (
       <div onKeyDown={onKeyDown} style={{ display: 'contents' }}>
         <PanelShell header={<PanelHeader mode={mode} onEnd={() => void actions.send({ kind: 'session.end' })} />} footer={null}>
-          <span className="ws-meta">Connecting to webscoop…</span>
+          <div className="ws-col" style={{ gap: '8px', alignItems: 'flex-start' }}>
+            <span className="ws-meta">Connecting to webscoop…</span>
+            {connectStuck && (
+              <button
+                type="button"
+                className="ws-btn ws-btn-sm ws-btn-quiet"
+                onClick={() => window.location.reload()}
+                data-ws="connecting-reload"
+              >
+                <Icon name="arrow-counter-clockwise" size={12} />
+                Reload page
+              </button>
+            )}
+          </div>
         </PanelShell>
       </div>
     );

@@ -130,22 +130,34 @@ export function PanelFooter({
   const splitRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!testMenuOpen) return;
+    const el = splitRef.current;
+    if (!el) return;
+    const root = el.getRootNode() as Document | ShadowRoot;
+    const doc = el.ownerDocument;
+    const win = doc.defaultView ?? window;
+    const host = root instanceof ShadowRoot ? root.host : null;
+    const targets: EventTarget[] = root === doc ? [win] : [root, win];
     const onPointerDown = (e: Event) => {
-      const target = e.target as Node | null;
-      if (target && splitRef.current?.contains(target)) return;
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      if (host && e.currentTarget !== root && path.includes(host)) return;
+      if (path.includes(el) || (e.target instanceof Node && el.contains(e.target))) return;
       onCloseTestMenu?.();
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+    const onKeyDown = (e: Event) => {
+      if ((e as KeyboardEvent).key === 'Escape') {
         e.stopPropagation();
         onCloseTestMenu?.();
       }
     };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKeyDown, true);
+    for (const target of targets) {
+      target.addEventListener('pointerdown', onPointerDown, true);
+      target.addEventListener('keydown', onKeyDown, true);
+    }
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('keydown', onKeyDown, true);
+      for (const target of targets) {
+        target.removeEventListener('pointerdown', onPointerDown, true);
+        target.removeEventListener('keydown', onKeyDown, true);
+      }
     };
   }, [testMenuOpen, onCloseTestMenu]);
 
@@ -271,14 +283,16 @@ export function PanelFooter({
           </Tooltip>
         )}
         <span className="ws-spacer" />
-        <span className="ws-row" style={{ gap: 5, flex: 'none' }}>
+        <span className="ws-row" style={{ gap: 5, flex: '0 1 auto', minWidth: 0 }}>
           {dirty && <span className="ws-dirty-dot" aria-hidden="true" />}
-          <span className="ws-meta" data-ws="footer-status">
-            {dirty ? 'Unsaved' : savedName ? `Saved ${savedName}` : ''}
-          </span>
+          <Tooltip content={!dirty && savedName ? `Saved ${savedName}` : undefined}>
+            <span className="ws-meta ws-ellipsis" data-ws="footer-status">
+              {dirty ? 'Unsaved' : savedName ? `Saved ${savedName}` : ''}
+            </span>
+          </Tooltip>
         </span>
         <Tooltip content={blocker ?? undefined} tone={blocker ? 'danger' : 'default'}>
-          <button type="button" className="ws-btn ws-btn-primary" onClick={onSave} disabled={blocker !== null} data-ws="footer-save">
+          <button type="button" className="ws-btn ws-btn-primary" style={{ flex: 'none' }} onClick={onSave} disabled={blocker !== null} data-ws="footer-save">
             Save <Kbd>Ctrl S</Kbd>
           </button>
         </Tooltip>

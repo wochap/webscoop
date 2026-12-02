@@ -174,7 +174,7 @@ export function Tooltip({ content, kbd, tone = 'default', mono = false, delay = 
             visibility: pos ? 'visible' : 'hidden',
           }}
         >
-          <span>{content}</span>
+          <span className="ws-tooltip-text">{content}</span>
           {kbd && <kbd className="ws-tooltip-kbd">{kbd}</kbd>}
           <span
             className="ws-tooltip-arrow"
