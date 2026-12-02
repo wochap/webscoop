@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function tooltipOnHover(el: Element): string {
+  vi.useFakeTimers();
+  fireEvent.mouseEnter(el);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  const text = document.body.querySelector('[data-ws="tooltip"]')?.textContent ?? '';
+  fireEvent.mouseLeave(el);
+  vi.useRealTimers();
+  return text;
+}
 import { validateDraft, type Draft, type DraftFlow, type DraftStep } from '@webscoop/core';
 import { handleKey, recordAsStep } from '../src/ui/App';
 import { flowsSummary, targetSummary } from '../src/ui/flows';
@@ -59,7 +71,7 @@ describe('flows section', () => {
     expect(p.q('flow-trigger')).not.toBeNull();
     expect(p.q('flows-into')!.textContent).toContain('setup');
     expect(p.qa('step').map((r) => r.dataset.kind)).toEqual(['click', 'fill']);
-    expect(p.qa('step-target').map((t) => t.title)).toEqual(['button "Accept all"', 'css=input']);
+    expect(p.qa('step-target').map((t) => tooltipOnHover(t))).toEqual(['button "Accept all"', 'css=input']);
     expect(p.q('footer-count')!.textContent).toBe('1 table · 1 field · 2 flows · 3 steps');
     expect(p.q('section-flows')!.querySelector('[data-ws="section-count"]')!.textContent).toBe('2');
   });
@@ -106,7 +118,7 @@ describe('flows section', () => {
   it('shows download steps like click steps, with the file name as the editable value', () => {
     const p = renderPanel(baseState(withFlows([setup([step('download', { value: 'report.pdf' }), step('download', { target: undefined })])])));
     expect(p.qa('step').map((r) => r.dataset.kind)).toEqual(['download', 'download']);
-    expect(p.qa('step-target').map((t) => t.title)).toEqual(['button "Accept all"', 'next download']);
+    expect(p.qa('step-target').map((t) => tooltipOnHover(t))).toEqual(['button "Accept all"', 'next download']);
     expect(p.q('step-value-text')!.textContent).toBe('report.pdf');
     fireEvent.click(p.qa('step-edit-toggle')[0]!);
     const value = p.q('step-value') as HTMLInputElement;
@@ -164,7 +176,10 @@ describe('flows section', () => {
     for (const [name, text] of Object.entries(hints)) {
       const hint = p.q(`step-hint-${name}`)!;
       expect(hint.getAttribute('aria-label'), name).toContain(text);
-      expect(hint.title).toBe(hint.getAttribute('aria-label'));
+      expect(hint.getAttribute('title')).toBeNull();
+      fireEvent.focus(hint);
+      expect(document.body.querySelector('[data-ws="tooltip"]')?.textContent).toBe(hint.getAttribute('aria-label'));
+      fireEvent.blur(hint);
       expect(hint.tabIndex).toBe(0);
     }
     expect(p.q('step-max-turns')!.parentElement!.textContent).toContain('at most · 1 request each');

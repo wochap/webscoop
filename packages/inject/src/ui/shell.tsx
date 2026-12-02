@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { TestRunMode } from '@webscoop/core/page';
 import type { Mode, Toast as ToastData } from '../store';
 import { useActions } from './context';
-import { Icon } from './icons';
+import { Icon, Spinner } from './icons';
+import { Tooltip } from './tooltip';
 
 export const MODE_LABEL: Record<Mode, string> = {
   idle: 'Idle',
@@ -56,10 +58,12 @@ export function PanelHeader({ mode, onEnd }: { mode: Mode; onEnd: () => void }) 
       </span>
       <ModePill mode={mode} />
       <span className="ws-spacer" />
-      <button type="button" className="ws-btn ws-btn-ghost" onClick={onEnd} title="End the recording session" data-ws="panel-end">
-        <Icon name="sign-out" size={13} />
-        End session
-      </button>
+      <Tooltip content="End the recording session">
+        <button type="button" className="ws-btn ws-btn-ghost" onClick={onEnd} data-ws="panel-end">
+          <Icon name="sign-out" size={13} />
+          End session
+        </button>
+      </Tooltip>
     </header>
   );
 }
@@ -87,7 +91,14 @@ export function PanelFooter({
   unmatched = 0,
   canTest,
   blocker = null,
+  testMode = 'quick',
+  testMenuOpen = false,
+  running = false,
   onTest,
+  onToggleTestMenu,
+  onSelectTestMode,
+  onCloseTestMenu,
+  onStop,
   onSave,
   onShowBlocker,
   savedName,
@@ -104,15 +115,45 @@ export function PanelFooter({
   canTest: boolean;
   /** Why Save and Test run are disabled, such as sequence errors; null when they are not. */
   blocker?: string | null;
-  onTest: () => void;
+  testMode?: TestRunMode;
+  testMenuOpen?: boolean;
+  running?: boolean;
+  onTest: (mode: TestRunMode) => void;
+  onToggleTestMenu?: () => void;
+  onSelectTestMode?: (mode: TestRunMode) => void;
+  onCloseTestMenu?: () => void;
+  onStop?: () => void;
   onSave: () => void;
   onShowBlocker?: () => void;
   savedName: string | null;
 }) {
+  const splitRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!testMenuOpen) return;
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && splitRef.current?.contains(target)) return;
+      onCloseTestMenu?.();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCloseTestMenu?.();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [testMenuOpen, onCloseTestMenu]);
+
   const counts =
     captureCount > 0
       ? [plural(tableCount, 'table'), ...[plural(fieldCount, 'field'), plural(flowCount, 'flow'), plural(stepCount, 'step')].filter((c) => !c.startsWith('0 ')), plural(captureCount, 'capture')].join(' · ')
       : [tableCount === 0 ? 'No tables' : plural(tableCount, 'table'), plural(fieldCount, 'field'), plural(flowCount, 'flow'), plural(stepCount, 'step')].join(' · ');
+  const testDisabled = !canTest || blocker !== null;
   return (
     <>
       {blocker && (
@@ -129,17 +170,105 @@ export function PanelFooter({
         </div>
       )}
       <footer className="ws-footer">
-        <button type="button" className="ws-btn" onClick={onTest} disabled={!canTest || blocker !== null} title={blocker ?? undefined} data-ws="footer-test">
-          <Icon name="play" size={12} />
-          Test run
-        </button>
-        <span className="ws-meta ws-ellipsis" title={counts} data-ws="footer-count">
-          {counts}
-        </span>
-        {unmatched > 0 && (
-          <span className="ws-meta ws-tone-warn-text" title="Required captures no request matched yet" data-ws="footer-unmatched">
-            · {unmatched} unmatched
+        <div ref={splitRef} className="ws-split-wrap">
+          {testMenuOpen && !running && (
+            <div className="ws-test-menu" role="menu" aria-label="Test run modes" data-ws="footer-test-menu">
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={testMode === 'quick'}
+                className={`ws-test-menu-item${testMode === 'quick' ? ' ws-test-menu-item-active' : ''}`}
+                onClick={() => onSelectTestMode?.('quick')}
+                data-ws="footer-test-mode-quick"
+              >
+                <Icon name="lightning" size={14} className="ws-test-menu-icon" />
+                <span className="ws-test-menu-body">
+                  <span className="ws-test-menu-head">
+                    <span className="ws-test-menu-title">Quick extract</span>
+                    <span className="ws-test-menu-badge ws-test-menu-badge-accent">Current page</span>
+                    <span className="ws-spacer" />
+                    {testMode === 'quick' && <Icon name="check" size={12} className="ws-test-menu-check" />}
+                  </span>
+                  <span className="ws-test-menu-desc">Extracts tables &amp; checks captures on the current page as-is. Skips flows and agent steps.</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={testMode === 'full'}
+                className={`ws-test-menu-item${testMode === 'full' ? ' ws-test-menu-item-active' : ''}`}
+                onClick={() => onSelectTestMode?.('full')}
+                data-ws="footer-test-mode-full"
+              >
+                <Icon name="play-circle" size={14} className="ws-test-menu-icon" />
+                <span className="ws-test-menu-body">
+                  <span className="ws-test-menu-head">
+                    <span className="ws-test-menu-title">Full test run</span>
+                    <span className="ws-test-menu-badge">Page 1</span>
+                    <span className="ws-spacer" />
+                    {testMode === 'full' && <Icon name="check" size={12} className="ws-test-menu-check" />}
+                  </span>
+                  <span className="ws-test-menu-desc">Navigates back to the start URL, runs all flows &amp; agent steps (page 1), then extracts results.</span>
+                </span>
+              </button>
+            </div>
+          )}
+          {running ? (
+            <div className="ws-split-btn ws-split-btn-running" data-ws="footer-running">
+              <span className="ws-split-running-label">
+                <Spinner size={12} />
+                Running…
+              </span>
+              <button
+                type="button"
+                className="ws-split-stop"
+                aria-label="Stop test run"
+                onClick={onStop}
+                data-ws="footer-stop"
+              >
+                <Icon name="stop" weight="fill" size={11} />
+              </button>
+            </div>
+          ) : (
+            <div className={`ws-split-btn${testMenuOpen ? ' ws-split-btn-open' : ''}${testDisabled ? ' ws-split-btn-disabled' : ''}`}>
+              <Tooltip content={blocker ?? (testMode === 'quick' ? 'Quick extract — current page as-is' : 'Full test run — start URL, flows & page 1')} tone={blocker ? 'danger' : 'default'}>
+                <button
+                  type="button"
+                  className="ws-split-main"
+                  onClick={() => onTest(testMode)}
+                  disabled={testDisabled}
+                  data-ws="footer-test"
+                >
+                  <Icon name="play" size={11.5} className="ws-split-play-icon" />
+                  Test
+                </button>
+              </Tooltip>
+              <button
+                type="button"
+                className="ws-split-caret"
+                aria-label="Choose test run mode"
+                aria-haspopup="menu"
+                aria-expanded={testMenuOpen}
+                disabled={testDisabled}
+                onClick={onToggleTestMenu}
+                data-ws="footer-test-caret"
+              >
+                <Icon name={testMenuOpen ? 'caret-up' : 'caret-down'} size={10} />
+              </button>
+            </div>
+          )}
+        </div>
+        <Tooltip content={counts}>
+          <span className="ws-meta ws-ellipsis" data-ws="footer-count">
+            {counts}
           </span>
+        </Tooltip>
+        {unmatched > 0 && (
+          <Tooltip content="Required captures no request matched yet">
+            <span className="ws-meta ws-tone-warn-text" data-ws="footer-unmatched">
+              · {unmatched} unmatched
+            </span>
+          </Tooltip>
         )}
         <span className="ws-spacer" />
         <span className="ws-row" style={{ gap: 5, flex: 'none' }}>
@@ -148,9 +277,11 @@ export function PanelFooter({
             {dirty ? 'Unsaved' : savedName ? `Saved ${savedName}` : ''}
           </span>
         </span>
-        <button type="button" className="ws-btn ws-btn-primary" onClick={onSave} disabled={blocker !== null} title={blocker ?? undefined} data-ws="footer-save">
-          Save <Kbd>Ctrl S</Kbd>
-        </button>
+        <Tooltip content={blocker ?? undefined} tone={blocker ? 'danger' : 'default'}>
+          <button type="button" className="ws-btn ws-btn-primary" onClick={onSave} disabled={blocker !== null} data-ws="footer-save">
+            Save <Kbd>Ctrl S</Kbd>
+          </button>
+        </Tooltip>
       </footer>
     </>
   );

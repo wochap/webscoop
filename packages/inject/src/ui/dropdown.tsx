@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
+import { Tooltip } from './tooltip';
 
 export interface DropdownOption<T extends string> {
   value: T;
@@ -231,18 +232,18 @@ export function Dropdown<T extends string>({
 
   return (
     <>
-      <button
-        ref={trigger}
-        type="button"
-        className={className}
-        title={title}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={label}
-        value={value}
-        data-value={value}
-        data-ws={testId}
-        onClick={() => (open ? close() : openMenu())}
+      <Tooltip content={title}>
+        <button
+          ref={trigger}
+          type="button"
+          className={className}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={label}
+          value={value}
+          data-value={value}
+          data-ws={testId}
+          onClick={() => (open ? close() : openMenu())}
         onKeyDown={onTriggerKey}
       >
         {renderTrigger ? (
@@ -253,7 +254,8 @@ export function Dropdown<T extends string>({
             <Icon name="caret-down" size={9} />
           </>
         )}
-      </button>
+        </button>
+      </Tooltip>
       {list && createPortal(list, layerFor(trigger.current!))}
     </>
   );

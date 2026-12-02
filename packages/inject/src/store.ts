@@ -1,6 +1,6 @@
 import { createPendingSelectors } from './pending';
 import { mergeNetwork, type NetworkFilter } from './network';
-import type { BlockPath, Crumb, NetworkEntry, PageMessage, PanelMode, Path, RecorderState, TargetRef } from '@webscoop/core/page';
+import type { BlockPath, Crumb, NetworkEntry, PageMessage, PanelMode, Path, RecorderState, RunProgress, TargetRef, TestRunMode } from '@webscoop/core/page';
 
 export type Mode = 'idle' | 'picking' | 'browsing' | 'repick' | 'guard' | 'selected' | 'items' | 'editing' | 'test';
 
@@ -57,6 +57,10 @@ export interface UiState {
   menu: string | null;
   drawerOpen: boolean;
   drawerView: 'table' | 'json';
+  testMode: TestRunMode;
+  testMenuOpen: boolean;
+  testLoading: boolean;
+  runProgress: RunProgress | null;
   /** Fingerprint score of the hovered element while re-picking, null when nothing is hovered. */
   hoverScore: number | null;
   /** While picking: the hover walk distance, the similar sibling count, and the labels from the hover target down to the start element. */
@@ -113,6 +117,10 @@ export const initialUi: UiState = {
   menu: null,
   drawerOpen: false,
   drawerView: 'table',
+  testMode: 'quick',
+  testMenuOpen: false,
+  testLoading: false,
+  runProgress: null,
   hoverScore: null,
   hover: null,
   frameEdit: null,
@@ -171,7 +179,7 @@ export function modeOf({ host, ui }: Snapshot): Mode {
   if (ui.picking) return 'picking';
   if (ui.browsing) return 'browsing';
   if (host?.repickContext) return 'repick';
-  if (ui.drawerOpen && host?.test) return 'test';
+  if (ui.drawerOpen && (host?.test || ui.testLoading || ui.runProgress)) return 'test';
   if (host?.proposal) return host.proposal.origin === 'edit' ? 'editing' : 'items';
   if (host?.editing) return 'editing';
   if (host?.selected) return 'selected';

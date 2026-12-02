@@ -378,10 +378,20 @@ export function ScoopRoot() {
             canTest={fieldCount > 0 || stepCount > 0 || draft.captures.length > 0}
             blocker={sequenceBlocker(draft)}
             savedName={host.saved?.name ?? null}
-            onTest={() => {
-              void actions.send({ kind: 'test.run' });
-              actions.setUi({ drawerOpen: true });
+            testMode={ui.testMode}
+            testMenuOpen={ui.testMenuOpen}
+            running={ui.testLoading || ui.runProgress?.status === 'running'}
+            onTest={(m) => {
+              void actions.send({ kind: 'test.run', mode: m });
+              actions.setUi({ drawerOpen: true, testLoading: true, testMenuOpen: false });
             }}
+            onToggleTestMenu={() => actions.setUi({ testMenuOpen: !ui.testMenuOpen })}
+            onCloseTestMenu={() => actions.setUi({ testMenuOpen: false })}
+            onSelectTestMode={(m) => {
+              actions.setUi({ testMode: m, testMenuOpen: false, drawerOpen: true, testLoading: true });
+              void actions.send({ kind: 'test.run', mode: m });
+            }}
+            onStop={() => void actions.send({ kind: 'run.stop' })}
             onSave={() => void actions.send({ kind: 'save.request' })}
             onShowBlocker={showSequence}
           />
@@ -479,12 +489,15 @@ export function ScoopRoot() {
         )}
       </PanelShell>
       <ToastStack toasts={ui.toasts} />
-      {ui.drawerOpen && host.test && (
+      {ui.drawerOpen && (ui.testLoading || ui.runProgress || host.test) && (
         <ResultsDrawer
           results={host.test}
+          loading={ui.testLoading}
+          progress={ui.runProgress}
           active={table.name}
           view={ui.drawerView}
           onView={(drawerView) => actions.setUi({ drawerView })}
+          onStop={() => void actions.send({ kind: 'run.stop' })}
           onClose={() => actions.setUi({ drawerOpen: false })}
         />
       )}

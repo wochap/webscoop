@@ -167,13 +167,34 @@ export async function runAgent(opts: AgentLoopOptions): Promise<AgentResult> {
     conditionMet = await opts.condition!().catch(() => false);
     return conditionMet;
   };
+  const abortSleep = (ms: number): Promise<void> => {
+    if (!opts.signal) return opts.sleep(ms);
+    if (opts.signal.aborted) return Promise.reject(new RunFailure('aborted', 'run was interrupted'));
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        opts.signal!.removeEventListener('abort', onAbort);
+        reject(new RunFailure('aborted', 'run was interrupted'));
+      };
+      opts.signal!.addEventListener('abort', onAbort, { once: true });
+      opts.sleep(ms).then(
+        () => {
+          opts.signal!.removeEventListener('abort', onAbort);
+          resolve();
+        },
+        (err) => {
+          opts.signal!.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
+  };
   const actions = new AgentActions({
     session,
     windows,
     timeoutMs: opts.timeoutMs,
     scope,
     history: [startUrl],
-    sleep: opts.sleep,
+    sleep: abortSleep,
     ...(opts.onNavigated ? { onNavigated: opts.onNavigated } : {}),
     stop: () => wantsDownload && downloaded !== null,
     ...(watches ? { condition: holds } : {}),
@@ -285,8 +306,10 @@ export async function runAgent(opts: AgentLoopOptions): Promise<AgentResult> {
         }
       }
 
+      if (opts.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
       const nodeBefore = ref !== undefined ? outline.node(ref) : undefined;
       const outcome = await actions.run(action, outline);
+      if (opts.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
       const triggeredDownload = Boolean(wantsDownload && downloaded);
       if (outcome.executed) {
         switch (action.action) {

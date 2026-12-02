@@ -5,6 +5,7 @@ import { Icon } from './icons';
 import { SelectorChip } from './selector-chip';
 import { SelectorInput } from './selector-input';
 import { Kbd } from './shell';
+import { Tooltip } from './tooltip';
 
 /** A frame target's key: its primary candidate as `strategy=value`. */
 export const frameKey = (frame: FrameTarget): string => `${frame.selectors[0]?.strategy}=${frame.selectors[0]?.value}`;
@@ -30,19 +31,23 @@ export function FrameCard({ frame }: { frame: FrameTarget }) {
         <span className="ws-frame-title">Inside iframe</span>
         <span className="ws-meta">same-origin</span>
         <span className="ws-spacer" />
-        <button type="button" className="ws-btn ws-btn-sm" title="Edit frame target" onClick={() => actions.setUi({ frameEdit: frameKey(frame) })} data-ws="pick-frame-edit">
-          <Icon name="pencil-simple" size={11} />
-          Edit
-        </button>
+        <Tooltip content="Edit frame target">
+          <button type="button" className="ws-btn ws-btn-sm" onClick={() => actions.setUi({ frameEdit: frameKey(frame) })} data-ws="pick-frame-edit">
+            <Icon name="pencil-simple" size={11} />
+            Edit
+          </button>
+        </Tooltip>
       </div>
       {primary && (
         <div className="ws-row">
           <span className="ws-spacer ws-row">
             <SelectorChip candidate={primary} level="page" />
           </span>
-          <span className="ws-num" data-ws="pick-frame-count" title="Matches of the frame selector on the page">
-            {primary.count ?? '…'}
-          </span>
+          <Tooltip content="Matches of the frame selector on the page">
+            <span className="ws-num" data-ws="pick-frame-count">
+              {primary.count ?? '…'}
+            </span>
+          </Tooltip>
         </div>
       )}
     </section>
@@ -54,19 +59,20 @@ export function FrameBadge({ frame }: { frame: FrameTarget }) {
   const actions = useActions();
   const label = frameLabel(frame);
   return (
-    <button
-      type="button"
-      className="ws-frame-badge"
-      title={`Inside iframe ${label} · click to edit frame target`}
-      onClick={(e) => {
-        e.stopPropagation();
-        actions.setUi({ frameEdit: frameKey(frame) });
-      }}
-      data-ws="frame-badge"
-    >
-      <Icon name="frame-corners" size={10} />
-      <span className="ws-ellipsis">{label}</span>
-    </button>
+    <Tooltip content={`Inside iframe ${label} · click to edit frame target`}>
+      <button
+        type="button"
+        className="ws-frame-badge"
+        onClick={(e) => {
+          e.stopPropagation();
+          actions.setUi({ frameEdit: frameKey(frame) });
+        }}
+        data-ws="frame-badge"
+      >
+        <Icon name="frame-corners" size={10} />
+        <span className="ws-ellipsis">{label}</span>
+      </button>
+    </Tooltip>
   );
 }
 

@@ -89,6 +89,10 @@ export interface FlowContext {
   onHealed?: (promotion: Promotion) => void;
   /** Called once per step with its final report, before a required failure is thrown. */
   onEvent?: (report: StepReport) => void;
+  /** Called right before a non-disabled step begins running. */
+  onStepStart?: (step: { flow: string; index: number; kind: StepKind; label?: string; goal?: string; maxTurns?: number; summary: string }) => void;
+  /** Abort signal to stop the flow cleanly before the next step or turn. */
+  signal?: AbortSignal;
   /** Called after an action navigated the main window, with the settled page; returns the page to go on with (guards may move it). */
   onNavigated?: (info: PageInfo) => Promise<PageInfo>;
   /** Called before each step, where reactive flows may fire. */
@@ -166,6 +170,36 @@ export async function resolveStepTarget(
 
 const timer = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+function abortAwareSleep(base: (ms: number) => Promise<void>, signal?: AbortSignal): (ms: number) => Promise<void> {
+  if (!signal) return base;
+  return (ms: number) => {
+    if (signal.aborted) return Promise.reject(new RunFailure('aborted', 'run was interrupted'));
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        signal.removeEventListener('abort', onAbort);
+        reject(new RunFailure('aborted', 'run was interrupted'));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      base(ms).then(
+        () => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
+  };
+}
+
+function stepSummary(step: Step): string {
+  if (step.kind === 'agent') return step.goal ?? '';
+  const target = step.target?.selectors[0] ? `${step.target.selectors[0].strategy}=${step.target.selectors[0].value}` : '';
+  return [step.kind, target, step.value].filter(Boolean).join(' ');
+}
+
 /** Short name for logs and failures: the label, else `flow:N`. */
 export const stepName = (flow: string, step: Step, index: number) => step.label ?? `${flow}:${index}`;
 
@@ -199,12 +233,16 @@ export async function awaitUserHolds(windows: RunWindows, step: Step): Promise<b
  * naming the flow and the step.
  */
 export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: FlowContext): Promise<FlowResult> {
-  const sleep = ctx.sleep ?? timer;
+  const sleep = abortAwareSleep(ctx.sleep ?? timer, ctx.signal);
+  const checkAborted = () => {
+    if (ctx.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+  };
   const reports: StepReport[] = [];
   const mark = ctx.windows.mark();
   let info: PageInfo | null = null;
 
   for (const [index, step] of flow.steps.entries()) {
+    checkAborted();
     const base = { flow: flow.name, index, kind: step.kind, ...(step.label ? { label: step.label } : {}), page: ctx.page };
     const finish = (report: StepReport): StepReport => {
       reports.push(report);
@@ -216,6 +254,15 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
       continue;
     }
     await ctx.checkpoint?.();
+    checkAborted();
+    ctx.onStepStart?.({
+      flow: flow.name,
+      index,
+      kind: step.kind,
+      ...(step.label ? { label: step.label } : {}),
+      ...(step.kind === 'agent' ? { goal: step.goal ?? '', maxTurns: step.maxTurns ?? DEFAULT_MAX_TURNS } : {}),
+      summary: stepSummary(step),
+    });
     const fail = (why: string, found: Pick<StepReport, 'heal' | 'candidate' | 'frame' | 'agent'> & { notes?: string[] }): never => {
       const notes = [...(found.notes ?? []), why];
       const frame = found.frame ? { frame: found.frame } : {};
@@ -392,6 +439,7 @@ async function runAgentStep(recipe: Recipe, flow: string, step: Step, index: num
     scope: step.scope ?? 'page',
     timeoutMs: ctx.timeoutMs,
     sleep,
+    ...(ctx.signal ? { signal: ctx.signal } : {}),
     ...(main && ctx.onNavigated
       ? {
           onNavigated: async (at: PageInfo) => {

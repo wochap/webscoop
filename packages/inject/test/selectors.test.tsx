@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { type ProtocolCandidate, emptyDraft, pathOf } from '@webscoop/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store, type Actions } from '../src/store';
 import { RecorderProvider, usePending } from '../src/ui/context';
 import { selectorSyntaxError } from '../src/pending';
@@ -50,7 +50,7 @@ const levels = (el: Element | null | undefined) =>
 
 describe('icons', () => {
   it('renders every glyph as inline SVG in currentColor', () => {
-    expect(ICON_NAMES).toHaveLength(72);
+    expect(ICON_NAMES).toHaveLength(74);
     for (const name of ICON_NAMES) {
       const { container, unmount } = render(<Icon name={name} />);
       const svg = container.querySelector('svg')!;
@@ -108,10 +108,17 @@ describe('selector chip', () => {
     cleanup();
 
     const long = 'div.VwiC3b.yXK7lf.p4wth.r025kc.hJNv6b.Hdw6tb.very-long-class-name-that-overflows';
+    vi.useFakeTimers();
     const field = render(<SelectorChip candidate={cand('class', long, 'fragile')} />).container.querySelector('[data-ws="chip"]') as HTMLElement;
     // Cut with an ellipsis by CSS; the whole selector and its stability on hover.
     expect(field.querySelector('[data-ws="chip-value"]')!.className).toBe('ws-sel-value');
-    expect(field.title).toBe(`class=${long} · fragile`);
+    expect(field.getAttribute('title')).toBeNull();
+    fireEvent.mouseEnter(field);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(document.body.querySelector('[data-ws="tooltip"]')?.textContent).toBe(`class=${long} · fragile`);
+    vi.useRealTimers();
   });
 });
 

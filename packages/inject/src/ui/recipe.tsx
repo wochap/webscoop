@@ -5,6 +5,7 @@ import { Dropdown, type DropdownOption } from './dropdown';
 import { Icon } from './icons';
 import { Toggle } from './items';
 import { Section } from './section';
+import { Tooltip } from './tooltip';
 
 /** Where a variable is used: "used in URL", "used in <flow> step N", "not in URL", or "not used". */
 export function varUsage(draft: Pick<Draft, 'url' | 'flows'>, name: string): { url: boolean; steps: string[]; text: string } {
@@ -121,20 +122,22 @@ export function RenderedUrl({ draft }: { draft: Pick<Draft, 'url' | 'vars'> }) {
   const first = parts[0];
   if (first && 'text' in first) parts[0] = { text: first.text.replace(/^https?:\/\//, '') };
   return (
-    <div className="ws-rendered" data-ws="recipe-rendered-url" title={renderedUrl(draft)}>
-      <span className="ws-rendered-arrow">↳</span>
-      <span className="ws-ellipsis">
-        {parts.map((part, i) =>
-          'text' in part ? (
-            <span key={i}>{part.text}</span>
-          ) : (
-            <span key={i} className="ws-rendered-value">
-              {encodeValue(draft.vars.find((v) => v.name === part.name)?.raw === true, values[part.name] ?? '')}
-            </span>
-          ),
-        )}
-      </span>
-    </div>
+    <Tooltip content={renderedUrl(draft)} mono>
+      <div className="ws-rendered" data-ws="recipe-rendered-url">
+        <span className="ws-rendered-arrow">↳</span>
+        <span className="ws-ellipsis">
+          {parts.map((part, i) =>
+            'text' in part ? (
+              <span key={i}>{part.text}</span>
+            ) : (
+              <span key={i} className="ws-rendered-value">
+                {encodeValue(draft.vars.find((v) => v.name === part.name)?.raw === true, values[part.name] ?? '')}
+              </span>
+            ),
+          )}
+        </span>
+      </div>
+    </Tooltip>
   );
 }
 
@@ -340,14 +343,15 @@ export function VarTableRow({
             onCommit={(to) => void actions.send({ kind: 'draft.renameVar', from: name, to: to.trim() })}
           />
           {kind === 'external' ? (
-            <input
-              className="ws-var-cell ws-var-readonly"
-              value={variable.secret ? '••••••••' : variable.value}
-              readOnly
-              title={`Bound in the ${variable.origin === 'config' ? 'config file' : 'command line'}`}
-              aria-label={`Value of ${name}`}
-              data-ws={`var-input-${name}`}
-            />
+            <Tooltip content={`Bound in the ${variable.origin === 'config' ? 'config file' : 'command line'}`}>
+              <input
+                className="ws-var-cell ws-var-readonly"
+                value={variable.secret ? '••••••••' : variable.value}
+                readOnly
+                aria-label={`Value of ${name}`}
+                data-ws={`var-input-${name}`}
+              />
+            </Tooltip>
           ) : kind === 'secret' ? (
             <CommitInput
               className="ws-var-cell"
@@ -392,16 +396,17 @@ export function VarTableRow({
               )}
             />
           )}
-          <button
-            type="button"
-            className="ws-var-remove"
-            title={`Remove ${name}`}
-            aria-label={`Remove ${name}`}
-            data-ws={`var-remove-${name}`}
-            onClick={() => (used ? setConfirming(true) : void actions.send({ kind: 'draft.removeVar', name }))}
-          >
-            <Icon name="x" size={12} />
-          </button>
+          <Tooltip content={`Remove ${name}`}>
+            <button
+              type="button"
+              className="ws-var-remove"
+              aria-label={`Remove ${name}`}
+              data-ws={`var-remove-${name}`}
+              onClick={() => (used ? setConfirming(true) : void actions.send({ kind: 'draft.removeVar', name }))}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </Tooltip>
         </div>
         <div className="ws-var-sub">
           <CommitInput
@@ -540,10 +545,12 @@ export function RecipeSummary({ draft }: { draft: Draft }) {
           'text' in part ? (
             <span key={i}>{part.text}</span>
           ) : (
-            <span key={i} className="ws-chip" data-ws={`recipe-summary-var-${part.name}`} title={`{${part.name}}`}>
-              {part.name}
-              <span className="ws-chip-value">{draft.vars.find((v) => v.name === part.name)?.value ?? ''}</span>
-            </span>
+            <Tooltip key={i} content={`{${part.name}}`} mono>
+              <span className="ws-chip" data-ws={`recipe-summary-var-${part.name}`}>
+                {part.name}
+                <span className="ws-chip-value">{draft.vars.find((v) => v.name === part.name)?.value ?? ''}</span>
+              </span>
+            </Tooltip>
           ),
         )}
       </span>
@@ -735,9 +742,11 @@ export function RecipeBar({
           </button>
         </div>
         {diff && (
-          <div className="ws-open-differs" data-ws="recipe-open-differs" title={`open: ${openedUrl}\nrendered: ${rendered}`}>
-            Open page differs: <span className="ws-mono-sm ws-ellipsis">{describeUrlDiff(diff)}</span>
-          </div>
+          <Tooltip content={`open: ${openedUrl}\nrendered: ${rendered}`} mono>
+            <div className="ws-open-differs" data-ws="recipe-open-differs">
+              Open page differs: <span className="ws-mono-sm ws-ellipsis">{describeUrlDiff(diff)}</span>
+            </div>
+          </Tooltip>
         )}
         <div className="ws-col ws-recipe-field">
           <div className="ws-row">

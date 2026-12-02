@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent } from '@testing-library/react';
+import { act, cleanup, fireEvent } from '@testing-library/react';
 import { emptyDraft, validateDraft, type Draft, type DraftField, type DraftTable, type RecorderState } from '@webscoop/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { acceptList, byClass, harness, openList, type Harness } from '../../core/test/recorder-helpers';
@@ -258,7 +258,14 @@ describe('table errors', () => {
     const p = renderPanel(baseState(draft));
     const tab = p.qa('tab').find((t) => t.dataset.table === 'questions')!;
     expect(tab.querySelector('[data-ws="tab-error"]')).not.toBeNull();
-    expect(tab.title).toMatch(/at least one field/);
+    vi.useFakeTimers();
+    fireEvent.mouseEnter(tab);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(document.body.querySelector('[data-ws="tooltip"]')?.textContent).toMatch(/at least one field/);
+    fireEvent.mouseLeave(tab);
+    vi.useRealTimers();
     expect(p.qa('tab')[0]!.querySelector('[data-ws="tab-error"]')).toBeNull();
   });
 

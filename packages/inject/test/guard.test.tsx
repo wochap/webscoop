@@ -105,7 +105,15 @@ describe('await-user banner', () => {
   it('names the condition with the target as the selector chip writes it', () => {
     const disappears = renderPanel(guardState({ kind: 'await-user', label: 'Log in to SOL', until: 'disappears', target: { strategy: 'role', value: 'button|Log in' } }));
     expect(disappears.q('guard-hint')!.textContent).toBe('Continues when button "Log in" disappears.');
-    expect(disappears.q('guard-hint')!.title).toBe('Continues when button "Log in" disappears.');
+    expect(disappears.q('guard-hint')!.getAttribute('title')).toBeNull();
+    vi.useFakeTimers();
+    fireEvent.mouseEnter(disappears.q('guard-hint')!);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(document.body.querySelector('[data-ws="tooltip"]')?.textContent).toBe('Continues when button "Log in" disappears.');
+    fireEvent.mouseLeave(disappears.q('guard-hint')!);
+    vi.useRealTimers();
     cleanup();
     const appears = renderPanel(guardState({ kind: 'await-user', label: 'Wait', until: 'appears', target: { strategy: 'css', value: '#dashboard' } }));
     expect(appears.q('guard-hint')!.textContent).toBe('Continues when #dashboard appears.');

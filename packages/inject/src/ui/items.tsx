@@ -8,6 +8,7 @@ import { SelectorChip } from './selector-chip';
 import { SelectorInput } from './selector-input';
 import { SelectorStack, StackBadge, stackLevels } from './selector-stack';
 import { Kbd } from './shell';
+import { Tooltip } from './tooltip';
 
 const selectorText = (c: ProtocolCandidate | undefined) => (c ? `${c.strategy}=${c.value}` : '');
 
@@ -165,16 +166,18 @@ export function NumberedSamples({
   return (
     <div className={`ws-samples${plain ? ' ws-samples-plain' : ''}${dimmed ? ' ws-dimmed' : ''}`} data-ws="list-samples" data-dimmed={dimmed || undefined}>
       {samples.map((text, i) => (
-        <span key={i} className="ws-sample ws-row" title={text}>
-          <span className="ws-sample-n">{i + 1}</span>
-          <span className="ws-ellipsis ws-spacer">
-            {(text || '(no text)').split(SAMPLE_PARTS).map((part, j) => (
-              <span key={j} className={j === 0 ? 'ws-sample-lead' : 'ws-sample-part'}>
-                {part}
-              </span>
-            ))}
+        <Tooltip key={i} content={text}>
+          <span className="ws-sample ws-row">
+            <span className="ws-sample-n">{i + 1}</span>
+            <span className="ws-ellipsis ws-spacer">
+              {(text || '(no text)').split(SAMPLE_PARTS).map((part, j) => (
+                <span key={j} className={j === 0 ? 'ws-sample-lead' : 'ws-sample-part'}>
+                  {part}
+                </span>
+              ))}
+            </span>
           </span>
-        </span>
+        </Tooltip>
       ))}
       {loadingLabel ? (
         <span className="ws-row ws-meta ws-loading-note" data-ws="list-samples-loading">
@@ -349,7 +352,8 @@ function StackRow({
     );
   }
   return (
-    <button type="button" className="ws-stack-row ws-stack-click" style={level === 'item' ? { paddingLeft: 14 } : undefined} onClick={onOpen} title="Click to type a selector by hand" data-ws={`list-row-${level}`}>
+    <Tooltip content="Click to type a selector by hand">
+      <button type="button" className="ws-stack-row ws-stack-click" style={level === 'item' ? { paddingLeft: 14 } : undefined} onClick={onOpen} data-ws={`list-row-${level}`}>
       <span className={`ws-stack-label ws-label-${level === 'within' ? 'list' : 'item'}`}>{LEVEL_LABEL[level]}</span>
       <SelectorChip candidate={primary} level={level === 'within' ? 'list' : 'item'} />
       {inferred && <StackBadge text="inferred" testId="rows-parent-inferred" />}
@@ -359,7 +363,8 @@ function StackRow({
         {resolving ? <Spinner size={12} title="Counting matches…" /> : (view?.count ?? '…')}
       </span>
       <Icon name="pencil-simple" size={11} />
-    </button>
+      </button>
+    </Tooltip>
   );
 }
 

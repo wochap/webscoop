@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function tooltipOnHover(el: Element): string {
+  vi.useFakeTimers();
+  fireEvent.mouseEnter(el);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  const text = document.body.querySelector('[data-ws="tooltip"]')?.textContent ?? '';
+  fireEvent.mouseLeave(el);
+  vi.useRealTimers();
+  return text;
+}
 import { baseState, newDraft, renderPanel } from './panel';
 import { emptyDraft } from '@webscoop/core';
 
@@ -73,7 +85,7 @@ describe('recipe bar', () => {
 
   it('renders the encoded URL', () => {
     const p = renderPanel(google());
-    expect(p.q('recipe-rendered-url')!.getAttribute('title')).toBe('https://www.google.com/search?q=top%20llms');
+    expect(tooltipOnHover(p.q('recipe-rendered-url')!)).toBe('https://www.google.com/search?q=top%20llms');
     expect(p.q('recipe-rendered-url')!.textContent).toBe('↳www.google.com/search?q=top%20llms');
     expect(p.q('recipe-rendered-url')!.querySelector('.ws-rendered-value')!.textContent).toBe('top%20llms');
   });
@@ -81,7 +93,7 @@ describe('recipe bar', () => {
   it('renders a raw variable unchanged and notes it', () => {
     const draft = emptyDraft({ name: 'google', url: 'https://www.google.com/search?q={q}', vars: [{ name: 'q', value: 'a+sentence+with+plus', raw: true }] });
     const p = renderPanel(baseState(draft, 'https://www.google.com/search?q=a+sentence+with+plus'));
-    expect(p.q('recipe-rendered-url')!.getAttribute('title')).toBe('https://www.google.com/search?q=a+sentence+with+plus');
+    expect(tooltipOnHover(p.q('recipe-rendered-url')!)).toBe('https://www.google.com/search?q=a+sentence+with+plus');
     expect(p.q('recipe-rendered-url')!.querySelector('.ws-rendered-value')!.textContent).toBe('a+sentence+with+plus');
     expect(p.q('recipe-url-backdrop')!.querySelector('.ws-token')!.textContent).toBe('{q}');
     expect(p.q('var-kind-note-q')!.textContent).toBe('not encoded in URL');
@@ -110,7 +122,7 @@ describe('recipe bar', () => {
     expect(p.q('recipe-reopen-dot')).not.toBeNull();
     expect(p.q('recipe-url-edited')!.textContent).toBe('edited');
     expect(p.q('recipe-open-differs')!.textContent).toBe('Open page differs: &hl=en added');
-    expect(p.q('recipe-open-differs')!.title).toContain('https://www.google.com/search?q=top%20llms&hl=en');
+    expect(tooltipOnHover(p.q('recipe-open-differs')!)).toContain('https://www.google.com/search?q=top%20llms&hl=en');
   });
 
   it('sends Use current page URL', () => {

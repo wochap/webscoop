@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { TestCapture, TestResults, TestTable } from '@webscoop/core/page';
-import { Icon } from './icons';
+import type { RunAgentTurn, RunLogEntry, RunProgress, TestCapture, TestResults, TestTable } from '@webscoop/core/page';
+import { Icon, Spinner } from './icons';
 import { useDrawerHost } from './context';
+import { Tooltip } from './tooltip';
+
+const LOG_TAB = '__log__';
 
 export function TestRunSummary({ results, durationMs }: { results: TestTable; durationMs: number }) {
   return (
@@ -23,9 +26,11 @@ export function TestRunSummary({ results, durationMs }: { results: TestTable; du
 /** Marks a field whose preview value is read as it is, while runs hover its element first. */
 export function HoverBadge() {
   return (
-    <span className="ws-badge" title="Resolved on hover at run time" data-ws="field-hover-badge">
-      on hover
-    </span>
+    <Tooltip content="Resolved on hover at run time">
+      <span className="ws-badge" data-ws="field-hover-badge">
+        on hover
+      </span>
+    </Tooltip>
   );
 }
 
@@ -83,9 +88,9 @@ export function ResultsTable({ rows, hover = [] }: { rows: TestTable['rows']; ho
         {rows.map((row, i) => (
           <tr key={i} data-ws="results-row">
             {columns.map((c) => (
-              <td key={c} title={cell(row[c])}>
-                {cell(row[c])}
-              </td>
+              <Tooltip key={c} content={cell(row[c])}>
+                <td>{cell(row[c])}</td>
+              </Tooltip>
             ))}
           </tr>
         ))}
@@ -94,9 +99,21 @@ export function ResultsTable({ rows, hover = [] }: { rows: TestTable['rows']; ho
   );
 }
 
-/** One tab per table, then one per capture, with its row count; shown only when the run has more than one. */
-export function ResultTabs({ tables, captures = [], shown, onShow }: { tables: TestTable[]; captures?: TestCapture[]; shown: string; onShow: (name: string) => void }) {
-  if (tables.length + captures.length < 2) return null;
+/** One tab per table, then one per capture, plus an optional Log tab after a Full test run. */
+export function ResultTabs({
+  tables,
+  captures = [],
+  logCount = 0,
+  shown,
+  onShow,
+}: {
+  tables: TestTable[];
+  captures?: TestCapture[];
+  logCount?: number;
+  shown: string;
+  onShow: (name: string) => void;
+}) {
+  if (tables.length + captures.length + (logCount > 0 ? 1 : 0) < 2) return null;
   return (
     <div className="ws-seg" role="tablist" aria-label="Result tables" data-ws="results-tabs">
       {tables.map((t) => (
@@ -109,6 +126,11 @@ export function ResultTabs({ tables, captures = [], shown, onShow }: { tables: T
           {c.name} · {c.rowCount}
         </button>
       ))}
+      {logCount > 0 && (
+        <button key={LOG_TAB} type="button" role="tab" aria-selected={shown === LOG_TAB} aria-pressed={shown === LOG_TAB} onClick={() => onShow(LOG_TAB)} data-ws="results-tab-log">
+          <Icon name="list-bullets" size={11} /> Log · {logCount}
+        </button>
+      )}
     </div>
   );
 }
@@ -130,36 +152,278 @@ function CaptureSummary({ capture, durationMs }: { capture: TestCapture; duratio
   );
 }
 
+function formatSeconds(ms: number): string {
+  return `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+}
+
+function useElapsedMs(startedAt: number | undefined, running: boolean, fixedMs?: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running || startedAt === undefined) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [running, startedAt]);
+  if (fixedMs !== undefined && !running) return fixedMs;
+  if (startedAt === undefined) return fixedMs ?? 0;
+  return Math.max(0, now - startedAt);
+}
+
+function TurnRow({ turn }: { turn: RunAgentTurn }) {
+  const pill = turn.submit === 'asked' ? 'asked · allowed' : turn.submit === 'stopped' ? 'stopped' : turn.action === 'invalid' ? 'error' : 'ok';
+  const tone = turn.submit === 'asked' || turn.submit === 'stopped' ? 'warn' : turn.action === 'invalid' ? 'danger' : 'ok';
+  return (
+    <div className="ws-log-turn" data-ws="results-log-turn">
+      <span className="ws-log-turn-num">#{turn.turn}</span>
+      <span className={`ws-log-action${turn.action === 'done' ? ' ws-log-action-done' : ''}`}>{turn.action}</span>
+      {turn.target && <span className="ws-log-target">{turn.target}</span>}
+      <span className="ws-log-reason">{turn.reason || turn.result}</span>
+      <span className={`ws-log-pill ws-log-pill-${tone}`}>{pill}</span>
+    </div>
+  );
+}
+
+function EntryStatusPill({ status }: { status: 'running' | 'ok' | 'healed' | 'skipped' | 'failed' | 'stopped' }) {
+  const tone = status === 'ok' || status === 'healed' ? 'ok' : status === 'failed' ? 'danger' : status === 'stopped' || status === 'skipped' ? 'warn' : 'accent';
+  return <span className={`ws-log-pill ws-log-pill-${tone}`}>{status}</span>;
+}
+
+function LogEntryView({ entry, kind, running }: { entry: RunLogEntry; kind: RunProgress['kind']; running: boolean }) {
+  if (entry.kind === 'navigate') {
+    return (
+      <div className="ws-log-row" data-ws="results-log-entry-navigate">
+        <span className="ws-log-kind">navigate</span>
+        <span className="ws-log-mono ws-ellipsis">{entry.url}</span>
+        <EntryStatusPill status={entry.status} />
+        {entry.durationMs !== undefined && <span className="ws-log-dur">{formatSeconds(entry.durationMs)}</span>}
+      </div>
+    );
+  }
+  if (entry.kind === 'flow-step') {
+    return (
+      <div className="ws-log-row" data-ws="results-log-entry-flow">
+        <span className="ws-log-kind">flow</span>
+        <span className="ws-log-flow">{entry.flow}</span>
+        <span className="ws-log-sep">·</span>
+        <span className="ws-log-mono ws-ellipsis">{entry.summary || entry.stepKind}</span>
+        <EntryStatusPill status={entry.status} />
+        {entry.durationMs !== undefined && <span className="ws-log-dur">{formatSeconds(entry.durationMs)}</span>}
+      </div>
+    );
+  }
+  const turnsEl = (
+    <>
+      {entry.turns.map((t) => (
+        <TurnRow key={t.turn} turn={t} />
+      ))}
+      {entry.active && running && (
+        <div className="ws-log-thinking" data-ws="results-log-thinking">
+          <Spinner size={11} />
+          <span>Thinking…</span>
+        </div>
+      )}
+    </>
+  );
+  if (kind === 'agent') {
+    return <div className="ws-col" style={{ gap: 4 }}>{turnsEl}</div>;
+  }
+  return (
+    <div className="ws-log-agent-card" data-ws="results-log-entry-agent">
+      <div className="ws-log-agent-head">
+        <span className="ws-log-agent-badge">
+          <Icon name="sparkle" size={10} />
+          agent
+        </span>
+        <span className="ws-log-agent-goal ws-ellipsis">{entry.goal || entry.label || `${entry.flow}:${entry.index}`}</span>
+        <span className="ws-log-agent-turns">
+          Turn {entry.turns.length}/{entry.maxTurns}
+        </span>
+      </div>
+      <div className="ws-log-agent-turns-list">{turnsEl}</div>
+    </div>
+  );
+}
+
+function LiveLogBody({ progress }: { progress: RunProgress }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const running = progress.status === 'running';
+  const lastTurns = progress.entries.reduce((n, e) => n + (e.kind === 'agent-step' ? e.turns.length : 0), 0);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [progress.entries.length, lastTurns, progress.status]);
+
+  return (
+    <div ref={scrollRef} className="ws-drawer-log" data-ws="results-live-log">
+      {progress.entries.map((entry, i) => (
+        <LogEntryView key={i} entry={entry} kind={progress.kind} running={running} />
+      ))}
+      {progress.status === 'done' && progress.summary && (
+        <div className="ws-log-banner ws-log-banner-ok" data-ws="results-log-banner-done">
+          <Icon name="check-circle" size={14} />
+          <span>{progress.summary}</span>
+        </div>
+      )}
+      {progress.status === 'stopped' && (
+        <div className="ws-log-banner ws-log-banner-warn" data-ws="results-log-banner-stopped">
+          <Icon name="hand" size={13} />
+          <span>{progress.summary || 'Stopped by user'}</span>
+        </div>
+      )}
+      {progress.status === 'failed' && (
+        <div className="ws-log-banner ws-log-banner-danger" data-ws="results-log-banner-failed">
+          <Icon name="warning-circle" size={13} />
+          <span>Failed: {progress.error || progress.summary || 'unknown error'}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuickLoadingBody() {
+  return (
+    <div className="ws-drawer-skeleton" data-ws="results-loading">
+      <div className="ws-skeleton-row ws-skeleton-head">
+        <div className="ws-shimmer" style={{ height: 10, width: 64 }} />
+        <div className="ws-shimmer" style={{ height: 10, width: 52 }} />
+        <div className="ws-shimmer" style={{ height: 10, width: 88 }} />
+        <div className="ws-shimmer" style={{ height: 10, width: 48 }} />
+      </div>
+      {[92, 78, 104, 84].map((w, i) => (
+        <div key={i} className="ws-skeleton-row">
+          <div className="ws-shimmer" style={{ height: 12, width: w }} />
+          <div className="ws-shimmer" style={{ height: 12, width: 64 }} />
+          <div className="ws-shimmer" style={{ height: 12, width: '82%' }} />
+          <div className="ws-shimmer" style={{ height: 12, width: 56 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function progressMeta(progress: RunProgress): string {
+  const activeAgent = [...progress.entries].reverse().find((e): e is Extract<RunLogEntry, { kind: 'agent-step' }> => e.kind === 'agent-step');
+  if (progress.kind === 'agent' && activeAgent) {
+    return `Turn ${activeAgent.turns.length}/${activeAgent.maxTurns}`;
+  }
+  const parts: string[] = [];
+  if (progress.stepIndex !== undefined && progress.stepTotal !== undefined) {
+    parts.push(`Step ${progress.stepIndex}/${progress.stepTotal}`);
+  }
+  if (activeAgent && activeAgent.active) {
+    parts.push(`Turn ${activeAgent.turns.length}/${activeAgent.maxTurns}`);
+  }
+  return parts.join(' · ');
+}
+
+function StatusBadge({ status }: { status: RunProgress['status'] }) {
+  const label = status === 'running' ? 'Running' : status === 'done' ? 'Done' : status === 'stopped' ? 'Stopped' : 'Failed';
+  return (
+    <span className={`ws-drawer-status ws-drawer-status-${status}`} data-ws="results-status">
+      {status === 'running' && <span className="ws-pulse" aria-hidden="true" />}
+      {label}
+    </span>
+  );
+}
+
 /**
- * Bottom drawer in the page area, left of the panel, with one tab per table,
- * opened on the active table. Renders into its own host so the panel's
- * containment does not trap it.
+ * Bottom drawer in the page area, left of the panel, supporting Quick extract
+ * loading skeletons (P1), live streaming logs + Stop (P2/P3), and completed
+ * result tables/captures + Log tab (P4).
  */
 export function ResultsDrawer({
   results,
+  loading = false,
+  progress = null,
   active,
   view,
   onView,
+  onStop,
   onClose,
 }: {
-  results: TestResults;
+  results?: TestResults | null;
+  loading?: boolean;
+  progress?: RunProgress | null;
   /** Name of the active table: the tab shown first. */
   active?: string | undefined;
   view: 'table' | 'json';
   onView: (view: 'table' | 'json') => void;
+  onStop?: () => void;
   onClose: () => void;
 }) {
   const host = useDrawerHost();
   const [picked, setPicked] = useState<string | null>(null);
+  const elapsedMs = useElapsedMs(progress?.startedAt, progress?.status === 'running', progress?.durationMs);
+
+  // Quick extract shimmer loading state (P1)
+  if (loading && (!progress || progress.kind === 'quick')) {
+    const drawer = (
+      <div id="ws-drawer" data-ws="results" role="region" aria-label="Test run results">
+        <div className="ws-drawer-head">
+          <Spinner size={13} />
+          <span className="ws-title">Extracting…</span>
+          <span className="ws-tag">Quick extract · current page</span>
+          <span className="ws-spacer" />
+          <button type="button" className="ws-icon-btn" onClick={onClose} aria-label="Close results" data-ws="results-close">
+            <Icon name="x" size={13} />
+          </button>
+        </div>
+        <QuickLoadingBody />
+      </div>
+    );
+    return host ? createPortal(drawer, host) : drawer;
+  }
+
+  const showLiveOnly =
+    Boolean(progress) &&
+    (progress!.status === 'running' ||
+      progress!.kind === 'agent' ||
+      progress!.status === 'stopped' ||
+      (progress!.status === 'failed' && (!results || results.tables.length === 0)));
+
+  if (showLiveOnly && progress) {
+    const meta = progressMeta(progress);
+    const drawer = (
+      <div id="ws-drawer" data-ws="results" role="region" aria-label="Test run log">
+        <div className="ws-drawer-head">
+          <StatusBadge status={progress.status} />
+          {meta && <span className="ws-mono-sm">{meta}</span>}
+          <span className="ws-meta ws-mono-sm">{formatSeconds(elapsedMs)}</span>
+          <span className="ws-spacer" />
+          {progress.status === 'running' && (
+            <button type="button" className="ws-drawer-stop" onClick={onStop} data-ws="results-stop">
+              <Icon name="stop" weight="fill" size={10} />
+              Stop
+            </button>
+          )}
+          <button type="button" className="ws-icon-btn" onClick={onClose} aria-label="Close results" data-ws="results-close">
+            <Icon name="x" size={13} />
+          </button>
+        </div>
+        <LiveLogBody progress={progress} />
+      </div>
+    );
+    return host ? createPortal(drawer, host) : drawer;
+  }
+
+  if (!results) return null;
+
   const captures = results.captures ?? [];
-  const capture = captures.find((c) => c.name === picked) ?? (results.tables.length === 0 ? captures[0] : undefined);
-  const table = capture ? undefined : (results.tables.find((t) => t.name === (picked ?? active)) ?? results.tables[0]);
+  const logCount = progress?.entries.length ?? 0;
+  const showingLog = picked === LOG_TAB && progress !== null;
+  const capture = showingLog ? undefined : (captures.find((c) => c.name === picked) ?? (results.tables.length === 0 ? captures[0] : undefined));
+  const table = showingLog || capture ? undefined : (results.tables.find((t) => t.name === (picked ?? active)) ?? results.tables[0]);
   const rows = capture?.rows ?? table?.rows ?? [];
+  const shownTab = showingLog ? LOG_TAB : (capture?.name ?? table?.name ?? '');
+
   const drawer = (
     <div id="ws-drawer" data-ws="results" role="region" aria-label="Test run results">
       <div className="ws-drawer-head">
-        <ResultTabs tables={results.tables} captures={captures} shown={capture?.name ?? table?.name ?? ''} onShow={setPicked} />
-        {capture ? (
+        {progress && <StatusBadge status={progress.status} />}
+        <ResultTabs tables={results.tables} captures={captures} logCount={logCount} shown={shownTab} onShow={setPicked} />
+        {showingLog ? (
+          <span className="ws-meta ws-mono-sm">{formatSeconds(results.durationMs)}</span>
+        ) : capture ? (
           <CaptureSummary capture={capture} durationMs={results.durationMs} />
         ) : table ? (
           <>
@@ -170,22 +434,30 @@ export function ResultsDrawer({
           <span className="ws-meta">in {results.durationMs} ms · page 1 only</span>
         )}
         <span className="ws-spacer" />
-        <div className="ws-seg" role="group" aria-label="Results view">
-          <button type="button" aria-pressed={view === 'table'} onClick={() => onView('table')} data-ws="results-view-table">
-            Table
-          </button>
-          <button type="button" aria-pressed={view === 'json'} onClick={() => onView('json')} data-ws="results-view-json">
-            JSON
-          </button>
-        </div>
+        {!showingLog && (
+          <div className="ws-seg" role="group" aria-label="Results view">
+            <button type="button" aria-pressed={view === 'table'} onClick={() => onView('table')} data-ws="results-view-table">
+              Table
+            </button>
+            <button type="button" aria-pressed={view === 'json'} onClick={() => onView('json')} data-ws="results-view-json">
+              JSON
+            </button>
+          </div>
+        )}
         <button type="button" className="ws-icon-btn" onClick={onClose} aria-label="Close results" data-ws="results-close">
           <Icon name="x" size={13} />
         </button>
       </div>
-      <RunLog results={results} table={table} />
-      <div className="ws-drawer-body">
-        {view === 'table' ? <ResultsTable rows={rows} hover={table?.fields.filter((f) => f.hover).map((f) => f.name) ?? []} /> : <pre className="ws-json" data-ws="results-json">{JSON.stringify(rows, null, 2)}</pre>}
-      </div>
+      {showingLog && progress ? (
+        <LiveLogBody progress={progress} />
+      ) : (
+        <>
+          <RunLog results={results} table={table} />
+          <div className="ws-drawer-body">
+            {view === 'table' ? <ResultsTable rows={rows} hover={table?.fields.filter((f) => f.hover).map((f) => f.name) ?? []} /> : <pre className="ws-json" data-ws="results-json">{JSON.stringify(rows, null, 2)}</pre>}
+          </div>
+        </>
+      )}
     </div>
   );
   return host ? createPortal(drawer, host) : drawer;

@@ -10,6 +10,7 @@ import { SelectorInput } from './selector-input';
 import type { Actions } from '../store';
 import { useRevealOnPick } from './reveal';
 import { Kbd } from './shell';
+import { Tooltip } from './tooltip';
 
 type Target = NonNullable<DraftStep['target']>;
 
@@ -52,22 +53,25 @@ export function TargetEditor({
           </span>
         ) : (
           <>
-            <button type="button" className="ws-btn ws-btn-sm" disabled={disabled !== null} title={disabled ?? 'Pick the element on the page'} onClick={() => start('pick')} data-ws={`${testId}-repick`}>
-              <Icon name="crosshair-simple" size={12} />
-              Re-pick
-            </button>
-            <button
-              type="button"
-              className={`ws-btn ws-btn-sm${own?.phase === 'typing' ? ' ws-btn-outline' : ' ws-btn-ghost'}`}
-              disabled={disabled !== null}
-              aria-pressed={own?.phase === 'typing' || undefined}
-              title={disabled ?? 'Type a selector'}
-              onClick={() => (own?.phase === 'typing' ? void actions.send({ kind: 'target.edit.cancel' }) : start('type'))}
-              data-ws={`${testId}-type`}
-            >
-              <Icon name="brackets-angle" size={12} />
-              Edit selector
-            </button>
+            <Tooltip content={disabled ?? 'Pick the element on the page'}>
+              <button type="button" className="ws-btn ws-btn-sm" disabled={disabled !== null} onClick={() => start('pick')} data-ws={`${testId}-repick`}>
+                <Icon name="crosshair-simple" size={12} />
+                Re-pick
+              </button>
+            </Tooltip>
+            <Tooltip content={disabled ?? 'Type a selector'}>
+              <button
+                type="button"
+                className={`ws-btn ws-btn-sm${own?.phase === 'typing' ? ' ws-btn-outline' : ' ws-btn-ghost'}`}
+                disabled={disabled !== null}
+                aria-pressed={own?.phase === 'typing' || undefined}
+                onClick={() => (own?.phase === 'typing' ? void actions.send({ kind: 'target.edit.cancel' }) : start('type'))}
+                data-ws={`${testId}-type`}
+              >
+                <Icon name="brackets-angle" size={12} />
+                Edit selector
+              </button>
+            </Tooltip>
           </>
         )}
       </div>

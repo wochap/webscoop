@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Draft, DraftCapture, NetworkEntry } from '@webscoop/core/page';
 import { copyText } from '../clipboard';
+import { Tooltip } from './tooltip';
 import {
   ago,
   frameHost,
@@ -56,10 +57,12 @@ export function unmatchedCaptures(draft: Pick<Draft, 'captures'>, network: reado
 function UrlText({ url }: { url: string }) {
   const { head, tail } = splitUrl(url);
   return (
-    <span className="ws-url" title={url}>
-      <span className="ws-url-head">{head}</span>
-      <span className="ws-url-tail">{tail}</span>
-    </span>
+    <Tooltip content={url} mono>
+      <span className="ws-url">
+        <span className="ws-url-head">{head}</span>
+        <span className="ws-url-tail">{tail}</span>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -148,9 +151,11 @@ function CaptureRow({ capture, index, urls, open }: { capture: DraftCapture; ind
           <Icon name={open ? 'caret-down' : 'caret-right'} size={10} />
         </button>
         <span className="ws-capture-name">{capture.name}</span>
-        <span className="ws-mono-sm ws-faint ws-ellipsis ws-spacer" title={capture.match} data-ws="capture-pattern-text">
-          {capture.match}
-        </span>
+        <Tooltip content={capture.match} mono>
+          <span className="ws-mono-sm ws-faint ws-ellipsis ws-spacer" data-ws="capture-pattern-text">
+            {capture.match}
+          </span>
+        </Tooltip>
         <button type="button" className={`ws-pill ${tone}`} onClick={toggle} data-ws="capture-badge" data-count={urls.length}>
           {matchLabel(urls.length, capture.optional || urls.length > 0)}
         </button>
@@ -252,22 +257,21 @@ export function NetworkPicker({ onPick, onClose, compact = false }: { onPick: (e
     const frame = frameHost(entry, pageUrl);
     const { tail, head } = splitUrl(entry.url);
     return (
-      <div
-        key={`${entry.id}-${i}`}
-        role="option"
-        aria-selected={i === at}
-        className={`ws-net-row${i === at ? ' ws-net-row-focused' : ''}${extra.dim ? ' ws-faint' : ''}`}
-        onMouseEnter={() => {
-          setFocused(i);
-          setReveal(entry.url);
-        }}
-        onMouseLeave={() => setReveal((url) => (url === entry.url ? null : url))}
-        onClick={() => activate(i)}
-        data-ws="network-row"
-        data-index={i}
-        data-url={entry.url}
-        title={entry.url}
-      >
+      <Tooltip key={`${entry.id}-${i}`} content={entry.url} mono>
+        <div
+          role="option"
+          aria-selected={i === at}
+          className={`ws-net-row${i === at ? ' ws-net-row-focused' : ''}${extra.dim ? ' ws-faint' : ''}`}
+          onMouseEnter={() => {
+            setFocused(i);
+            setReveal(entry.url);
+          }}
+          onMouseLeave={() => setReveal((url) => (url === entry.url ? null : url))}
+          onClick={() => activate(i)}
+          data-ws="network-row"
+          data-index={i}
+          data-url={entry.url}
+        >
         <span className="ws-row">
           {extra.stream && (
             <span className="ws-badge ws-tone-accent" data-ws="network-stream">
@@ -320,13 +324,16 @@ export function NetworkPicker({ onPick, onClose, compact = false }: { onPick: (e
             </button>
           </span>
         )}
-      </div>
+        </div>
+      </Tooltip>
     );
   };
   return (
     <div className={`ws-col ws-net${compact ? ' ws-net-compact' : ''}`} onKeyDown={onKeyDown} data-ws="network-picker">
       <div className="ws-row">
-        <span className="ws-active-dot ws-active-dot-on" title="Listening" />
+        <Tooltip content="Listening">
+          <span className="ws-active-dot ws-active-dot-on" />
+        </Tooltip>
         <span className="ws-meta">live</span>
         <input
           className="ws-input ws-input-sm ws-spacer"
@@ -385,18 +392,17 @@ export function NetworkPicker({ onPick, onClose, compact = false }: { onPick: (e
           const open = openGroups.includes(row.prefix);
           const sample = row.entries[0]!;
           return (
-            <div
-              key={`group-${row.prefix}`}
-              role="option"
-              aria-selected={i === at}
-              aria-expanded={open}
-              className={`ws-net-row ws-faint${i === at ? ' ws-net-row-focused' : ''}`}
-              onMouseEnter={() => setFocused(i)}
-              onClick={() => activate(i)}
-              data-ws="network-group"
-              data-index={i}
-              title={row.prefix}
-            >
+            <Tooltip key={`group-${row.prefix}`} content={row.prefix} mono>
+              <div
+                role="option"
+                aria-selected={i === at}
+                aria-expanded={open}
+                className={`ws-net-row ws-faint${i === at ? ' ws-net-row-focused' : ''}`}
+                onMouseEnter={() => setFocused(i)}
+                onClick={() => activate(i)}
+                data-ws="network-group"
+                data-index={i}
+              >
               <span className="ws-row">
                 <Icon name={open ? 'caret-down' : 'caret-right'} size={10} />
                 <span className="ws-url ws-spacer">
@@ -418,7 +424,8 @@ export function NetworkPicker({ onPick, onClose, compact = false }: { onPick: (e
                 {frameHost(sample, pageUrl) && <span className="ws-frame-badge">{frameHost(sample, pageUrl)}</span>}
                 {sample.window === 'popup' && <span className="ws-window-badge">popup</span>}
               </span>
-            </div>
+              </div>
+            </Tooltip>
           );
         })}
       </div>
@@ -484,7 +491,9 @@ export function CaptureEditor({ draft, editor }: { draft: Draft; editor: Capture
         <Icon name="broadcast" size={13} className="ws-capture-live-icon" />
         <span className="ws-title">{existing ? `Edit ${existing.name}` : 'New capture'}</span>
         <span className="ws-spacer" />
-        <span className="ws-live-dot" title="Listening" />
+        <Tooltip content="Listening">
+          <span className="ws-live-dot" />
+        </Tooltip>
         <span className="ws-meta">live</span>
       </span>
       {editor.mode === 'new' && (
@@ -604,9 +613,11 @@ export function CaptureEditor({ draft, editor }: { draft: Draft; editor: Capture
 /** The fixed last line of the Sequence section while the draft has captures. */
 export function CaptureWaitLine() {
   return (
-    <div className="ws-block ws-block-fixed" aria-disabled="true" title="The run waits for every required capture after the sequence" data-ws="sequence-capture-wait">
-      <Icon name="lock-simple" size={10} />
-      <span className="ws-meta">wait for captures</span>
-    </div>
+    <Tooltip content="The run waits for every required capture after the sequence">
+      <div className="ws-block ws-block-fixed" aria-disabled="true" data-ws="sequence-capture-wait">
+        <Icon name="lock-simple" size={10} />
+        <span className="ws-meta">wait for captures</span>
+      </div>
+    </Tooltip>
   );
 }

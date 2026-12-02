@@ -1,6 +1,7 @@
 import { Icon } from './icons';
 import type { ProtocolCandidate } from '@webscoop/core/page';
 import { SelectorChip, type SelectorLevel } from './selector-chip';
+import { Tooltip } from './tooltip';
 
 export function StabilityBadge({ stability }: { stability: ProtocolCandidate['stability'] }) {
   return (
@@ -48,18 +49,24 @@ export function SelectorRow({
         <Icon name={primary ? 'radio-button' : 'circle'} weight={primary ? 'fill' : 'regular'} size={13} className={primary ? 'ws-cand-radio-on' : 'ws-cand-radio'} />
         <SelectorChip candidate={candidate} level={level} />
       </span>
-      <span className={`ws-num${count === 0 ? ' ws-num-zero' : ''}`} data-ws="pick-candidate-count" title="Matches on this page, counted by the browser">
-        {count ?? '…'}
-      </span>
-      {candidate.items !== undefined && containers !== null && (
-        <span className="ws-meta" data-ws="pick-candidate-items" title="Item containers holding a match">
-          {candidate.items}/{containers}
+      <Tooltip content="Matches on this page, counted by the browser">
+        <span className={`ws-num${count === 0 ? ' ws-num-zero' : ''}`} data-ws="pick-candidate-count">
+          {count ?? '…'}
         </span>
+      </Tooltip>
+      {candidate.items !== undefined && containers !== null && (
+        <Tooltip content="Item containers holding a match">
+          <span className="ws-meta" data-ws="pick-candidate-items">
+            {candidate.items}/{containers}
+          </span>
+        </Tooltip>
       )}
       {candidate.hit === false && (
-        <span className="ws-badge ws-badge-caps ws-tone-warn" data-ws="pick-candidate-miss" title="Its first match is not the element you picked">
-          reads another element
-        </span>
+        <Tooltip content="Its first match is not the element you picked">
+          <span className="ws-badge ws-badge-caps ws-tone-warn" data-ws="pick-candidate-miss">
+            reads another element
+          </span>
+        </Tooltip>
       )}
       <StabilityBadge stability={candidate.stability} />
     </div>
@@ -113,9 +120,11 @@ export function CoverageHint({ items, containers, optional, onOptional }: { item
         {items} / {containers} items
       </span>
       {partial && !optional && (
-        <button type="button" className="ws-btn ws-btn-sm" onClick={onOptional} data-ws="pick-coverage-optional" title="Some items have no match: keep their rows with an empty value">
-          Mark optional
-        </button>
+        <Tooltip content="Some items have no match: keep their rows with an empty value">
+          <button type="button" className="ws-btn ws-btn-sm" onClick={onOptional} data-ws="pick-coverage-optional">
+            Mark optional
+          </button>
+        </Tooltip>
       )}
     </div>
   );
@@ -177,15 +186,19 @@ export function PickActionGrid({
           <Icon name="arrow-line-right" size={12} />
           Pagination target
         </button>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onRecordStep} data-ws="pick-as-step" title={`Add a step that acts on this element to ${flowName ?? 'a new flow'}, without acting now`}>
-          <Icon name="footprints" size={12} />
-          Add to flow
-        </button>
-        {onAwaitUser && (
-          <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onAwaitUser} data-ws="pick-as-await" title="Pause the run for the user until this element disappears">
-            <Icon name="hand" size={12} />
-            Add as await-user
+        <Tooltip content={`Add a step that acts on this element to ${flowName ?? 'a new flow'}, without acting now`}>
+          <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onRecordStep} data-ws="pick-as-step">
+            <Icon name="footprints" size={12} />
+            Add to flow
           </button>
+        </Tooltip>
+        {onAwaitUser && (
+          <Tooltip content="Pause the run for the user until this element disappears">
+            <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onAwaitUser} data-ws="pick-as-await">
+              <Icon name="hand" size={12} />
+              Add as await-user
+            </button>
+          </Tooltip>
         )}
       </div>
     </div>

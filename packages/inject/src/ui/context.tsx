@@ -37,3 +37,7 @@ export function useActions(): Actions {
 export function useDrawerHost(): Element | null {
   return useRecorderContext().drawerHost;
 }
+
+export function useOptionalDrawerHost(): Element | null {
+  return useContext(Context)?.drawerHost ?? null;
+}

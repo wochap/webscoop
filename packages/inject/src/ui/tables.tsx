@@ -5,6 +5,7 @@ import { dropIndex, useDragList } from './drag';
 import { Icon, type IconName } from './icons';
 import { DescriptionInput } from './recipe';
 import { Kbd } from './shell';
+import { Tooltip } from './tooltip';
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -30,9 +31,11 @@ const MODE_TITLE = { list: 'list', page: 'page table', none: 'no mode yet' } as 
 export function ModeIcon({ table }: { table: Pick<DraftTable, 'item' | 'fields'> }) {
   const mode = tableMode(table);
   return (
-    <span className="ws-mode-icon" title={MODE_TITLE[mode]} data-ws="tab-mode-icon" data-mode={mode}>
-      <Icon name={MODE_ICON[mode]} size={12} />
-    </span>
+    <Tooltip content={MODE_TITLE[mode]}>
+      <span className="ws-mode-icon" data-ws="tab-mode-icon" data-mode={mode}>
+        <Icon name={MODE_ICON[mode]} size={12} />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -200,44 +203,46 @@ export function TabBar({ draft, locked }: { draft: Draft; locked: boolean }) {
             }
             const tab = drag.row(index);
             return (
-              <button
-                key={table.name}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`ws-tab${tab.state.dragging ? ' ws-tab-dragging' : ''}${tab.state.lineBefore ? ' ws-tab-drop' : ''}${tab.state.lineAfter ? ' ws-tab-drop ws-tab-drop-end' : ''}`}
-                disabled={locked && !active}
-                title={title}
-                draggable={!locked}
-                onClick={() => activate(index)}
-                onDoubleClick={() => {
-                  if (locked) return;
-                  activate(index);
-                  actions.setUi({ renamingTab: index });
-                }}
-                onFocus={() => actions.setUi({ focusedTab: index, focusedField: null, focusedStep: null })}
-                onBlur={(e) => {
-                  if (e.relatedTarget) actions.setUi({ focusedTab: null });
-                }}
-                {...(locked ? {} : tab.props)}
-                data-ws="tab"
-                data-table={table.name}
-                data-active={active || undefined}
-              >
-                <ModeIcon table={table} />
-                <span className="ws-tab-name">{table.name}</span>
-                {count !== null && (
-                  <span className="ws-tab-count" data-ws="tab-count">
-                    {count}
-                  </span>
-                )}
-                {badge && index === primary && (
-                  <span className="ws-tab-badge" title="The runner follows pagination with this table" data-ws="tab-drives-pagination">
-                    pages
-                  </span>
-                )}
-                {(table.error || table.fields.some((f) => f.error)) && <span className="ws-tab-dot" data-ws="tab-error" aria-label="has an error" />}
-              </button>
+              <Tooltip key={table.name} content={title}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`ws-tab${tab.state.dragging ? ' ws-tab-dragging' : ''}${tab.state.lineBefore ? ' ws-tab-drop' : ''}${tab.state.lineAfter ? ' ws-tab-drop ws-tab-drop-end' : ''}`}
+                  disabled={locked && !active}
+                  draggable={!locked}
+                  onClick={() => activate(index)}
+                  onDoubleClick={() => {
+                    if (locked) return;
+                    activate(index);
+                    actions.setUi({ renamingTab: index });
+                  }}
+                  onFocus={() => actions.setUi({ focusedTab: index, focusedField: null, focusedStep: null })}
+                  onBlur={(e) => {
+                    if (e.relatedTarget) actions.setUi({ focusedTab: null });
+                  }}
+                  {...(locked ? {} : tab.props)}
+                  data-ws="tab"
+                  data-table={table.name}
+                  data-active={active || undefined}
+                >
+                  <ModeIcon table={table} />
+                  <span className="ws-tab-name">{table.name}</span>
+                  {count !== null && (
+                    <span className="ws-tab-count" data-ws="tab-count">
+                      {count}
+                    </span>
+                  )}
+                  {badge && index === primary && (
+                    <Tooltip content="The runner follows pagination with this table">
+                      <span className="ws-tab-badge" data-ws="tab-drives-pagination">
+                        pages
+                      </span>
+                    </Tooltip>
+                  )}
+                  {(table.error || table.fields.some((f) => f.error)) && <span className="ws-tab-dot" data-ws="tab-error" aria-label="has an error" />}
+                </button>
+              </Tooltip>
             );
           })}
         </div>
@@ -279,18 +284,19 @@ export function TabBar({ draft, locked }: { draft: Draft; locked: boolean }) {
             )}
           </span>
         )}
-        <button
-          type="button"
-          className="ws-tab ws-tab-add"
-          disabled={locked}
-          aria-label="Add a table"
-          title="Add a table: picks go to the active table"
-          onClick={() => void actions.send({ kind: 'draft.addTable' })}
-          onDragOver={(e) => e.preventDefault()}
-          data-ws="tab-add"
-        >
-          <Icon name="plus" size={12} />
-        </button>
+        <Tooltip content="Add a table: picks go to the active table">
+          <button
+            type="button"
+            className="ws-tab ws-tab-add"
+            disabled={locked}
+            aria-label="Add a table"
+            onClick={() => void actions.send({ kind: 'draft.addTable' })}
+            onDragOver={(e) => e.preventDefault()}
+            data-ws="tab-add"
+          >
+            <Icon name="plus" size={12} />
+          </button>
+        </Tooltip>
       </div>
       {renameError && ui.renamingTab !== null && (
         <span className="ws-error" data-ws="tab-rename-error">
@@ -310,23 +316,24 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
   const table = draft.tables[at]!;
   const primary = drivingTableIndex(draft);
   const close = () => actions.setUi({ menu: null });
-  const item = (label: string, ws: string, onClick: () => void, disabled = false, title?: string, danger = false, icon?: IconName, hint?: ReactNode) => (
-    <button
-      type="button"
-      role="menuitem"
-      className={`ws-menu-item${danger ? ' ws-menu-danger' : ''}`}
-      disabled={disabled}
-      title={title}
-      onClick={() => {
-        close();
-        onClick();
-      }}
-      data-ws={ws}
-    >
-      {icon && <Icon name={icon} size={12} />}
-      <span className="ws-spacer">{label}</span>
-      {hint && <span className="ws-menu-hint">{hint}</span>}
-    </button>
+  const item = (label: string, ws: string, onClick: () => void, disabled = false, tooltip?: string, danger = false, icon?: IconName, hint?: ReactNode) => (
+    <Tooltip key={ws} content={tooltip}>
+      <button
+        type="button"
+        role="menuitem"
+        className={`ws-menu-item${danger ? ' ws-menu-danger' : ''}`}
+        disabled={disabled}
+        onClick={() => {
+          close();
+          onClick();
+        }}
+        data-ws={ws}
+      >
+        {icon && <Icon name={icon} size={12} />}
+        <span className="ws-spacer">{label}</span>
+        {hint && <span className="ws-menu-hint">{hint}</span>}
+      </button>
+    </Tooltip>
   );
   const mode = tableMode(table);
   const pagingTitle = !table.item ? 'Only a table with an item container can drive pagination' : primary === at ? 'This table already drives pagination' : !draft.pagination ? 'Mark a pagination target first' : 'Make this table drive the paginate block';
@@ -398,9 +405,11 @@ export function TableHeader({ draft, locked }: { draft: Draft; locked: boolean }
           {modeLabel(table)}
         </span>
         {drivingTableIndex(draft) === draft.activeTable && (
-          <span className="ws-badge ws-tone-accent" title="This table drives the paginate block" data-ws="table-pages-badge">
-            pages
-          </span>
+          <Tooltip content="This table drives the paginate block">
+            <span className="ws-badge ws-tone-accent" data-ws="table-pages-badge">
+              pages
+            </span>
+          </Tooltip>
         )}
         <span className="ws-spacer" />
         <TableMenu draft={draft} locked={locked} />

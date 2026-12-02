@@ -9,6 +9,7 @@ import { Icon } from './icons';
 import { Toggle } from './items';
 import { HoverBadge } from './results';
 import { SelectorChip } from './selector-chip';
+import { Tooltip } from './tooltip';
 
 type FieldType = DraftField['type'];
 
@@ -31,10 +32,12 @@ export function TypeSelect({ value, onChange, testId = 'field-type' }: { value: 
 
 export function DedupKeyToggle({ on, onChange, testId = 'field-key' }: { on: boolean; onChange: (on: boolean) => void; testId?: string }) {
   return (
-    <span className="ws-row" title="Use this field to recognise the same row across pages">
-      <span className="ws-meta">key</span>
+    <Tooltip content="Use this field to recognise the same row across pages">
+      <span className="ws-row">
+        <span className="ws-meta">key</span>
       <Toggle on={on} onChange={onChange} label="Dedup key" testId={testId} />
-    </span>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -56,9 +59,11 @@ export function ZeroMatchWarning({
         Matches nothing on this page.{onReplay && ' It may appear only after the flows that run before this table.'}
       </span>
       {onReplay && (
-        <button type="button" className="ws-btn ws-btn-sm" onClick={onReplay} data-ws="field-replay-flows" title="Run the flows before this table on this page, in order">
-          Replay flows
-        </button>
+        <Tooltip content="Run the flows before this table on this page, in order">
+          <button type="button" className="ws-btn ws-btn-sm" onClick={onReplay} data-ws="field-replay-flows">
+            Replay flows
+          </button>
+        </Tooltip>
       )}
       <button type="button" className="ws-btn ws-btn-sm" onClick={onRepick} data-ws="field-repick">
         Re-pick
@@ -130,10 +135,12 @@ export function FieldOptionsForm({ value, onChange, nameError }: { value: FieldO
           <span className="ws-meta">optional</span>
           <Toggle on={value.optional} onChange={(optional) => set({ optional })} label="Optional" testId="pick-form-optional" />
         </span>
-        <span className="ws-row" title="Move the mouse over the element before reading it">
-          <span className="ws-meta">hover</span>
-          <Toggle on={value.hover ?? false} onChange={(hover) => set({ hover })} label="Hover" testId="pick-form-hover" />
-        </span>
+        <Tooltip content="Move the mouse over the element before reading it">
+          <span className="ws-row">
+            <span className="ws-meta">hover</span>
+            <Toggle on={value.hover ?? false} onChange={(hover) => set({ hover })} label="Hover" testId="pick-form-hover" />
+          </span>
+        </Tooltip>
         <DedupKeyToggle on={value.key} onChange={(key) => set({ key })} testId="pick-form-key" />
       </div>
     </section>
@@ -211,49 +218,56 @@ export function FieldRow({
       onClick={onFocus}
     >
       <div className="ws-row ws-field-line1">
-        <span className="ws-handle" aria-hidden="true" title="Drag to reorder (Alt+Up, Alt+Down)">
-          <Icon name="dots-six-vertical" size={12} />
-        </span>
+        <Tooltip content="Drag to reorder" kbd="Alt+Up / Alt+Down">
+          <span className="ws-handle" aria-hidden="true">
+            <Icon name="dots-six-vertical" size={12} />
+          </span>
+        </Tooltip>
         <NameField field={field} index={index} />
         <TypeSelect value={field.type} onChange={(type) => update({ type })} />
-        <span
-          className={`ws-row ws-spacer ws-field-chip-wrap${editLocked ? '' : ' ws-clickable'}`}
-          data-ws="field-summary"
-          data-chain={chain}
-          title={editLocked ? undefined : 'Edit this field'}
-          onClick={editLocked ? undefined : onEdit}
-        >
-          <SelectorChip candidate={primary} level={field.scope === 'item' ? 'field' : 'page'} />
-        </span>
-        {coverage ? (
+        <Tooltip content={editLocked ? undefined : 'Edit this field'}>
           <span
-            className="ws-coverage"
-            data-partial={coverage.matched < coverage.total}
-            title={`Items holding a match: ${coverage.matched} of ${coverage.total}`}
-            data-ws="field-coverage"
+            className={`ws-row ws-spacer ws-field-chip-wrap${editLocked ? '' : ' ws-clickable'}`}
+            data-ws="field-summary"
+            data-chain={chain}
+            onClick={editLocked ? undefined : onEdit}
           >
-            {coverage.matched}/{coverage.total}
+            <SelectorChip candidate={primary} level={field.scope === 'item' ? 'field' : 'page'} />
           </span>
+        </Tooltip>
+        {coverage ? (
+          <Tooltip content={`Items holding a match: ${coverage.matched} of ${coverage.total}`}>
+            <span
+              className="ws-coverage"
+              data-partial={coverage.matched < coverage.total}
+              data-ws="field-coverage"
+            >
+              {coverage.matched}/{coverage.total}
+            </span>
+          </Tooltip>
         ) : (
-          <span className={`ws-num${field.count === 0 ? ' ws-num-zero' : ''}`} data-ws="field-count" title="Matches of the primary selector on this page">
-            {field.count ?? '…'}
-          </span>
+          <Tooltip content="Matches of the primary selector on this page">
+            <span className={`ws-num${field.count === 0 ? ' ws-num-zero' : ''}`} data-ws="field-count">
+              {field.count ?? '…'}
+            </span>
+          </Tooltip>
         )}
-        <button
-          type="button"
-          className="ws-icon-btn"
-          aria-label={`Edit field ${field.name}`}
-          aria-pressed={editing}
-          disabled={editLocked}
-          title={editLocked ? 'Finish editing the items first' : 'Open in the selection panel to change its selectors and options'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onEdit();
-          }}
-          data-ws="field-edit"
-        >
-          <Icon name="pencil-simple" size={11} />
-        </button>
+        <Tooltip content={editLocked ? 'Finish editing the items first' : 'Open in the selection panel to change its selectors and options'}>
+          <button
+            type="button"
+            className="ws-icon-btn"
+            aria-label={`Edit field ${field.name}`}
+            aria-pressed={editing}
+            disabled={editLocked}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
+            data-ws="field-edit"
+          >
+            <Icon name="pencil-simple" size={11} />
+          </button>
+        </Tooltip>
         <button type="button" className="ws-icon-btn ws-field-remove" aria-label={`Remove field ${field.name}`} onClick={() => void actions.send({ kind: 'draft.removeField', index })} data-ws="field-remove">
           <Icon name="x" size={11} />
         </button>
@@ -274,23 +288,29 @@ export function FieldRow({
       )}
       <div className="ws-row ws-field-line2">
         {frame && <FrameBadge frame={frame} />}
-        <span className="ws-meta ws-ellipsis ws-spacer" title={field.sample ?? ''} data-ws="field-sample">
-          {field.sample ?? ''}
-        </span>
+        <Tooltip content={field.sample ?? ''}>
+          <span className="ws-meta ws-ellipsis ws-spacer" data-ws="field-sample">
+            {field.sample ?? ''}
+          </span>
+        </Tooltip>
         {field.hover && <HoverBadge />}
         <span className="ws-row ws-field-toggles">
           <span className="ws-row">
             <span className="ws-meta">opt</span>
             <Toggle on={field.optional} onChange={(optional) => update({ optional })} label="Optional" testId="field-optional" />
           </span>
-          <span className="ws-row" title="In rows where the primary selector matches nothing, try the other candidates in order">
-            <span className="ws-meta">fb</span>
-            <Toggle on={field.fallback ?? false} onChange={(fallback) => update({ fallback })} label="Fallback" testId="field-fallback" />
-          </span>
-          <span className="ws-row" title="Move the mouse over the element before reading it">
-            <span className="ws-meta">hov</span>
-            <Toggle on={field.hover ?? false} onChange={(hover) => update({ hover })} label="Hover" testId="field-hover" />
-          </span>
+          <Tooltip content="In rows where the primary selector matches nothing, try the other candidates in order">
+            <span className="ws-row">
+              <span className="ws-meta">fb</span>
+              <Toggle on={field.fallback ?? false} onChange={(fallback) => update({ fallback })} label="Fallback" testId="field-fallback" />
+            </span>
+          </Tooltip>
+          <Tooltip content="Move the mouse over the element before reading it">
+            <span className="ws-row">
+              <span className="ws-meta">hov</span>
+              <Toggle on={field.hover ?? false} onChange={(hover) => update({ hover })} label="Hover" testId="field-hover" />
+            </span>
+          </Tooltip>
           <DedupKeyToggle on={field.key} onChange={(key) => update({ key })} />
         </span>
       </div>

@@ -4,6 +4,7 @@ import { Dropdown, type DropdownOption } from './dropdown';
 import { Icon, Spinner } from './icons';
 import { selectorSyntaxError } from '../pending';
 import { STRATEGIES, STRATEGY_TAGS, StrategyTag, type Strategy } from './selector-chip';
+import { Tooltip } from './tooltip';
 
 const STRATEGY_OPTIONS: DropdownOption<Strategy>[] = STRATEGIES.map((s) => ({
   value: s,
@@ -297,38 +298,45 @@ export function SelectorInput({
             }}
           />
           {pending && (
-            <span className="ws-selin-pending" title="Pending: Enter or the closing button applies it" data-ws={`${testId}-pending`}>
-              <span className="ws-selin-dot" />
-              <span className="ws-selin-pending-text">pending</span>
-            </span>
+            <Tooltip content="Pending: Enter or the closing button applies it">
+              <span className="ws-selin-pending" data-ws={`${testId}-pending`}>
+                <span className="ws-selin-dot" />
+                <span className="ws-selin-pending-text">pending</span>
+              </span>
+            </Tooltip>
           )}
-          <span
-            className="ws-selin-count"
-            title={isCounting ? 'Counting matches…' : 'Live match count'}
-            data-ws={`${testId}-count`}
-            data-counting={isCounting ? true : undefined}
-            data-zero={!isCounting && (shownCount === 0 || shownError) ? true : undefined}
-            data-empty={!isCounting && shownCount === null && !shownError ? true : undefined}
-          >
-            {isCounting ? (
-              <Spinner size={12} title="Counting matches…" />
-            ) : (
-              <>
-                {shownError && <Icon name="warning" weight="bold" size={11} />}
-                {shownCount ?? '—'}
-              </>
-            )}
-          </span>
+          <Tooltip content={isCounting ? 'Counting matches…' : 'Live match count'}>
+            <span
+              className="ws-selin-count"
+              data-ws={`${testId}-count`}
+              data-counting={isCounting ? true : undefined}
+              data-zero={!isCounting && (shownCount === 0 || shownError) ? true : undefined}
+              data-empty={!isCounting && shownCount === null && !shownError ? true : undefined}
+            >
+              {isCounting ? (
+                <Spinner size={12} title="Counting matches…" />
+              ) : (
+                <>
+                  {shownError && <Icon name="warning" weight="bold" size={11} />}
+                  {shownCount ?? '—'}
+                </>
+              )}
+            </span>
+          </Tooltip>
           {onPick && (
-            <button type="button" className="ws-selin-btn" title="Pick on the page" aria-label={`Pick ${label.toLowerCase()}`} aria-pressed={picking} onClick={onPick} data-ws={pickTestId}>
-              <Icon name="crosshair-simple" />
-            </button>
+            <Tooltip content="Pick on the page">
+              <button type="button" className="ws-selin-btn" aria-label={`Pick ${label.toLowerCase()}`} aria-pressed={picking} onClick={onPick} data-ws={pickTestId}>
+                <Icon name="crosshair-simple" />
+              </button>
+            </Tooltip>
           )}
           {onCandidates && candidates !== undefined && (
-            <button type="button" className="ws-selin-btn" title="Candidates" aria-expanded={candidatesOpen} onClick={onCandidates} data-ws={candidatesTestId}>
-              {candidates}
-              <Icon name="caret-down" size={9} />
-            </button>
+            <Tooltip content="Candidates">
+              <button type="button" className="ws-selin-btn" aria-expanded={candidatesOpen} onClick={onCandidates} data-ws={candidatesTestId}>
+                {candidates}
+                <Icon name="caret-down" size={9} />
+              </button>
+            </Tooltip>
           )}
         </form>
         {submitLabel && (

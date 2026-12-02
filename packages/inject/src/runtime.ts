@@ -197,6 +197,22 @@ export class Runtime implements Actions {
     }
     const resolving = this.resolvingFor(msg);
     const isProposalClose = msg.kind === 'draft.cancelItems' || msg.kind === 'draft.confirmItems';
+    if (msg.kind === 'test.run') {
+      const mode = msg.mode ?? 'quick';
+      this.setUi({
+        testLoading: true,
+        drawerOpen: true,
+        testMenuOpen: false,
+        ...(mode === 'quick' ? { runProgress: null } : {}),
+      });
+    } else if (msg.kind === 'draft.replayStep') {
+      const host = this.store.get().host;
+      const flowIndex = msg.flow ?? host?.draft.activeFlow;
+      const flow = flowIndex !== null && flowIndex !== undefined ? host?.draft.flows[flowIndex] : undefined;
+      if (flow?.steps[msg.index]?.kind === 'agent') {
+        this.setUi({ testLoading: true, drawerOpen: true });
+      }
+    }
     let seq: number | null = null;
     if (resolving !== null) {
       seq = ++this.proposalSeq;
@@ -219,6 +235,9 @@ export class Runtime implements Actions {
       // The same failure again: state did not change, so setHost stays quiet; say it again.
       if (reply.kind === 'draft.state' && reply.state.error && reply.state.error === before) this.toast('danger', reply.state.error);
     } catch (error) {
+      if (msg.kind === 'test.run' || msg.kind === 'draft.replayStep') {
+        this.store.setUi({ testLoading: false });
+      }
       if (seq !== null && seq === this.proposalSeq && this.store.get().ui.resolvingProposal) {
         this.store.setUi({ resolvingProposal: null });
       }
@@ -272,7 +291,10 @@ export class Runtime implements Actions {
         return;
       case 'test.results':
         this.setHost(msg.state);
-        this.setUi({ drawerOpen: true });
+        this.setUi({ drawerOpen: true, testLoading: false, runProgress: msg.state.runProgress ?? null });
+        return;
+      case 'run.progress':
+        this.setUi({ runProgress: msg.progress, testLoading: msg.progress.status === 'running', drawerOpen: true });
         return;
       case 'save.result':
         this.setHost(msg.state);
@@ -288,6 +310,7 @@ export class Runtime implements Actions {
         return;
       case 'step.replayResult':
         this.setHost(msg.state);
+        this.setUi({ testLoading: false, ...(msg.state.runProgress !== undefined ? { runProgress: msg.state.runProgress } : {}) });
         this.toast(msg.ok ? 'ok' : 'danger', msg.message);
         return;
       case 'download.saved':
@@ -325,6 +348,13 @@ export class Runtime implements Actions {
   private setHost(next: RecorderState): void {
     const prev = this.store.get().host;
     this.store.setHost(next);
+    if (next.runProgress && next.runProgress !== prev?.runProgress) {
+      this.setUi({
+        runProgress: next.runProgress,
+        testLoading: next.runProgress.status === 'running',
+        ...(next.runProgress.status === 'running' ? { drawerOpen: true } : {}),
+      });
+    }
     // The draft goes only to the window that owns the panel.
     if (this.store.get().ui.panelMode !== next.panelMode || this.store.get().ui.popup !== next.popup) this.store.setUi({ panelMode: next.panelMode, popup: next.popup });
     if (next.error && next.error !== prev?.error) this.toast('danger', next.error);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Tooltip } from "./tooltip";
 import {
   currentTable,
   scopeForTable,
@@ -307,15 +308,16 @@ export function OutsideBanner({
         ) : (
           <>
             {outside.repeats === null && (
-              <input
-                className={`ws-input ws-mono-sm ws-spacer${problem ? " ws-invalid" : ""}`}
-                value={name}
-                aria-label="New page table name"
-                aria-invalid={problem ? true : undefined}
-                title={problem ?? undefined}
-                onChange={(e) => setName(e.target.value)}
-                data-ws="pick-outside-table-name"
-              />
+              <Tooltip content={problem ?? undefined} tone={problem ? "danger" : "default"}>
+                <input
+                  className={`ws-input ws-mono-sm ws-spacer${problem ? " ws-invalid" : ""}`}
+                  value={name}
+                  aria-label="New page table name"
+                  aria-invalid={problem ? true : undefined}
+                  onChange={(e) => setName(e.target.value)}
+                  data-ws="pick-outside-table-name"
+                />
+              </Tooltip>
             )}
             <button
               type="button"

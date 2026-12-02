@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function tooltipOnHover(el: Element): string {
+  vi.useFakeTimers();
+  fireEvent.mouseEnter(el);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  const text = document.body.querySelector('[data-ws="tooltip"]')?.textContent ?? '';
+  fireEvent.mouseLeave(el);
+  vi.useRealTimers();
+  return text;
+}
 import { validateDraft, type Draft, type DraftFlow, type DraftStep } from '@webscoop/core';
 import { baseState, newDraft, renderPanel, withTable } from './panel';
 
@@ -48,7 +60,7 @@ describe('disabled steps & frozen provenance UI (B4f-B4i)', () => {
     // Header counter: 3/4 with tooltip
     const counter = p.q('flow-step-count')!;
     expect(counter.textContent).toBe('3/4');
-    expect(counter.title).toBe('3 active · 1 disabled');
+    expect(tooltipOnHover(counter)).toBe('3 active · 1 disabled');
 
     const rows = p.qa('step');
     expect(rows[1]!.className).toContain('ws-step-disabled');

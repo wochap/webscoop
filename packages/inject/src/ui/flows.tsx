@@ -10,6 +10,8 @@ import { Icon, type IconName } from './icons';
 import { Toggle } from './items';
 import { Section } from './section';
 import { SelectorChip } from './selector-chip';
+import { Textarea } from './textarea';
+import { Tooltip } from './tooltip';
 import { Kbd } from './shell';
 import { TargetEditor, sameRef } from './target-editor';
 
@@ -171,49 +173,57 @@ function StepMeta({
   }
   if (step.disabled) {
     parts.push(
-      <span key="disabled" className="ws-step-disabled-pill" data-ws="step-disabled-badge" title="Skipped when the flow runs">
-        <Icon name="prohibit" size={10} />
-        disabled
-      </span>,
+      <Tooltip key="disabled" content="Skipped when the flow runs">
+        <span className="ws-step-disabled-pill" data-ws="step-disabled-badge">
+          <Icon name="prohibit" size={10} />
+          disabled
+        </span>
+      </Tooltip>,
     );
   }
   if (provenance?.kind === 'linked') {
     const goalHint = provenance.sourceGoal ? `Generated from step #${provenance.sourceIndex + 1}: "${provenance.sourceGoal}"` : `Generated from agent step #${provenance.sourceIndex + 1}`;
     parts.push(
-      <span
-        key="prov"
-        className="ws-step-prov-pill"
-        data-ws="step-provenance-badge"
-        title={goalHint}
-        onMouseEnter={() => onHoverSource?.(provenance.sourceId)}
-        onMouseLeave={() => onHoverSource?.(null)}
-      >
-        <Icon name="sparkle" size={10} />
-        from #{provenance.sourceIndex + 1}
-      </span>,
+      <Tooltip key="prov" content={goalHint}>
+        <span
+          className="ws-step-prov-pill"
+          data-ws="step-provenance-badge"
+          onMouseEnter={() => onHoverSource?.(provenance.sourceId)}
+          onMouseLeave={() => onHoverSource?.(null)}
+        >
+          <Icon name="sparkle" size={10} />
+          from #{provenance.sourceIndex + 1}
+        </span>
+      </Tooltip>,
     );
   } else if (provenance?.kind === 'orphaned') {
     parts.push(
-      <span key="prov" className="ws-step-prov-pill ws-step-prov-orphan" data-ws="step-provenance-badge" title="Generated from a frozen agent step (source step removed)">
-        <Icon name="sparkle" size={10} />
-        frozen
-      </span>,
+      <Tooltip key="prov" content="Generated from a frozen agent step (source step removed)">
+        <span className="ws-step-prov-pill ws-step-prov-orphan" data-ws="step-provenance-badge">
+          <Icon name="sparkle" size={10} />
+          frozen
+        </span>
+      </Tooltip>,
     );
   }
   if (step.window === 'popup') {
     parts.push(
-      <span key="popup" className="ws-window-badge" title="Acts in the newest popup opened by an earlier step of this flow" data-ws="step-window-badge">
-        <Icon name="app-window" size={10} />
-        popup
-      </span>,
+      <Tooltip key="popup" content="Acts in the newest popup opened by an earlier step of this flow">
+        <span className="ws-window-badge" data-ws="step-window-badge">
+          <Icon name="app-window" size={10} />
+          popup
+        </span>
+      </Tooltip>,
     );
   }
   if (step.target?.frame) parts.push(<FrameBadge key="frame" frame={step.target.frame} />);
   if (step.optional) {
     parts.push(
-      <span key="optional" className="ws-tag" data-ws="step-optional-marker" title="Skipped when its element is missing">
-        optional
-      </span>,
+      <Tooltip key="optional" content="Skipped when its element is missing">
+        <span className="ws-tag" data-ws="step-optional-marker">
+          optional
+        </span>
+      </Tooltip>,
     );
   }
   if (parts.length === 0) return null;
@@ -264,14 +274,18 @@ function ValueField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: Va
         <div className="ws-row ws-wrap">
           {(step.kind === 'fill' || step.kind === 'download' || step.kind === 'agent') &&
             vars.map((v) => (
-              <button key={v.name} type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} title={`Insert {${v.name}}`} data-ws={`step-var-${v.name}`}>
-                {`{${v.name}}`}
-              </button>
+              <Tooltip key={v.name} content={`Insert {${v.name}}`} mono>
+                <button type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} data-ws={`step-var-${v.name}`}>
+                  {`{${v.name}}`}
+                </button>
+              </Tooltip>
             ))}
           {literal && (
-            <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void makeVariable()} title="Replace the value with a variable holding it" data-ws="step-make-variable">
-              {'{}'} make variable
-            </button>
+            <Tooltip content="Replace the value with a variable holding it">
+              <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void makeVariable()} data-ws="step-make-variable">
+                {'{}'} make variable
+              </button>
+            </Tooltip>
           )}
         </div>
       )}
@@ -299,14 +313,11 @@ function EditLine({ label, hint, danger = false, stack = false, children }: { la
       <span className={`ws-edit-label${danger ? ' ws-edit-label-danger' : ''}`}>
         <span>{label}</span>
         {hint && (
-          <span className="ws-helptip" data-tone={danger ? 'danger' : 'neutral'}>
-            <button type="button" className="ws-hint ws-helptip-btn" tabIndex={0} title={hint} aria-label={hint} data-ws={`step-hint-${label}`}>
+          <Tooltip content={hint} tone={danger ? 'danger' : 'default'}>
+            <button type="button" className="ws-hint ws-helptip-btn" tabIndex={0} aria-label={hint} data-ws={`step-hint-${label}`}>
               ?
             </button>
-            <span role="tooltip" className="ws-helptip-bubble">
-              {hint}
-            </span>
-          </span>
+          </Tooltip>
         )}
       </span>
       <div className={stack ? 'ws-col' : 'ws-row ws-wrap'}>{children}</div>
@@ -361,7 +372,7 @@ function repickBlocked(step: DraftStep, at: StepRef, host: { popups: number; pop
 }
 
 /** The goal of an `agent` step as a multi-line field; variable chips insert `{name}` at the caret. */
-function GoalField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: VarValue[] }) {
+function GoalField({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; vars: VarValue[]; onDone?: () => void }) {
   const actions = useActions();
   const [goal, setGoal] = useState(step.goal ?? '');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -380,27 +391,35 @@ function GoalField({ step, at, vars }: { step: DraftStep; at: StepRef; vars: Var
   const secrets = templateVariables(goal).filter((name) => vars.some((v) => v.name === name && v.secret));
   return (
     <div className="ws-col ws-spacer">
-      <textarea
+      <Textarea
         ref={area}
-        className={`ws-input ws-goal-area${step.error ? ' ws-invalid' : ''}`}
         rows={3}
         value={goal}
-        placeholder="What the model is to achieve, e.g. Download the PDF this page offers. {var} allowed"
+        error={Boolean(step.error)}
+        placeholder="Describe what the agent should do on this page…"
         aria-label="Agent goal"
         data-ws="step-goal"
-        onChange={(e) => setGoal(e.target.value)}
+        onChange={setGoal}
         onBlur={() => commit()}
+        onSubmit={() => {
+          commit();
+          onDone?.();
+        }}
       />
-      {vars.length > 0 && (
-        <div className="ws-row ws-wrap">
-          {vars.map((v) => (
-            <button key={v.name} type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} title={`Insert {${v.name}}`} data-ws={`step-goal-var-${v.name}`}>
+      <div className="ws-row ws-wrap">
+        {vars.map((v) => (
+          <Tooltip key={v.name} content={`Insert {${v.name}}`} mono>
+            <button type="button" className="ws-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v.name)} data-ws={`step-goal-var-${v.name}`}>
               {v.secret && <Icon name="lock-simple" size={9.5} />}
               {`{${v.name}}`}
             </button>
-          ))}
-        </div>
-      )}
+          </Tooltip>
+        ))}
+        <span className="ws-spacer" />
+        <span className="ws-meta" style={{ fontSize: 10 }}>
+          Enter newline
+        </span>
+      </div>
       {secrets.length > 0 && (
         <div className="ws-secret-note">
           <Icon name="lock-simple" size={11} />
@@ -486,8 +505,14 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
       )}
       {step.kind === 'agent' && (
         <>
+          <div className="ws-agent-callout" data-ws="step-agent-callout" role="note">
+            <Icon name="compass" size={14} className="ws-agent-callout-icon" />
+            <span>
+              <span className="ws-mono-sm ws-agent-callout-code">agent</span> is strictly for navigation and page interaction. Use Tables or Captures to extract data.
+            </span>
+          </div>
           <EditLine label="goal" hint={AGENT_HINTS.goal} danger={Boolean(step.error)} stack>
-            <GoalField step={step} at={at} vars={vars} />
+            <GoalField step={step} at={at} vars={vars} onDone={onDone} />
           </EditLine>
           <AgentLimits step={step} update={update} />
           <EditLine label="until" hint={AGENT_HINTS.until} stack>
@@ -577,7 +602,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
       <div className="ws-row">
         <span className="ws-spacer" />
         <button type="button" className="ws-btn ws-btn-outline ws-btn-sm" onClick={onDone} data-ws="step-done">
-          Done <Kbd>Enter</Kbd>
+          Done <Kbd>{step.kind === 'agent' ? 'Ctrl ↵' : 'Enter'}</Kbd>
         </button>
       </div>
     </div>
@@ -631,13 +656,22 @@ export function StepRow({
       onMouseEnter={isDisabledSource ? () => onHoverSource?.(step.id!) : undefined}
       onMouseLeave={isDisabledSource ? () => onHoverSource?.(null) : undefined}
       onKeyDown={(e) => {
-        if (editing && e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'INPUT') edit(false);
+        if (!editing) return;
+        const tag = (e.target as HTMLElement).tagName;
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          edit(false);
+        } else if (e.key === 'Enter' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          edit(false);
+        }
       }}
     >
       <div className="ws-row">
-        <span className="ws-handle" aria-hidden="true" title="Drag to reorder (Alt+Up, Alt+Down)">
-          <Icon name="dots-six-vertical" size={12} />
-        </span>
+        <Tooltip content="Drag to reorder" kbd="Alt+Up / Alt+Down">
+          <span className="ws-handle" aria-hidden="true">
+            <Icon name="dots-six-vertical" size={12} />
+          </span>
+        </Tooltip>
         <span className="ws-num" aria-hidden="true">
           {at.index + 1}
         </span>
@@ -646,14 +680,18 @@ export function StepRow({
           editing ? (
             <span className="ws-spacer" />
           ) : (
-            <span className={`ws-ellipsis ws-spacer ws-agent-goal-summary${step.goal ? '' : ' ws-agent-goal-empty'}${step.disabled ? ' ws-step-strike' : ''}`} title={step.goal} data-ws="step-goal-text">
-              {(step.goal ?? '').split('\n')[0] || 'no goal yet'}
-            </span>
+            <Tooltip content={step.goal}>
+              <span className={`ws-ellipsis ws-spacer ws-agent-goal-summary${step.goal ? '' : ' ws-agent-goal-empty'}${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-goal-text">
+                {(step.goal ?? '').split('\n')[0] || 'no goal yet'}
+              </span>
+            </Tooltip>
           )
         ) : (
-          <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} title={targetSummary(step)} data-ws="step-target">
-            {targetLabel(step) ?? <SelectorChip candidate={step.target!.selectors[0]!} level="page" />}
-          </span>
+          <Tooltip content={targetSummary(step)}>
+            <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
+              {targetLabel(step) ?? <SelectorChip candidate={step.target!.selectors[0]!} level="page" />}
+            </span>
+          </Tooltip>
         )}
         {editing && step.disabled && (
           <span className="ws-step-disabled-pill" data-ws="step-disabled-header">
@@ -667,35 +705,39 @@ export function StepRow({
           </span>
         )}
         {step.target && (
-          <span className={`ws-num${step.count === 0 ? ' ws-num-zero' : ''}`} data-ws="step-count" title="Matches of the target on this page">
-            {step.count ?? '…'}
-          </span>
+          <Tooltip content="Matches of the target on this page">
+            <span className={`ws-num${step.count === 0 ? ' ws-num-zero' : ''}`} data-ws="step-count">
+              {step.count ?? '…'}
+            </span>
+          </Tooltip>
         )}
-        <button
-          type="button"
-          className={`ws-icon-btn ws-step-disable-toggle${step.disabled ? ' ws-step-disable-toggle-on' : ''}`}
-          aria-label={step.disabled ? `Enable step ${at.index + 1}` : `Disable step ${at.index + 1}`}
-          aria-pressed={Boolean(step.disabled)}
-          title={step.disabled ? 'Enable step' : 'Disable step'}
-          onClick={(e) => {
-            e.stopPropagation();
-            update({ disabled: !step.disabled });
-          }}
-          data-ws="step-disable-toggle"
-        >
-          <Icon name="power" size={11} />
-        </button>
-        <button
-          type="button"
-          className="ws-icon-btn"
-          disabled={Boolean(step.disabled)}
-          aria-label={`Replay step ${at.index + 1}`}
-          title={step.disabled ? 'Disabled steps are skipped' : 'Run this step on the page'}
-          onClick={() => !step.disabled && void actions.send({ kind: 'draft.replayStep', flow: at.flow, index: at.index })}
-          data-ws="step-replay"
-        >
-          <Icon name="play" size={11} />
-        </button>
+        <Tooltip content={step.disabled ? 'Enable step' : 'Disable step'}>
+          <button
+            type="button"
+            className={`ws-icon-btn ws-step-disable-toggle${step.disabled ? ' ws-step-disable-toggle-on' : ''}`}
+            aria-label={step.disabled ? `Enable step ${at.index + 1}` : `Disable step ${at.index + 1}`}
+            aria-pressed={Boolean(step.disabled)}
+            onClick={(e) => {
+              e.stopPropagation();
+              update({ disabled: !step.disabled });
+            }}
+            data-ws="step-disable-toggle"
+          >
+            <Icon name="power" size={11} />
+          </button>
+        </Tooltip>
+        <Tooltip content={step.disabled ? 'Disabled steps are skipped' : 'Run this step on the page'}>
+          <button
+            type="button"
+            className="ws-icon-btn"
+            disabled={Boolean(step.disabled)}
+            aria-label={`Replay step ${at.index + 1}`}
+            onClick={() => !step.disabled && void actions.send({ kind: 'draft.replayStep', flow: at.flow, index: at.index })}
+            data-ws="step-replay"
+          >
+            <Icon name="play" size={11} />
+          </button>
+        </Tooltip>
         <button type="button" className="ws-icon-btn" aria-label={`${editing ? 'Close' : 'Edit'} step ${at.index + 1}`} aria-expanded={editing} onClick={() => edit(!editing)} data-ws="step-edit-toggle">
           <Icon name={editing ? 'caret-up' : 'pencil-simple'} size={11} />
         </button>
@@ -887,42 +929,48 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`${open ? 'Collapse' : 'Expand'} ${flow.name}`} onClick={toggleOpen} data-ws="flow-toggle">
           <Icon name={open ? 'caret-down' : 'caret-right'} size={10} />
         </button>
-        <button
-          type="button"
-          className={`ws-active-dot${active ? ' ws-active-dot-on' : ''}`}
-          title={active ? 'Active flow — recording goes here' : 'Make this the active flow'}
-          aria-label={`Record into ${flow.name}`}
-          aria-pressed={active}
-          onClick={() => void actions.send({ kind: 'draft.selectFlow', index })}
-          data-ws="flow-activate"
-        />
+        <Tooltip content={active ? 'Active flow — recording goes here' : 'Make this the active flow'}>
+          <button
+            type="button"
+            className={`ws-active-dot${active ? ' ws-active-dot-on' : ''}`}
+            aria-label={`Record into ${flow.name}`}
+            aria-pressed={active}
+            onClick={() => void actions.send({ kind: 'draft.selectFlow', index })}
+            data-ws="flow-activate"
+          />
+        </Tooltip>
         <FlowName flow={flow} index={index} renaming={renaming} onDone={() => setRenaming(false)} />
         {flow.trigger ? (
-          <span className="ws-row ws-trigger-chip" title="Fires when this element appears" data-ws="flow-trigger">
-            <Icon name="lightning" size={11} />
-            <SelectorChip candidate={flow.trigger.selectors[0]!} level="page" />
-          </span>
+          <Tooltip content="Fires when this element appears">
+            <span className="ws-row ws-trigger-chip" data-ws="flow-trigger">
+              <Icon name="lightning" size={11} />
+              <SelectorChip candidate={flow.trigger.selectors[0]!} level="page" />
+            </span>
+          </Tooltip>
         ) : (
           <span className="ws-meta">called</span>
         )}
         <span className="ws-spacer" />
-        <span
-          className="ws-mono-sm ws-faint"
-          title={disabledCount > 0 ? `${activeCount} active · ${disabledCount} disabled` : `${flow.steps.length} steps`}
-          data-ws="flow-step-count"
-        >
-          {disabledCount > 0 ? (
-            <>
-              {activeCount}
-              <span className="ws-step-count-total">/{flow.steps.length}</span>
-            </>
-          ) : (
-            flow.steps.length
-          )}
-        </span>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Replay ${flow.name}`} title="Replay flow" onClick={() => void actions.send({ kind: 'draft.replayFlow', index })} data-ws="flow-replay">
-          <Icon name="play" size={11} />
-        </button>
+        <Tooltip content={disabledCount > 0 ? `${activeCount} active · ${disabledCount} disabled` : `${flow.steps.length} steps`}>
+          <span
+            className="ws-mono-sm ws-faint"
+            data-ws="flow-step-count"
+          >
+            {disabledCount > 0 ? (
+              <>
+                {activeCount}
+                <span className="ws-step-count-total">/{flow.steps.length}</span>
+              </>
+            ) : (
+              flow.steps.length
+            )}
+          </span>
+        </Tooltip>
+        <Tooltip content="Replay flow">
+          <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Replay ${flow.name}`} onClick={() => void actions.send({ kind: 'draft.replayFlow', index })} data-ws="flow-replay">
+            <Icon name="play" size={11} />
+          </button>
+        </Tooltip>
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`${flow.name} menu`} aria-expanded={ui.menu === menuId} onClick={() => actions.setUi({ menu: ui.menu === menuId ? null : menuId })} data-ws="flow-menu-toggle">
           <Icon name="dots-three" size={12} />
         </button>
@@ -1077,9 +1125,11 @@ export function StartDownloadNotice({ host }: { host: { startDownload: { name: s
       <span className="ws-title">
         <Icon name="download-simple" size={12} /> The URL downloaded {host.startDownload.name}
       </span>
-      <span className="ws-meta ws-mono-sm ws-ellipsis" title={host.startDownload.file}>
-        {host.startDownload.file}
-      </span>
+      <Tooltip content={host.startDownload.file} mono>
+        <span className="ws-meta ws-mono-sm ws-ellipsis">
+          {host.startDownload.file}
+        </span>
+      </Tooltip>
       {empty && (
         <div className="ws-row">
           <button type="button" className="ws-btn ws-btn-sm" onClick={() => void actions.send({ kind: 'draft.addDownloadStep' })} data-ws="flows-start-download-add">
@@ -1101,7 +1151,8 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
   const isCollapsed = collapsed && !ui.browsing;
   const headActions = isCollapsed ? null : (
     <>
-      <button type="button" className="ws-btn ws-btn-sm ws-flows-into" onClick={() => actions.setUi({ switcher: !ui.switcher })} title="Choose the flow recording goes into (Alt+F)" aria-expanded={ui.switcher} data-ws="flows-into">
+      <Tooltip content="Choose the flow recording goes into" kbd="Alt+F">
+        <button type="button" className="ws-btn ws-btn-sm ws-flows-into" onClick={() => actions.setUi({ switcher: !ui.switcher })} aria-expanded={ui.switcher} data-ws="flows-into">
         <span className={`ws-active-dot${active ? ' ws-active-dot-on' : ''}`} />
         {active ? (
           <>
@@ -1111,7 +1162,8 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
           'no flow yet'
         )}
         <Icon name="caret-down" size={10} />
-      </button>
+        </button>
+      </Tooltip>
       <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void actions.send({ kind: 'draft.addFlow' })} data-ws="flows-add">
         <Icon name="plus" size={11} />
         flow

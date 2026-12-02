@@ -9,6 +9,7 @@ import { Icon } from './icons';
 import { Toggle } from './items';
 import { Section } from './section';
 import { TargetEditor } from './target-editor';
+import { Tooltip } from './tooltip';
 
 const STOP_LABELS: Record<(typeof STOP_RULES)[number], string> = {
   'no-new-items': 'no new items',
@@ -211,9 +212,11 @@ function BlockRow({
       }}
     >
       <div className="ws-row">
-        <span className="ws-handle" aria-hidden="true" title="Drag to reorder (Alt+Up, Alt+Down)">
-          <Icon name="dots-six-vertical" size={12} />
-        </span>
+        <Tooltip content="Drag to reorder" kbd="Alt+Up / Alt+Down">
+          <span className="ws-handle" aria-hidden="true">
+            <Icon name="dots-six-vertical" size={12} />
+          </span>
+        </Tooltip>
         <span className="ws-num" aria-hidden="true">
           {number}
         </span>
@@ -232,9 +235,11 @@ function BlockRow({
           </span>
         )}
         {own.length > 0 && (
-          <span className="ws-error ws-ellipsis" data-ws="block-error" title={own.map((e) => e.message).join('\n')}>
-            {own[0]!.message}
-          </span>
+          <Tooltip content={own.map((e) => e.message).join('\n')} tone="danger">
+            <span className="ws-error ws-ellipsis" data-ws="block-error">
+              {own[0]!.message}
+            </span>
+          </Tooltip>
         )}
         <span className="ws-spacer" />
         {kind === 'paginate' && (
@@ -281,9 +286,11 @@ export function SequenceSection({ draft, collapsed, onCollapse }: { draft: Draft
           Reset to default
         </button>
       ) : (
-        <span className="ws-tag" title="Follows the flows and tables until you edit it" data-ws="sequence-default">
-          default
-        </span>
+        <Tooltip content="Follows the flows and tables until you edit it">
+          <span className="ws-tag" data-ws="sequence-default">
+            default
+          </span>
+        </Tooltip>
       )}
     </>
   );

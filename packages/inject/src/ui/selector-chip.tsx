@@ -1,4 +1,5 @@
 import type { ProtocolCandidate } from '@webscoop/core/page';
+import { Tooltip } from './tooltip';
 import { Icon, type IconName } from './icons';
 
 export type Strategy = ProtocolCandidate['strategy'];
@@ -85,29 +86,36 @@ export function SelectorChip({
 }) {
   const d = selectorDisplay(candidate);
   return (
-    <span
-      className={`ws-sel-chip${className ? ` ${className}` : ''}`}
-      title={d.full}
-      data-ws="chip"
-      data-level={level}
-      data-strategy={d.strategy}
-      data-selector={`${candidate.strategy}=${candidate.value}`}
-    >
-      <span className="ws-sel-tag" title={STRATEGY_TAGS[d.strategy].name}>
-        <StrategyTag strategy={d.strategy} />
-      </span>
-      <span className="ws-sel-body">
-        {d.direct && (
-          <span className="ws-sel-direct" title="direct child (:scope >)" data-ws="chip-direct">
-            ↳
+    <Tooltip content={d.full} mono>
+      <span
+        className={`ws-sel-chip${className ? ` ${className}` : ''}`}
+        data-ws="chip"
+        data-level={level}
+        data-strategy={d.strategy}
+        data-selector={`${candidate.strategy}=${candidate.value}`}
+      >
+        <Tooltip content={STRATEGY_TAGS[d.strategy].name}>
+          <span className="ws-sel-tag">
+            <StrategyTag strategy={d.strategy} />
           </span>
-        )}
-        <span className="ws-sel-value" data-ws="chip-value">
-          {d.main}
-          {d.quoted && <span className="ws-sel-quoted">{d.quoted}</span>}
+        </Tooltip>
+        <span className="ws-sel-body">
+          {d.direct && (
+            <Tooltip content="direct child (:scope >)">
+              <span className="ws-sel-direct" data-ws="chip-direct">
+                ↳
+              </span>
+            </Tooltip>
+          )}
+          <span className="ws-sel-value" data-ws="chip-value">
+            {d.main}
+            {d.quoted && <span className="ws-sel-quoted">{d.quoted}</span>}
+          </span>
+          <Tooltip content={STABILITY_LABEL[candidate.stability]}>
+            <span className="ws-sel-dot" data-stability={candidate.stability} />
+          </Tooltip>
         </span>
-        <span className="ws-sel-dot" data-stability={candidate.stability} title={STABILITY_LABEL[candidate.stability]} />
       </span>
-    </span>
+    </Tooltip>
   );
 }

@@ -8,11 +8,12 @@ import type { CaptureRow } from '../events';
 /** Longest gap between a browse-recorded click and the download it started. */
 export const DOWNLOAD_CLICK_MS = 1000;
 import { scoreFingerprint } from '../healing/score';
-import type { Capture, FieldScope, FieldType, Fingerprint, Flow, SelectorCandidate } from '../recipe/schema';
-import { DESCRIPTION_MAX, isValidTag } from '../recipe/constants';
+import type { Capture, FieldScope, FieldType, Fingerprint, Flow, Recipe, SelectorCandidate } from '../recipe/schema';
+import { DESCRIPTION_MAX, DEFAULT_MAX_TURNS, isValidTag } from '../recipe/constants';
 import { tablesOf } from '../recipe/tables';
 import { validateRecipe } from '../recipe/validate';
-import { runFlow, splitPaths, type StepReport } from '../flows/replay';
+import { RunFailure } from '../failure';
+import { runFlow, splitPaths, type FlowContext, type StepReport } from '../flows/replay';
 import { RunWindows } from '../flows/windows';
 import {
   annotate,
@@ -78,6 +79,8 @@ import {
   type LevelView,
   type NewStep,
   type ParentLadderRow,
+  type RunLogEntry,
+  type RunProgress,
   type ProposalOrigin,
   type ParsedPageMessage,
   type ParsedSelection,
@@ -363,6 +366,9 @@ export class RecorderController {
   private networkFlushedAt = 0;
   /** Listeners for live requests, such as a test run waiting for its captures. */
   private readonly requestListeners = new Set<(event: RequestEvent) => void>();
+  /** Abort controller for the currently active Full test run or agent replay. */
+  private activeRunAbort: AbortController | null = null;
+  private runSeq = 0;
 
   constructor(private readonly opts: RecorderOptions) {
     this.emitter = opts.emitter ?? new RecorderEmitter();
@@ -439,6 +445,7 @@ export class RecorderController {
       otherLists: [],
       frame: null,
       test: null,
+      runProgress: null,
       saved: opts.saved ? { name: opts.saved.name, ...(opts.saved.path ? { path: opts.saved.path } : {}), at: opts.saved.at ?? '' } : null,
       busy: null,
       error: null,
@@ -866,6 +873,10 @@ export class RecorderController {
   /** Entry point for the page binding, with the window that called. Messages are handled one at a time, in order. */
   handle(raw: unknown, windowId: string = MAIN_WINDOW): Promise<HostMessage> {
     const kind = typeof raw === 'object' && raw !== null && 'kind' in raw ? (raw as { kind?: unknown }).kind : undefined;
+    if (kind === 'run.stop') {
+      this.activeRunAbort?.abort();
+      return Promise.resolve(this.stateMessage());
+    }
     const op = typeof kind === 'string' && PROPOSAL_OPS.has(kind) ? ++this.proposalOp : undefined;
     const run = this.queue.then(() => this.process(raw, windowId, op));
     this.queue = run.catch(() => {});
@@ -944,6 +955,12 @@ export class RecorderController {
     } catch {
       // The page is navigating; it asks for the state again once it is ready.
     }
+  }
+
+  /** Update `runProgress` on controller state and stream it to the owner window. */
+  private pushRunProgress(progress: RunProgress): void {
+    this.current = { ...this.current, runProgress: progress };
+    void this.raw.dispatch({ kind: 'run.progress', progress } satisfies HostMessage).catch(() => {});
   }
 
   private apply(action: DraftAction): void {
@@ -1394,11 +1411,14 @@ export class RecorderController {
         this.applyVar({ type: 'removeVar', name: msg.name });
         return;
       case 'test.run': {
-        const results = await this.testRun();
+        const results = await this.testRun(msg.mode ?? 'quick');
         return { kind: 'test.results', results, state: this.current };
       }
+      case 'run.stop':
+        this.activeRunAbort?.abort();
+        return;
       case 'test.clear':
-        this.current = { ...this.current, test: null };
+        this.current = { ...this.current, test: null, runProgress: null };
         return;
       case 'save.request':
         return this.save();
@@ -3252,22 +3272,115 @@ export class RecorderController {
   private async replay(flowIndex: number, index: number | null): Promise<HostMessage> {
     const draftFlow = this.draft.flows[flowIndex];
     if (!draftFlow) throw new Error(`no flow at index ${flowIndex}`);
-    if (index !== null) this.stepOf(flowIndex, index);
+    const draftStep = index !== null ? this.stepOf(flowIndex, index) : null;
+    const isAgentReplay = draftStep?.kind === 'agent';
     const validated = validateRecipe(draftToRecipe(this.draft));
     let ok = false;
     let message: string;
+    const startedAt = Date.now();
+    const maxTurns = draftStep?.maxTurns ?? DEFAULT_MAX_TURNS;
+    let progress: RunProgress | null = isAgentReplay
+      ? {
+          id: String(++this.runSeq),
+          kind: 'agent',
+          status: 'running',
+          startedAt,
+          entries: [
+            {
+              kind: 'agent-step',
+              flow: draftFlow.name,
+              index: index!,
+              ...(draftStep.label ? { label: draftStep.label } : {}),
+              goal: draftStep.goal ?? '',
+              maxTurns,
+              turns: [],
+              active: true,
+              status: 'running',
+            },
+          ],
+        }
+      : null;
+
+    if (progress) this.pushRunProgress(progress);
+
     if (!validated.ok) {
       message = validated.errors.map((e) => `${e.path}: ${e.message}`).join('\n');
+      if (progress) {
+        const entry = progress.entries[0] as Extract<RunLogEntry, { kind: 'agent-step' }>;
+        progress = {
+          ...progress,
+          status: 'failed',
+          durationMs: Date.now() - startedAt,
+          error: message,
+          entries: [{ ...entry, active: false, status: 'failed', error: message }],
+        };
+        this.pushRunProgress(progress);
+      }
     } else {
       const flow = validated.recipe.flows[flowIndex]!;
       const only = index === null ? flow : { ...flow, steps: [flow.steps[index]!] };
       const reports: StepReport[] = [];
+      const abort = new AbortController();
+      this.activeRunAbort = abort;
       try {
-        await this.runFlows([only], (report) => reports.push(index === null ? report : { ...report, index }));
+        await this.runFlows(
+          [only],
+          (report) => reports.push(index === null ? report : { ...report, index }),
+          {
+            signal: abort.signal,
+            ...(progress
+              ? {
+                  onAgentTurn: (_who, turn) => {
+                    if (!progress) return;
+                    const entry = progress.entries[0] as Extract<RunLogEntry, { kind: 'agent-step' }>;
+                    const nextEntry: Extract<RunLogEntry, { kind: 'agent-step' }> = {
+                      ...entry,
+                      turns: [...entry.turns, turn],
+                    };
+                    progress = { ...progress, entries: [nextEntry] };
+                    this.pushRunProgress(progress);
+                  },
+                }
+              : {}),
+          },
+        );
         ok = reports.every((r) => r.outcome === 'ok' || r.outcome === 'healed');
         message = describeReplay(flow.name, index, reports);
+        if (progress) {
+          const entry = progress.entries[0] as Extract<RunLogEntry, { kind: 'agent-step' }>;
+          const end = reports[0]?.agent?.end;
+          const durationMs = Date.now() - startedAt;
+          progress = {
+            ...progress,
+            status: ok ? 'done' : 'failed',
+            durationMs,
+            summary: message,
+            ...(ok ? {} : { error: message }),
+            entries: [{ ...entry, active: false, status: ok ? 'ok' : 'failed', ...(end ? { end } : {}), durationMs, ...(ok ? {} : { error: message }) }],
+          };
+          this.pushRunProgress(progress);
+        }
       } catch (error) {
-        message = `${index === null ? `flow ${flow.name}` : `step ${index + 1}`} failed: ${error instanceof Error ? error.message : String(error)}`;
+        const aborted = (error instanceof RunFailure && error.reason === 'aborted') || abort.signal.aborted;
+        const errMsg = error instanceof Error ? error.message : String(error);
+        message = aborted
+          ? `Stopped by user`
+          : `${index === null ? `flow ${flow.name}` : `step ${index + 1}`} failed: ${errMsg}`;
+        if (progress) {
+          const entry = progress.entries[0] as Extract<RunLogEntry, { kind: 'agent-step' }>;
+          const durationMs = Date.now() - startedAt;
+          const stopSummary = `Stopped by user at Turn ${entry.turns.length}/${entry.maxTurns}`;
+          progress = {
+            ...progress,
+            status: aborted ? 'stopped' : 'failed',
+            durationMs,
+            ...(aborted ? { summary: stopSummary } : { error: errMsg }),
+            entries: [{ ...entry, active: false, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) }],
+          };
+          this.pushRunProgress(progress);
+        }
+      } finally {
+        if (this.activeRunAbort === abort) this.activeRunAbort = null;
       }
     }
     // A step can reveal content without a navigation, such as a consent click: count again.
@@ -3303,7 +3416,11 @@ export class RecorderController {
   }
 
   /** Run flows on the live page with the runner's flow executor, in the owner window. */
-  private async runFlows(flows: Flow[], onEvent: (report: StepReport) => void): Promise<void> {
+  private async runFlows(
+    flows: Flow[],
+    onEvent: (report: StepReport) => void,
+    opts?: { signal?: AbortSignal; onStepStart?: FlowContext['onStepStart']; onAgentTurn?: FlowContext['onAgentTurn'] },
+  ): Promise<void> {
     const validated = validateRecipe(draftToRecipe(this.draft));
     if (!validated.ok) throw new Error('the draft does not validate');
     const values = Object.fromEntries(this.draft.vars.filter((v) => v.value !== '').map((v) => [v.name, v.value]));
@@ -3311,7 +3428,20 @@ export class RecorderController {
     const cache = new Map();
     try {
       for (const flow of flows) {
-        await runFlow(validated.recipe, flow, this.raw, { page: 1, windows, vars: values, ...(this.opts.files ? { files: this.opts.files } : {}), ...(this.opts.llmFor ? { llmFor: this.opts.llmFor } : {}), timeoutMs: this.opts.timeoutMs ?? 30_000, cache, onEvent });
+        if (opts?.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+        await runFlow(validated.recipe, flow, this.raw, {
+          page: 1,
+          windows,
+          vars: values,
+          ...(this.opts.files ? { files: this.opts.files } : {}),
+          ...(this.opts.llmFor ? { llmFor: this.opts.llmFor } : {}),
+          timeoutMs: this.opts.timeoutMs ?? 30_000,
+          cache,
+          onEvent,
+          ...(opts?.signal ? { signal: opts.signal } : {}),
+          ...(opts?.onStepStart ? { onStepStart: opts.onStepStart } : {}),
+          ...(opts?.onAgentTurn ? { onAgentTurn: opts.onAgentTurn } : {}),
+        });
       }
     } finally {
       // Popups a replay opened stay for the user; only the listener goes.
@@ -3389,66 +3519,267 @@ export class RecorderController {
 
   // Test run and save --------------------------------------------------------
 
-  /** Run the draft on the current page, page 1 only, with the runner's extraction; one result per table. */
-  async testRun(): Promise<TestResults> {
+  /** Extract all tables and settle captures for page 1 on the current page. */
+  private async extractAndCapture(recipe: Recipe, started: Date): Promise<TestResults> {
+    const extracted = (await extractPage(this.raw, recipe, { pageUrl: this.current.url, page: 1, hover: false, frameTimeoutMs: this.opts.timeoutMs ?? 30_000 })).tables;
+    const recipeTables = tablesOf(recipe);
+    const results: TestResults = {
+      tables: extracted.map((extraction, t): TestTable => {
+        const causes = new Set(extraction.dropped.flatMap((d) => d.fields));
+        const droppedFields = extraction.fields.map((f) => f.name).filter((name) => causes.has(name));
+        return {
+          name: extraction.name,
+          rows: extraction.rows.slice(0, MAX_TEST_ROWS),
+          rowCount: extraction.rows.length,
+          dropped: { count: extraction.dropped.length, fields: droppedFields },
+          fields: extraction.fields.map((f) => ({
+            name: f.name,
+            status: f.status,
+            ...(recipeTables[t]?.fields.find((field) => field.name === f.name)?.hover ? { hover: true } : {}),
+          })),
+          ...(extraction.missingRequired.length > 0
+            ? {
+                error: `required ${
+                  extraction.missingRequired.includes('within')
+                    ? 'list parent'
+                    : extraction.missingRequired.includes('item')
+                      ? 'item container'
+                      : `field${extraction.missingRequired.length > 1 ? 's' : ''} ${extraction.missingRequired.join(', ')}`
+                } matched no element`,
+              }
+            : extraction.containerCount > 0 && extraction.rows.length === 0
+              ? { error: `every row was dropped for missing required field${droppedFields.length > 1 ? 's' : ''} ${droppedFields.join(', ')}` }
+              : {}),
+        };
+      }),
+      captures: recipe.captures ? await this.testCaptures(recipe.captures) : [],
+      durationMs: Math.max(0, this.now().getTime() - started.getTime()),
+      warnings: extracted.flatMap((e) => e.warnings),
+    };
+    return results;
+  }
+
+  /** Collect page-1 called flows in sequence order from the draft. */
+  private pageOneFlows(recipe: Recipe): Flow[] {
+    const blocks = draftSequence(this.draft);
+    const names: string[] = [];
+    for (const block of blocks) {
+      if ('flow' in block) names.push(block.flow);
+      else if ('paginate' in block) {
+        for (const inner of block.paginate.do) {
+          if ('flow' in inner) names.push(inner.flow);
+        }
+      }
+    }
+    return names.map((n) => recipe.flows.find((f) => f.name === n)).filter((f): f is Flow => Boolean(f));
+  }
+
+  /** Run the draft in `quick` (current page extraction) or `full` (navigate + page-1 flows + extraction) mode. */
+  async testRun(mode: 'quick' | 'full' = 'quick'): Promise<TestResults> {
     const started = this.now();
     const validated = validateRecipe(draftToRecipe(this.draft));
     let results: TestResults;
-    if (!validated.ok) {
-      results = {
-        tables: [],
-        captures: [],
-        durationMs: 0,
-        warnings: [],
-        error: validated.errors.map((e) => `${e.path}: ${e.message}`).join('\n'),
-      };
-    } else {
-      const extracted = (await extractPage(this.raw, validated.recipe, { pageUrl: this.current.url, page: 1, hover: false, frameTimeoutMs: this.opts.timeoutMs ?? 30_000 })).tables;
-      const recipeTables = tablesOf(validated.recipe);
-      results = {
-        tables: extracted.map((extraction, t): TestTable => {
-          const causes = new Set(extraction.dropped.flatMap((d) => d.fields));
-          const droppedFields = extraction.fields.map((f) => f.name).filter((name) => causes.has(name));
-          return {
-            name: extraction.name,
-            rows: extraction.rows.slice(0, MAX_TEST_ROWS),
-            rowCount: extraction.rows.length,
-            dropped: { count: extraction.dropped.length, fields: droppedFields },
-            fields: extraction.fields.map((f) => ({
-              name: f.name,
-              status: f.status,
-              ...(recipeTables[t]?.fields.find((field) => field.name === f.name)?.hover ? { hover: true } : {}),
-            })),
-            ...(extraction.missingRequired.length > 0
-              ? {
-                  error: `required ${
-                    extraction.missingRequired.includes('within')
-                      ? 'list parent'
-                      : extraction.missingRequired.includes('item')
-                        ? 'item container'
-                        : `field${extraction.missingRequired.length > 1 ? 's' : ''} ${extraction.missingRequired.join(', ')}`
-                  } matched no element`,
-                }
-              : extraction.containerCount > 0 && extraction.rows.length === 0
-                ? { error: `every row was dropped for missing required field${droppedFields.length > 1 ? 's' : ''} ${droppedFields.join(', ')}` }
-                : {}),
-          };
-        }),
-        captures: [],
-        durationMs: Math.max(0, this.now().getTime() - started.getTime()),
-        warnings: extracted.flatMap((e) => e.warnings),
-      };
+
+    if (mode === 'quick') {
+      this.current = { ...this.current, runProgress: null };
+      if (!validated.ok) {
+        results = {
+          tables: [],
+          captures: [],
+          durationMs: 0,
+          warnings: [],
+          error: validated.errors.map((e) => `${e.path}: ${e.message}`).join('\n'),
+        };
+      } else {
+        results = await this.extractAndCapture(validated.recipe, started);
+      }
+      this.current = { ...this.current, test: results };
+      const failed = results.tables.filter((t) => t.error);
+      const error = results.error ?? (failed.length > 0 ? failed.map((t) => (results.tables.length > 1 ? `${t.name}: ${t.error}` : t.error)).join('; ') : undefined);
+      this.emitter.emit('recorder.testRun', {
+        rows: results.tables.reduce((sum, t) => sum + t.rowCount, 0),
+        durationMs: results.durationMs,
+        ...(error ? { error } : {}),
+      });
+      return results;
     }
-    if (validated.ok && validated.recipe.captures) results = { ...results, captures: await this.testCaptures(validated.recipe.captures) };
-    this.current = { ...this.current, test: results };
-    const failed = results.tables.filter((t) => t.error);
-    const error = results.error ?? (failed.length > 0 ? failed.map((t) => (results.tables.length > 1 ? `${t.name}: ${t.error}` : t.error)).join('; ') : undefined);
-    this.emitter.emit('recorder.testRun', {
-      rows: results.tables.reduce((sum, t) => sum + t.rowCount, 0),
-      durationMs: results.durationMs,
-      ...(error ? { error } : {}),
-    });
-    return results;
+
+    // Full test run: navigate to start URL -> run page-1 flows -> extract + captures.
+    const startedAt = started.getTime();
+    if (!validated.ok) {
+      const error = validated.errors.map((e) => `${e.path}: ${e.message}`).join('\n');
+      const progress: RunProgress = {
+        id: String(++this.runSeq),
+        kind: 'full',
+        status: 'failed',
+        startedAt,
+        durationMs: 0,
+        entries: [],
+        error,
+      };
+      this.pushRunProgress(progress);
+      results = { tables: [], captures: [], durationMs: 0, warnings: [], error };
+      this.current = { ...this.current, test: results };
+      this.emitter.emit('recorder.testRun', { rows: 0, durationMs: 0, error });
+      return results;
+    }
+
+    const recipe = validated.recipe;
+    const flows = this.pageOneFlows(recipe);
+    const totalFlowSteps = flows.reduce((sum, f) => sum + f.steps.filter((s) => !s.disabled).length, 0);
+    const stepTotal = 1 + totalFlowSteps;
+    const startUrl = this.targetUrl();
+    let progress: RunProgress = {
+      id: String(++this.runSeq),
+      kind: 'full',
+      status: 'running',
+      startedAt,
+      stepIndex: 1,
+      stepTotal,
+      entries: [{ kind: 'navigate', url: startUrl, status: 'running' }],
+    };
+    this.pushRunProgress(progress);
+
+    const abort = new AbortController();
+    this.activeRunAbort = abort;
+    let activeStepStartedAt = Date.now();
+    try {
+      // Clear previous network entries so captures reflect the fresh full run.
+      this.network.length = 0;
+      this.networkById.clear();
+      this.networkChanged.clear();
+      const navStarted = Date.now();
+      const info = await this.raw.goto(startUrl, { timeoutMs: this.opts.timeoutMs ?? 30_000 });
+      this.current = { ...this.current, url: info.url };
+      const navEntry: RunLogEntry = { kind: 'navigate', url: startUrl, status: 'ok', durationMs: Date.now() - navStarted };
+      progress = { ...progress, entries: [navEntry] };
+      this.pushRunProgress(progress);
+      await this.push();
+      if (abort.signal.aborted) throw new RunFailure('aborted', 'run was interrupted');
+
+      let stepCounter = 1;
+      await this.runFlows(
+        flows,
+        (report) => {
+          const durationMs = Date.now() - activeStepStartedAt;
+          const entries = [...progress.entries];
+          for (let i = entries.length - 1; i >= 0; i--) {
+            const e = entries[i]!;
+            if (e.kind === 'agent-step' && e.flow === report.flow && e.index === report.index) {
+              entries[i] = {
+                ...e,
+                active: false,
+                status: report.outcome === 'failed' ? 'failed' : 'ok',
+                ...(report.agent?.end ? { end: report.agent.end } : {}),
+                durationMs,
+                ...(report.outcome === 'failed' && report.notes?.length ? { error: report.notes.join('; ') } : {}),
+              };
+              break;
+            }
+            if (e.kind === 'flow-step' && e.flow === report.flow && e.index === report.index) {
+              entries[i] = {
+                ...e,
+                status: report.outcome,
+                durationMs,
+                ...(report.outcome === 'failed' && report.notes?.length ? { error: report.notes.join('; ') } : {}),
+              };
+              break;
+            }
+          }
+          progress = { ...progress, entries };
+          this.pushRunProgress(progress);
+        },
+        {
+          signal: abort.signal,
+          onStepStart: (step) => {
+            activeStepStartedAt = Date.now();
+            stepCounter++;
+            const entry: RunLogEntry =
+              step.kind === 'agent'
+                ? {
+                    kind: 'agent-step',
+                    flow: step.flow,
+                    index: step.index,
+                    ...(step.label ? { label: step.label } : {}),
+                    goal: step.goal ?? '',
+                    maxTurns: step.maxTurns ?? DEFAULT_MAX_TURNS,
+                    turns: [],
+                    active: true,
+                    status: 'running',
+                  }
+                : {
+                    kind: 'flow-step',
+                    flow: step.flow,
+                    index: step.index,
+                    stepKind: step.kind,
+                    ...(step.label ? { label: step.label } : {}),
+                    summary: step.summary,
+                    status: 'running',
+                  };
+            progress = { ...progress, stepIndex: Math.min(stepCounter, stepTotal), entries: [...progress.entries, entry] };
+            this.pushRunProgress(progress);
+          },
+          onAgentTurn: (who, turn) => {
+            const entries = [...progress.entries];
+            for (let i = entries.length - 1; i >= 0; i--) {
+              const e = entries[i]!;
+              if (e.kind === 'agent-step' && e.flow === who.flow && e.index === who.index) {
+                entries[i] = { ...e, turns: [...e.turns, turn] };
+                break;
+              }
+            }
+            progress = { ...progress, entries };
+            this.pushRunProgress(progress);
+          },
+        },
+      );
+
+      if (abort.signal.aborted) throw new RunFailure('aborted', 'run was interrupted');
+      results = await this.extractAndCapture(recipe, started);
+      await this.recount();
+      const durationMs = Math.max(0, this.now().getTime() - startedAt);
+      progress = { ...progress, status: 'done', durationMs };
+      this.pushRunProgress(progress);
+      this.current = { ...this.current, test: results };
+      const failed = results.tables.filter((t) => t.error);
+      const error = results.error ?? (failed.length > 0 ? failed.map((t) => (results.tables.length > 1 ? `${t.name}: ${t.error}` : t.error)).join('; ') : undefined);
+      this.emitter.emit('recorder.testRun', {
+        rows: results.tables.reduce((sum, t) => sum + t.rowCount, 0),
+        durationMs: results.durationMs,
+        ...(error ? { error } : {}),
+      });
+      return results;
+    } catch (error) {
+      const aborted = (error instanceof RunFailure && error.reason === 'aborted') || abort.signal.aborted;
+      const errMsg = error instanceof Error ? error.message : String(error);
+      const durationMs = Math.max(0, this.now().getTime() - startedAt);
+      const entries = progress.entries.map((e): RunLogEntry => {
+        if (e.kind === 'navigate' && e.status === 'running') {
+          return { ...e, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+        }
+        if (e.kind === 'flow-step' && e.status === 'running') {
+          return { ...e, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+        }
+        if (e.kind === 'agent-step' && e.active) {
+          return { ...e, active: false, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+        }
+        return e;
+      });
+      progress = {
+        ...progress,
+        status: aborted ? 'stopped' : 'failed',
+        durationMs,
+        ...(aborted ? { summary: 'Stopped by user' } : { error: errMsg }),
+        entries,
+      };
+      this.pushRunProgress(progress);
+      results = { tables: [], captures: [], durationMs, warnings: [], ...(aborted ? {} : { error: errMsg }) };
+      this.current = { ...this.current, test: null };
+      this.emitter.emit('recorder.testRun', { rows: 0, durationMs, error: aborted ? 'Stopped by user' : errMsg });
+      return results;
+    } finally {
+      if (this.activeRunAbort === abort) this.activeRunAbort = null;
+    }
   }
 
   /**

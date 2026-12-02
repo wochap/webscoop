@@ -3,6 +3,7 @@ import type { RepickContext } from '@webscoop/core/page';
 import { useRevealOnPick } from './reveal';
 import { Kbd } from './shell';
 import { SelectorChip } from './selector-chip';
+import { Tooltip } from './tooltip';
 
 /** Score as a percentage-like number with two decimals, e.g. `0.87`. */
 export function formatScore(score: number): string {
@@ -16,7 +17,9 @@ export function ScoreBar({ score, threshold }: { score: number | null; threshold
     <div className="ws-row" data-ws="repick-score" data-likely={String(likely)}>
       <div className="ws-scorebar" aria-hidden="true">
         <div className={`ws-scorebar-fill${likely ? ' ws-scorebar-likely' : ''}`} style={{ width: `${Math.round((score ?? 0) * 100)}%` }} />
-        <div className="ws-scorebar-threshold" style={{ left: `${Math.round(threshold * 100)}%` }} title={`Threshold ${formatScore(threshold)}`} />
+        <Tooltip content={`Threshold ${formatScore(threshold)}`}>
+          <div className="ws-scorebar-threshold" style={{ left: `${Math.round(threshold * 100)}%` }} />
+        </Tooltip>
       </div>
       <span className="ws-num" data-ws="repick-score-value">
         {score === null ? '–' : formatScore(score)}
@@ -156,12 +159,16 @@ export function RepickFooter({
 }) {
   return (
     <footer className="ws-footer">
-      <button type="button" className="ws-btn ws-btn-ghost" onClick={onAbort} data-ws="repick-abort" title={reason === 'run' ? 'Stop the run' : 'Leave without saving'}>
-        Abort <Kbd>Esc</Kbd>
-      </button>
-      <button type="button" className="ws-btn" onClick={onSkip} data-ws="repick-skip" title="Treat the field as missing">
-        Skip <Kbd>S</Kbd>
-      </button>
+      <Tooltip content={reason === 'run' ? 'Stop the run' : 'Leave without saving'}>
+        <button type="button" className="ws-btn ws-btn-ghost" onClick={onAbort} data-ws="repick-abort">
+          Abort <Kbd>Esc</Kbd>
+        </button>
+      </Tooltip>
+      <Tooltip content="Treat the field as missing">
+        <button type="button" className="ws-btn" onClick={onSkip} data-ws="repick-skip">
+          Skip <Kbd>S</Kbd>
+        </button>
+      </Tooltip>
       <span className="ws-spacer" />
       <button type="button" className="ws-btn ws-btn-primary ws-btn-lg" onClick={onConfirm} disabled={!canConfirm} data-ws="repick-confirm">
         {reason === 'run' ? 'Use and continue' : 'Use and save'}

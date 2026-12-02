@@ -6,6 +6,7 @@ import type { HoverInfo } from '../store';
 import { Icon } from './icons';
 import { SelectorStack, type StackLevel } from './selector-stack';
 import { Kbd } from './shell';
+import { Tooltip } from './tooltip';
 
 export function PickModeStrip({
   picking,
@@ -177,23 +178,24 @@ export function AttrTable({ attrs }: { attrs: Record<string, string> }) {
 function CopyCell({ copy, className, onCopy, children }: { copy: string; className: string; onCopy: (text: string, from: Node) => void; children: string }) {
   const run = (e: MouseEvent<HTMLSpanElement> | KeyboardEvent<HTMLSpanElement>) => onCopy(copy, e.currentTarget);
   return (
-    <span
-      role="button"
-      tabIndex={0}
-      className={`${className} ws-attr-copy`}
-      title={`Copy ${copy}`}
-      data-ws="pick-attr-copy"
-      data-copy={copy}
-      onClick={run}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        e.stopPropagation();
-        run(e);
-      }}
-    >
-      {children}
-    </span>
+    <Tooltip content={`Copy ${copy}`}>
+      <span
+        role="button"
+        tabIndex={0}
+        className={`${className} ws-attr-copy`}
+        data-ws="pick-attr-copy"
+        data-copy={copy}
+        onClick={run}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          e.stopPropagation();
+          run(e);
+        }}
+      >
+        {children}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -292,9 +294,11 @@ export function AncestorBreadcrumb({ trail, current, onSelect }: { trail: Crumb[
       }}
     >
       {hidden > 0 && (
-        <button type="button" className="ws-crumb" title={`Show all ${trail.length} crumbs`} aria-label={`Show ${hidden} more ancestors`} onClick={() => setExpanded(true)} data-ws="pick-crumb-expand">
-          …
-        </button>
+        <Tooltip content={`Show all ${trail.length} crumbs`}>
+          <button type="button" className="ws-crumb" aria-label={`Show ${hidden} more ancestors`} onClick={() => setExpanded(true)} data-ws="pick-crumb-expand">
+            …
+          </button>
+        </Tooltip>
       )}
       {crumbs.map((crumb, i) => (
         <span key={crumb.path.join('.') || 'root'} style={{ display: 'contents' }}>
@@ -329,32 +333,39 @@ export function ElementInspector({
         </span>
         {selection.role && <span className="ws-meta">{selection.role}</span>}
         {selection.name && (
-          <span className="ws-meta ws-ellipsis" title={selection.name} data-ws="pick-inspector-name">
-            “{selection.name}”
-          </span>
+          <Tooltip content={selection.name}>
+            <span className="ws-meta ws-ellipsis" data-ws="pick-inspector-name">
+              “{selection.name}”
+            </span>
+          </Tooltip>
         )}
         <span className="ws-spacer" />
-        <button
-          type="button"
-          className="ws-icon-btn"
-          aria-label="Select parent element"
-          title="Select parent element"
-          disabled={(trail.length > 0 ? trail : selection.ancestors).length < 2 || selection.path.length === 0}
-          onClick={() => onSelectPath(selection.path.slice(0, -1))}
-          data-ws="pick-walk-up"
-        >
-          <Icon name="arrow-up" size={11} />
-        </button>
-        {onClear && (
-          <button type="button" className="ws-icon-btn" aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear} data-ws="pick-clear">
-            <Icon name="x" size={11} />
+        <Tooltip content="Select parent element">
+          <button
+            type="button"
+            className="ws-icon-btn"
+            aria-label="Select parent element"
+            disabled={(trail.length > 0 ? trail : selection.ancestors).length < 2 || selection.path.length === 0}
+            onClick={() => onSelectPath(selection.path.slice(0, -1))}
+            data-ws="pick-walk-up"
+          >
+            <Icon name="arrow-up" size={11} />
           </button>
+        </Tooltip>
+        {onClear && (
+          <Tooltip content="Clear selection" kbd="Esc">
+            <button type="button" className="ws-icon-btn" aria-label="Clear selection" onClick={onClear} data-ws="pick-clear">
+              <Icon name="x" size={11} />
+            </button>
+          </Tooltip>
         )}
       </div>
       {selection.text && (
-        <span className="ws-meta ws-ellipsis" title={selection.text} data-ws="pick-inspector-text">
-          {selection.text}
-        </span>
+        <Tooltip content={selection.text}>
+          <span className="ws-meta ws-ellipsis" data-ws="pick-inspector-text">
+            {selection.text}
+          </span>
+        </Tooltip>
       )}
       <AttrTable attrs={selection.attrs} />
       <SelectorStack levels={chain} testId="pick-inspector-stack" />

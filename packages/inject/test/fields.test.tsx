@@ -1,7 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent } from '@testing-library/react';
 import { dataset, render } from '@webscoop/playground';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+function tooltipOnHover(el: Element): string {
+  vi.useFakeTimers();
+  fireEvent.mouseEnter(el);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  const text = document.body.querySelector('[data-ws="tooltip"]')?.textContent ?? '';
+  fireEvent.mouseLeave(el);
+  vi.useRealTimers();
+  return text;
+}
 import { baseState, chooseOption, newDraft, renderPanel, withTable } from './panel';
 import { emptyDraft, type RecorderState, detach, HOST_BINDING, nodeAt, type PageMessage } from '@webscoop/core';
 import { acceptList, byClass, cardPath, harness, openList, type Harness } from '../../core/test/recorder-helpers';
@@ -116,7 +128,8 @@ describe('fields', () => {
     const chips = Array.from(desc!.querySelectorAll('[data-ws="chip"]')) as HTMLElement[];
     expect(chips.map((c) => c.dataset.selector)).toEqual([`class=${longClass}`]);
     expect(chips[0]!.dataset.level).toBe('field');
-    expect(chips[0]!.title).toBe(`class=${longClass} · medium stability`);
+    expect(chips[0]!.getAttribute('title')).toBeNull();
+    expect(tooltipOnHover(chips[0]!)).toBe(`class=${longClass} · medium stability`);
     expect(chips[0]!.querySelector('[data-ws="chip-value"]')!.className).toContain('ws-sel-value');
     expect(chips[0]!.tagName).toBe('SPAN');
     expect(chips[0]!.hasAttribute('tabindex')).toBe(false);
@@ -124,7 +137,7 @@ describe('fields', () => {
     const coverage = desc!.querySelector('[data-ws="field-coverage"]') as HTMLElement;
     expect(coverage.textContent).toBe('9/11');
     expect(coverage.dataset.partial).toBe('true');
-    expect(coverage.title).toMatch(/Items holding a match/);
+    expect(tooltipOnHover(coverage)).toMatch(/Items holding a match/);
     expect(heading!.querySelector('[data-ws="field-coverage"]')).toBeNull();
     const pageChips = Array.from(heading!.querySelectorAll('[data-ws="chip"]')) as HTMLElement[];
     expect(pageChips.map((c) => [c.dataset.selector, c.dataset.level])).toEqual([['css=.heading', 'page']]);
@@ -141,12 +154,12 @@ describe('fields', () => {
     const [title, link] = p.qa('field');
     const off = title!.querySelector('[data-ws="field-hover"]')!;
     expect(off.getAttribute('aria-checked')).toBe('false');
-    expect(off.closest('[title]')!.getAttribute('title')).toBe('Move the mouse over the element before reading it');
+    expect(tooltipOnHover(off.closest('.ws-row')!)).toBe('Move the mouse over the element before reading it');
     expect(title!.querySelector('[data-ws="field-hover-badge"]')).toBeNull();
     expect(link!.querySelector('[data-ws="field-hover"]')!.getAttribute('aria-checked')).toBe('true');
     const badge = link!.querySelector('[data-ws="field-hover-badge"]') as HTMLElement;
     expect(badge.textContent).toBe('on hover');
-    expect(badge.title).toBe('Resolved on hover at run time');
+    expect(tooltipOnHover(badge)).toBe('Resolved on hover at run time');
     fireEvent.click(off);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateField', index: 0, patch: { hover: true } });
   });

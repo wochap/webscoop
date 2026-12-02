@@ -526,6 +526,64 @@ export const TestResultsSchema = z.object({
   error: z.optional(z.string()),
 });
 
+export const RunAgentTurnSchema = z.object({
+  turn: z.int(),
+  action: z.string(),
+  ref: z.optional(z.string()),
+  target: z.optional(z.string()),
+  reason: z.string(),
+  result: z.string(),
+  submit: z.optional(z.enum(['asked', 'allowed', 'stopped'])),
+});
+
+export const RunLogEntrySchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('navigate'),
+    url: z.string(),
+    status: z.enum(['running', 'ok', 'failed', 'stopped']),
+    durationMs: z.optional(z.number()),
+    error: z.optional(z.string()),
+  }),
+  z.object({
+    kind: z.literal('flow-step'),
+    flow: z.string(),
+    index: index(),
+    stepKind: z.enum(STEP_KINDS),
+    label: z.optional(z.string()),
+    summary: z.string(),
+    status: z.enum(['running', 'ok', 'healed', 'skipped', 'failed', 'stopped']),
+    durationMs: z.optional(z.number()),
+    error: z.optional(z.string()),
+  }),
+  z.object({
+    kind: z.literal('agent-step'),
+    flow: z.string(),
+    index: index(),
+    label: z.optional(z.string()),
+    goal: z.string(),
+    maxTurns: z.int(),
+    turns: z.array(RunAgentTurnSchema),
+    active: z.boolean(),
+    status: z.enum(['running', 'ok', 'failed', 'stopped']),
+    end: z.optional(z.string()),
+    durationMs: z.optional(z.number()),
+    error: z.optional(z.string()),
+  }),
+]);
+
+export const RunProgressSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['quick', 'full', 'agent']),
+  status: z.enum(['running', 'done', 'stopped', 'failed']),
+  startedAt: z.number(),
+  durationMs: z.optional(z.number()),
+  stepIndex: z.optional(z.int()),
+  stepTotal: z.optional(z.int()),
+  entries: z.array(RunLogEntrySchema),
+  summary: z.optional(z.string()),
+  error: z.optional(z.string()),
+});
+
 /** What the focused re-pick mode shows about the field being re-picked. */
 export const RepickContextSchema = z.object({
   /** Name of the table holding the field; the table is active while the re-pick lasts. */
@@ -649,6 +707,7 @@ export const RecorderStateSchema = z.object({
   /** Set while an interactive run is paused on a guard. */
   guardContext: z._default(z.nullable(GuardContextSchema), null),
   test: z.nullable(TestResultsSchema),
+  runProgress: z._default(z.nullable(RunProgressSchema), null),
   saved: z.nullable(z.object({ name: z.string(), path: z.optional(z.string()), at: z.string() })),
   busy: z.nullable(z.string()),
   error: z.nullable(z.string()),
@@ -897,7 +956,8 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('vars.checkPath', { name: z.string() }),
   /** Set the template from the open page's URL, putting back variables found exactly once. */
   msg('draft.useCurrentUrl', {}),
-  msg('test.run', {}),
+  msg('test.run', { mode: z.optional(z.enum(['quick', 'full'])) }),
+  msg('run.stop', {}),
   msg('test.clear', {}),
   msg('save.request', {}),
   msg('recipe.delete', {}),
@@ -913,6 +973,7 @@ export const HostMessageSchema = z.discriminatedUnion('kind', [
   /** `error` is set for selector text that cannot be resolved. */
   msg('inspect.countResult', { count: count(), error: z.optional(z.string()) }),
   msg('test.results', { results: TestResultsSchema, state: RecorderStateSchema }),
+  msg('run.progress', { progress: RunProgressSchema }),
   msg('save.result', {
     ok: z.boolean(),
     path: z.optional(z.string()),
@@ -979,6 +1040,10 @@ export type FieldOptions = z.infer<typeof FieldOptionsSchema>;
 export type EditingView = z.infer<typeof EditingSchema>;
 export type TestResults = z.infer<typeof TestResultsSchema>;
 export type TestTable = z.infer<typeof TestTableSchema>;
+export type RunAgentTurn = z.infer<typeof RunAgentTurnSchema>;
+export type RunLogEntry = z.infer<typeof RunLogEntrySchema>;
+export type RunProgress = z.infer<typeof RunProgressSchema>;
+export type TestRunMode = 'quick' | 'full';
 export type RecorderState = z.infer<typeof RecorderStateSchema>;
 export type RepickContext = z.infer<typeof RepickContextSchema>;
 export type TargetRef = z.infer<typeof TargetRefSchema>;

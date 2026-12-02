@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GuardContextView } from '@webscoop/core/page';
 import { useDrawerHost } from './context';
+import { Tooltip } from './tooltip';
 import { selectorDisplay } from './selector-chip';
 
 /** The countdown switches to the warning tone below this much time left. */
@@ -71,9 +72,11 @@ export function Countdown({ deadline, now = Date.now }: { deadline: number; now?
   const left = deadline - now();
   const warn = left < WARN_UNDER_MS;
   return (
-    <span className={`ws-pill ws-countdown ${warn ? 'ws-tone-warn' : 'ws-tone-neutral'}`} data-ws="guard-countdown" data-tone={warn ? 'warn' : 'neutral'} title="Time left before the run gives up">
-      {formatCountdown(left)}
-    </span>
+    <Tooltip content="Time left before the run gives up">
+      <span className={`ws-pill ws-countdown ${warn ? 'ws-tone-warn' : 'ws-tone-neutral'}`} data-ws="guard-countdown" data-tone={warn ? 'warn' : 'neutral'}>
+        {formatCountdown(left)}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -103,25 +106,30 @@ export function GuardBanner({
               ? headline(context)
               : `Page ${context.page}: ${context.reason}`}
         </span>
-        <span className="ws-meta ws-ellipsis" data-ws="guard-hint" title={hint(context)}>
-          {hint(context)}
-        </span>
+        <Tooltip content={hint(context)}>
+          <span className="ws-meta ws-ellipsis" data-ws="guard-hint">
+            {hint(context)}
+          </span>
+        </Tooltip>
       </span>
       <Countdown deadline={context.deadline} {...(now ? { now } : {})} />
       {context.cold ? null : (
-        <button type="button" className="ws-btn ws-btn-ghost" onClick={onAbort} data-ws="guard-abort" title="Stop the run">
-          Abort
-        </button>
+        <Tooltip content="Stop the run">
+          <button type="button" className="ws-btn ws-btn-ghost" onClick={onAbort} data-ws="guard-abort">
+            Abort
+          </button>
+        </Tooltip>
       )}
-      <button
-        type="button"
-        className="ws-btn ws-btn-primary"
-        onClick={onContinue}
-        data-ws="guard-continue"
-        title={context.kind === 'confirm-submit' ? 'Allow the agent to submit' : 'Check again now'}
-      >
-        {context.kind === 'confirm-submit' ? 'Allow' : 'Continue'}
-      </button>
+      <Tooltip content={context.kind === 'confirm-submit' ? 'Allow the agent to submit' : 'Check again now'}>
+        <button
+          type="button"
+          className="ws-btn ws-btn-primary"
+          onClick={onContinue}
+          data-ws="guard-continue"
+        >
+          {context.kind === 'confirm-submit' ? 'Allow' : 'Continue'}
+        </button>
+      </Tooltip>
     </div>
   );
   return host ? createPortal(banner, host) : banner;
@@ -142,9 +150,11 @@ export function GuardPanel({ context }: { context: GuardContextView }) {
       </span>
       <span className="ws-title">{headline(context)}</span>
       <span className="ws-meta">{hint(context)}</span>
-      <span className="ws-mono-sm ws-ellipsis" title={context.url}>
-        {context.url}
-      </span>
+      <Tooltip content={context.url} mono>
+        <span className="ws-mono-sm ws-ellipsis">
+          {context.url}
+        </span>
+      </Tooltip>
     </section>
   );
 }

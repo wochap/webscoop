@@ -5,17 +5,20 @@ import { Icon } from './icons';
 import { NetworkPicker } from './captures';
 import { Kbd } from './shell';
 import { TargetPickPanel, targetBack } from './target-editor';
+import { Tooltip } from './tooltip';
 
 /** The rail of a main window that does not own the panel: pressing it takes the panel back. */
 export function PanelRail() {
   const actions = useActions();
   return (
-    <button type="button" className="ws-rail" onClick={() => void actions.send({ kind: 'window.activity' })} title="The panel is active in another window. Click to use it here." data-ws="panel-rail">
-      <span className="ws-logo">
-        w<b>s</b>
-      </span>
-      <span className="ws-rail-text">Panel active in another window</span>
-    </button>
+    <Tooltip content="The panel is active in another window. Click to use it here.">
+      <button type="button" className="ws-rail" onClick={() => void actions.send({ kind: 'window.activity' })} data-ws="panel-rail">
+        <span className="ws-logo">
+          w<b>s</b>
+        </span>
+        <span className="ws-rail-text">Panel active in another window</span>
+      </button>
+    </Tooltip>
   );
 }
 
@@ -59,9 +62,11 @@ export function CompactBar({ draft }: { draft: Draft }) {
             'no flow yet'
           )}
         </span>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label="Pick element" title="Pick element (P)" onClick={actions.startPicking} data-ws="bar-pick">
-          <Icon name="crosshair-simple" size={12} />
-        </button>
+        <Tooltip content="Pick element" kbd="P">
+          <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label="Pick element" onClick={actions.startPicking} data-ws="bar-pick">
+            <Icon name="crosshair-simple" size={12} />
+          </button>
+        </Tooltip>
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-expanded={network} onClick={() => actions.setUi({ sheet: network ? false : 'network' })} data-ws="bar-network">
           Pick from network
         </button>
