@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { loadRecipe, RecipeError, recipeJsonSchema, type Recipe, type ValidationError } from '@webscoop/core';
+import { isValidTag, loadRecipe, RecipeError, recipeJsonSchema, type Recipe, type ValidationError } from '@webscoop/core';
 import type { CliIo } from '../context';
 import { log } from '../context';
-import { ExitCode, type ExitCode as Code } from '../exit';
+import { CliError, ExitCode, type ExitCode as Code } from '../exit';
 import { resolvePaths } from '../paths';
 import { FsStorage } from '../storage';
 
@@ -55,11 +55,25 @@ async function readAndValidateRecipe(io: CliIo, file: string): Promise<ReadRecip
   }
 }
 
-export async function recipesCommand(io: CliIo, opts: { json?: boolean }): Promise<Code> {
+function validateTagList(io: CliIo, tags: readonly string[]): boolean {
+  for (const tag of tags) {
+    if (!isValidTag(tag)) {
+      io.stderr.write(`webscoop: invalid tag ${JSON.stringify(tag)}: tags must be lowercase kebab-case (letters, digits, and hyphens)\n`);
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function recipesCommand(io: CliIo, opts: { json?: boolean; tag?: string[] }): Promise<Code> {
+  const filterTags = opts.tag ?? [];
+  if (!validateTagList(io, filterTags)) return ExitCode.Error;
   const paths = resolvePaths(io.env, io.homedir);
   const storage = new FsStorage(paths.recipesDir, io.cwd);
-  const recipes = await storage.list();
+  const all = await storage.list();
   for (const warning of storage.warnings) log(io, `warning: skipping ${warning.split('\n')[0]}`);
+  const filterSet = new Set(filterTags);
+  const recipes = filterSet.size > 0 ? all.filter((r) => r.tags?.some((t) => filterSet.has(t)) === true) : all;
   if (opts.json) {
     const out = recipes.map((r) => ({
       name: r.name,
@@ -68,6 +82,7 @@ export async function recipesCommand(io: CliIo, opts: { json?: boolean }): Promi
       modified: r.modified.toISOString(),
       path: r.path,
       ...(r.description ? { description: r.description } : {}),
+      ...(r.tags ? { tags: r.tags } : {}),
       vars: r.vars,
       tables: r.tables,
       ...(r.captures ? { captures: r.captures } : {}),
@@ -79,10 +94,121 @@ export async function recipesCommand(io: CliIo, opts: { json?: boolean }): Promi
   }
   if (recipes.length === 0) return ExitCode.Ok;
   const rows = [
-    ['NAME', 'FIELDS', 'MODIFIED', 'DESCRIPTION', 'URL'],
-    ...recipes.map((r) => [r.name, String(r.fieldCount), r.modified.toISOString().replace(/\.\d+Z$/, 'Z'), descriptionCell(r.description), r.url]),
+    ['NAME', 'TAGS', 'FIELDS', 'MODIFIED', 'DESCRIPTION', 'URL'],
+    ...recipes.map((r) => [
+      r.name,
+      (r.tags ?? []).join(', '),
+      String(r.fieldCount),
+      r.modified.toISOString().replace(/\.\d+Z$/, 'Z'),
+      descriptionCell(r.description),
+      r.url,
+    ]),
   ];
   io.stdout.write(`${table(rows)}\n`);
+  return ExitCode.Ok;
+}
+
+export async function recipesTagsCommand(io: CliIo, opts: { json?: boolean }): Promise<Code> {
+  const paths = resolvePaths(io.env, io.homedir);
+  const storage = new FsStorage(paths.recipesDir, io.cwd);
+  const recipes = await storage.list();
+  for (const warning of storage.warnings) log(io, `warning: skipping ${warning.split('\n')[0]}`);
+  const counts = new Map<string, number>();
+  for (const recipe of recipes) {
+    for (const tag of recipe.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  const entries = [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([tag, count]) => ({ tag, count }));
+  if (entries.length === 0) return ExitCode.Ok;
+  if (opts.json) {
+    io.stdout.write(`${JSON.stringify(entries, null, 2)}\n`);
+    return ExitCode.Ok;
+  }
+  const rows = [['TAG', 'RECIPES'], ...entries.map((e) => [e.tag, String(e.count)])];
+  io.stdout.write(`${table(rows)}\n`);
+  return ExitCode.Ok;
+}
+
+export async function recipesTagCommand(
+  io: CliIo,
+  refs: string[],
+  opts: { tag?: string[]; add?: string[]; remove?: string[]; json?: boolean },
+): Promise<Code> {
+  const filterTags = opts.tag ?? [];
+  const addTags = opts.add ?? [];
+  const removeTags = opts.remove ?? [];
+
+  if (addTags.length === 0 && removeTags.length === 0) {
+    io.stderr.write('webscoop: specify at least one --add or --remove tag\n');
+    return ExitCode.Error;
+  }
+  if (refs.length === 0 && filterTags.length === 0) {
+    io.stderr.write('webscoop: specify at least one recipe or --tag selector\n');
+    return ExitCode.Error;
+  }
+  if (!validateTagList(io, [...filterTags, ...addTags, ...removeTags])) return ExitCode.Error;
+
+  const removeSet = new Set(removeTags);
+  const conflict = addTags.find((t) => removeSet.has(t));
+  if (conflict !== undefined) {
+    io.stderr.write(`webscoop: tag ${JSON.stringify(conflict)} cannot be passed to both --add and --remove\n`);
+    return ExitCode.Error;
+  }
+
+  const paths = resolvePaths(io.env, io.homedir);
+  const storage = new FsStorage(paths.recipesDir, io.cwd);
+  const targets = new Map<string, { path: string; recipe: Recipe }>();
+
+  for (const ref of refs) {
+    const filePath = storage.pathFor(ref);
+    if (targets.has(filePath)) continue;
+    try {
+      const recipe = await storage.load(ref);
+      targets.set(filePath, { path: filePath, recipe });
+    } catch (error) {
+      io.stderr.write(`webscoop: ${error instanceof CliError ? error.message : (error as Error).message}\n`);
+      return ExitCode.Error;
+    }
+  }
+
+  if (filterTags.length > 0) {
+    const filterSet = new Set(filterTags);
+    const listed = await storage.list();
+    for (const warning of storage.warnings) log(io, `warning: skipping ${warning.split('\n')[0]}`);
+    for (const item of listed) {
+      if (!item.tags?.some((t) => filterSet.has(t))) continue;
+      if (targets.has(item.path)) continue;
+      try {
+        const recipe = await storage.load(item.path);
+        targets.set(item.path, { path: item.path, recipe });
+      } catch (error) {
+        io.stderr.write(`webscoop: ${error instanceof CliError ? error.message : (error as Error).message}\n`);
+        return ExitCode.Error;
+      }
+    }
+  }
+
+  const results: { name: string; path: string; tags: string[] }[] = [];
+  for (const { path, recipe } of targets.values()) {
+    const next = (recipe.tags ?? []).filter((t) => !removeSet.has(t));
+    for (const tag of addTags) {
+      if (!next.includes(tag)) next.push(tag);
+    }
+    const { tags: _old, ...rest } = recipe;
+    const updated: Recipe = next.length > 0 ? { ...rest, tags: next } : rest;
+    await storage.saveTo(path, updated);
+    results.push({ name: recipe.name, path, tags: next });
+  }
+
+  if (opts.json) {
+    io.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+    return ExitCode.Ok;
+  }
+  if (results.length > 0) {
+    const rows = [['NAME', 'TAGS', 'PATH'], ...results.map((r) => [r.name, r.tags.join(', '), r.path])];
+    io.stdout.write(`${table(rows)}\n`);
+  }
   return ExitCode.Ok;
 }
 

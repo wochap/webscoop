@@ -11,6 +11,7 @@ export function isRecipePath(ref: string): boolean {
 export interface ListedRecipe extends RecipeSummary {
   path: string;
   description?: string;
+  tags?: string[];
   vars: { name: string; default?: string; description?: string }[];
   /** Every table in recipe order; a shorthand recipe lists one table named `items`. */
   tables: { name: string; description?: string; fields: { name: string; type: FieldType }[] }[];
@@ -22,10 +23,11 @@ export interface ListedRecipe extends RecipeSummary {
   downloads?: true;
 }
 
-/** What a listing shows of a recipe beyond its file: descriptions, variables, and tables. */
-function catalogOf(recipe: Recipe): Pick<ListedRecipe, 'description' | 'vars' | 'tables' | 'captures' | 'agent' | 'downloads'> {
+/** What a listing shows of a recipe beyond its file: descriptions, tags, variables, and tables. */
+function catalogOf(recipe: Recipe): Pick<ListedRecipe, 'description' | 'tags' | 'vars' | 'tables' | 'captures' | 'agent' | 'downloads'> {
   return {
     ...(recipe.description ? { description: recipe.description } : {}),
+    ...(recipe.tags && recipe.tags.length > 0 ? { tags: recipe.tags } : {}),
     vars: recipe.vars.map((v) => ({ name: v.name, ...(v.default !== undefined ? { default: v.default } : {}), ...(v.description ? { description: v.description } : {}) })),
     tables: tablesOf(recipe).map((t) => ({
       name: t.name,

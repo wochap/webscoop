@@ -9,7 +9,7 @@ import type { CaptureRow } from '../events';
 export const DOWNLOAD_CLICK_MS = 1000;
 import { scoreFingerprint } from '../healing/score';
 import type { Capture, FieldScope, FieldType, Fingerprint, Flow, SelectorCandidate } from '../recipe/schema';
-import { DESCRIPTION_MAX } from '../recipe/constants';
+import { DESCRIPTION_MAX, isValidTag } from '../recipe/constants';
 import { tablesOf } from '../recipe/tables';
 import { validateRecipe } from '../recipe/validate';
 import { runFlow, splitPaths, type StepReport } from '../flows/replay';
@@ -422,6 +422,7 @@ export class RecorderController {
       varError: null,
       pathChecks: {},
       descriptionError: null,
+      tagError: null,
       openedUrl: '',
       repick: repickContext ? repickContext.index : null,
       targetEdit: null,
@@ -1315,6 +1316,24 @@ export class RecorderController {
         if (this.current.descriptionError?.key === key) this.current = { ...this.current, descriptionError: null };
         return;
       }
+      case 'draft.addTag': {
+        const tag = msg.tag.trim();
+        if (tag === '') {
+          if (this.current.tagError !== null) this.current = { ...this.current, tagError: null };
+          return;
+        }
+        if (!isValidTag(tag)) {
+          this.current = { ...this.current, tagError: 'tags must be lowercase kebab-case (letters, digits, and hyphens)' };
+          return;
+        }
+        this.apply({ type: 'addTag', tag });
+        if (this.current.tagError !== null) this.current = { ...this.current, tagError: null };
+        return;
+      }
+      case 'draft.removeTag':
+        this.apply({ type: 'removeTag', tag: msg.tag });
+        if (this.current.tagError !== null) this.current = { ...this.current, tagError: null };
+        return;
       case 'draft.setHumanize':
         this.apply({ type: 'setHumanize', on: msg.on });
         return;

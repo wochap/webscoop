@@ -12,7 +12,7 @@ import { attentionCommand, daemonStatusCommand, daemonStopCommand } from './comm
 import { doctorCommand } from './commands/doctor';
 import { freezeCommand, type FreezeCommandOptions } from './commands/freeze';
 import { nativeHostCommand, type NativeHostOptions } from './commands/native-host';
-import { recipesCommand, recipesSaveCommand, recipesSchemaCommand, recipesValidateCommand } from './commands/recipes';
+import { recipesCommand, recipesSaveCommand, recipesSchemaCommand, recipesTagCommand, recipesTagsCommand, recipesValidateCommand } from './commands/recipes';
 import { recordCommand, type RecordCommandOptions } from './commands/record';
 import { runCommand, testCommand, type RunCommandOptions, type TestCommandOptions } from './commands/run';
 import {
@@ -186,6 +186,7 @@ With --repick: click the field's new location, then "Use and save"; S skips, Esc
 
 export function buildProgram(io: CliIo, setCode: (code: Code) => void): Command {
   const program = new Command('webscoop')
+    .enablePositionalOptions()
     .description('Record scrapers by clicking, run them unattended from the command line.')
     .version(VERSION)
     .addHelpText('after', EXIT_HELP)
@@ -333,9 +334,33 @@ working selector first (unless --no-save).`,
 
   const recipes = program
     .command('recipes')
-    .description('list saved recipes, print the recipe JSON Schema, or validate/save recipe files')
+    .description('list saved recipes, manage tags, print the recipe JSON Schema, or validate/save recipe files')
+    .option('--tag <tag>', 'filter recipes by tag (repeatable, OR semantics)', collect, [])
     .option('--json', 'print a JSON array')
-    .action(async (opts: { json?: boolean }) => setCode(await recipesCommand(io, opts)));
+    .action(async (opts: { json?: boolean; tag?: string[] }) => setCode(await recipesCommand(io, opts)));
+
+  recipes
+    .command('tags')
+    .description('list all tags in use across saved recipes with counts')
+    .option('--json', 'print a JSON array')
+    .action(async (_opts: { json?: boolean }, cmd: Command) => setCode(await recipesTagsCommand(io, { json: Boolean(cmd.optsWithGlobals().json) })));
+
+  recipes
+    .command('tag')
+    .description('bulk-add or bulk-remove tags on recipes')
+    .argument('[recipes...]', 'recipe names in the recipes directory or paths to recipe files')
+    .option('--tag <tag>', 'select saved recipes carrying this tag (repeatable, OR semantics)', collect, [])
+    .option('--add <tag>', 'tag to add (repeatable)', collect, [])
+    .option('--remove <tag>', 'tag to remove (repeatable)', collect, [])
+    .option('--json', 'print updated recipes as JSON')
+    .action(async (refs: string[], opts: { tag?: string[]; add?: string[]; remove?: string[]; json?: boolean }, cmd: Command) =>
+      setCode(
+        await recipesTagCommand(io, refs, {
+          ...opts,
+          json: Boolean(opts.json || cmd.parent?.opts().json),
+        }),
+      ),
+    );
 
   recipes
     .command('schema')

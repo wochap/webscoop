@@ -116,6 +116,7 @@ function syncVars(draft: Draft): Draft {
 export function emptyDraft(opts: { name: string; url: string; vars: VarValue[] }): Draft {
   return validateDraft({
     name: opts.name,
+    tags: [],
     url: opts.url,
     vars: opts.vars,
     tables: [{ name: SHORTHAND_TABLE, item: null, fields: [], defaultName: true }],
@@ -296,6 +297,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
     schemaVersion: 2,
     name: draft.name,
     ...(draft.description ? { description: draft.description } : {}),
+    ...(draft.tags && draft.tags.length > 0 ? { tags: draft.tags } : {}),
     url: draft.url,
     vars: draft.vars
       .filter((v) => declared.includes(v.name))
@@ -574,6 +576,7 @@ export function draftFromRecipe(
   return validateDraft({
     name: recipe.name,
     ...(recipe.description ? { description: recipe.description } : {}),
+    tags: recipe.tags ? [...recipe.tags] : [],
     url: recipe.url,
     vars,
     tables,
@@ -757,6 +760,10 @@ export type DraftAction =
   | { type: 'setName'; name: string }
   /** Set a description, trimmed; empty removes it. Length is checked by the session. */
   | { type: 'setDescription'; target: DescriptionTarget; text: string }
+  /** Add a validated tag to the draft (idempotent). */
+  | { type: 'addTag'; tag: string }
+  /** Remove a tag from the draft. */
+  | { type: 'removeTag'; tag: string }
   /** Set `browser.humanize`, or remove it and drop an empty `browser` block. */
   | { type: 'setHumanize'; on: boolean }
   | { type: 'setVar'; name: string; value: string }
@@ -1264,6 +1271,18 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         if (!draft.vars.some((v) => v.name === target.name)) return draft;
         next = { ...draft, vars: draft.vars.map((v) => (v.name === target.name ? withDescription(v, text.replace(/\s*[\r\n]+\s*/g, ' ')) : v)) };
       }
+      break;
+    }
+    case 'addTag': {
+      const existing = draft.tags ?? [];
+      if (existing.includes(action.tag)) return draft;
+      next = { ...draft, tags: [...existing, action.tag] };
+      break;
+    }
+    case 'removeTag': {
+      const existing = draft.tags ?? [];
+      if (!existing.includes(action.tag)) return draft;
+      next = { ...draft, tags: existing.filter((t) => t !== action.tag) };
       break;
     }
     case 'setHumanize': {

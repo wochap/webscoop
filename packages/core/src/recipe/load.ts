@@ -70,11 +70,13 @@ function savedFlow(flow: Flow) {
   return { ...flow, steps: flow.steps.map(savedStep) };
 }
 
-/** Serialize a recipe as stable, human editable JSON. An empty `flows` list and false `fallback`, `hover`, and `disabled` flags are left out, so recipes keep their shape. */
+/** Serialize a recipe as stable, human editable JSON. Empty `flows` and `tags` lists and false `fallback`, `hover`, and `disabled` flags are left out, so recipes keep their shape. */
 export function saveRecipe(recipe: Recipe): string {
-  const { flows, ...rest } = recipe;
+  const { flows, tags, ...rest } = recipe;
   const out = {
-    ...(flows.length > 0 ? { ...recipe, flows: flows.map(savedFlow) } : rest),
+    ...rest,
+    ...(tags && tags.length > 0 ? { tags } : {}),
+    ...(flows.length > 0 ? { flows: flows.map(savedFlow) } : {}),
     ...(recipe.fields ? { fields: recipe.fields.map(savedField) } : {}),
     ...(recipe.tables ? { tables: recipe.tables.map((t) => ({ ...t, fields: t.fields.map(savedField) })) } : {}),
   };

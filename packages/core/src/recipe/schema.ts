@@ -17,6 +17,8 @@ import {
   STEP_WINDOWS,
   STOP_RULES,
   STRATEGIES,
+  TAG_PATTERN,
+  isValidTag,
 } from './constants';
 
 export {
@@ -37,6 +39,8 @@ export {
   STEP_WINDOWS,
   STOP_RULES,
   STRATEGIES,
+  TAG_PATTERN,
+  isValidTag,
 };
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -72,6 +76,9 @@ export const FingerprintSchema = z.object({
 
 /** Plain text for people and AI models; never changes how a recipe runs. */
 export const DescriptionSchema = z.string().min(1, 'a description cannot be empty').max(DESCRIPTION_MAX, `a description is at most ${DESCRIPTION_MAX} characters`);
+
+/** One kebab-case recipe tag (lowercase letters, digits, and single hyphen separators). */
+export const TagSchema = z.string().regex(TAG_PATTERN, 'tags must be lowercase kebab-case (letters, digits, and hyphens)');
 
 export const VarSchema = z.object({
   name: z.string().regex(IDENTIFIER, 'variable names must be identifiers'),
@@ -307,6 +314,7 @@ const RecipeObjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   name: z.string().regex(KEBAB, 'recipe names must be kebab-case'),
   description: DescriptionSchema.optional(),
+  tags: z.array(TagSchema).optional(),
   url: z.string().min(1),
   vars: z.array(VarSchema).default([]),
   /** Shorthand for a single table named `items`; a recipe declares either this pair or `tables`. */

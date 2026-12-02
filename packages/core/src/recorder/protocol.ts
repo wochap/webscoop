@@ -406,6 +406,7 @@ export const DraftSchema = z.object({
   name: z.string(),
   nameError: z.optional(z.string()),
   description: z.optional(z.string()),
+  tags: z._default(z.array(z.string()), []),
   url: z.string(),
   vars: z.array(VarValueSchema),
   /** Every table, in strip order; there is always at least one. */
@@ -641,6 +642,8 @@ export const RecorderStateSchema = z.object({
   varError: z._default(z.nullable(z.object({ name: z.string(), message: z.string() })), null),
   /** Why the last description edit was refused; `key` is `recipe`, `table:<index>`, or `var:<name>`. */
   descriptionError: z._default(z.nullable(z.object({ key: z.string(), message: z.string() })), null),
+  /** Why the last tag edit was refused. */
+  tagError: z._default(z.nullable(z.string()), null),
   /** The URL the session itself last opened: at start, on Reopen, or the page it attached to. */
   openedUrl: z._default(z.string(), ''),
   /** Set while an interactive run is paused on a guard. */
@@ -868,6 +871,10 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('draft.setName', { name: z.string() }),
   /** Set a description: trimmed, empty removes it, too long is refused into `descriptionError`. */
   msg('draft.setDescription', { target: DescriptionTargetSchema, text: z.string() }),
+  /** Add a kebab-case tag to the draft; invalid format is refused into `tagError`. */
+  msg('draft.addTag', { tag: z.string() }),
+  /** Remove a tag from the draft. */
+  msg('draft.removeTag', { tag: z.string() }),
   /** Turn humanized input on for runs of the recipe, or remove the setting. */
   msg('draft.setHumanize', { on: z.boolean() }),
   msg('draft.setVar', { name: z.string(), value: z.string() }),

@@ -431,7 +431,7 @@ describe('webscoop recipes', () => {
     expect(await main(['recipes'], io)).toBe(ExitCode.Ok);
     const lines = io.out().trimEnd().split('\n');
     expect(lines).toHaveLength(3);
-    expect(lines[0]).toMatch(/^NAME\s+FIELDS\s+MODIFIED\s+DESCRIPTION\s+URL$/);
+    expect(lines[0]).toMatch(/^NAME\s+TAGS\s+FIELDS\s+MODIFIED\s+DESCRIPTION\s+URL$/);
     expect(lines[1]).toMatch(/^books\s+1\s+2026-01-02T03:04:05Z\s+https:\/\/books\.test\/$/);
     expect(lines[2]).toMatch(/^shop\s+3\s+/);
 
@@ -479,6 +479,120 @@ describe('webscoop recipes', () => {
     expect(entry).toMatchObject({ name: 'bing-search', description: 'Bing web search results for a query\nOne row per organic result' });
     expect(entry.vars).toEqual([{ name: 'query', description: 'search terms' }]);
     expect(entry.tables).toEqual([{ name: 'results', fields: [{ name: 'title', type: 'text' }, { name: 'link', type: 'url' }] }]);
+  });
+
+  it('shows tags in table and JSON, filters with --tag using OR semantics, and rejects invalid --tag', async () => {
+    const dir = await home([
+      recipe({ name: 'bing-search', tags: ['websearch', 'en'] }),
+      recipe({ name: 'indeed', tags: ['job-listing'] }),
+      recipe({ name: 'news' }),
+    ]);
+
+    const tableIo = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes'], tableIo)).toBe(ExitCode.Ok);
+    const lines = tableIo.out().trimEnd().split('\n');
+    expect(lines[0]).toMatch(/^NAME\s+TAGS\s+FIELDS\s+MODIFIED\s+DESCRIPTION\s+URL$/);
+    expect(lines[1]).toMatch(/^bing-search\s+websearch, en\s+/);
+    expect(lines[2]).toMatch(/^indeed\s+job-listing\s+/);
+
+    const jsonAll = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', '--json'], jsonAll)).toBe(ExitCode.Ok);
+    const all = JSON.parse(jsonAll.out());
+    expect(all.find((r: { name: string }) => r.name === 'bing-search').tags).toEqual(['websearch', 'en']);
+    expect('tags' in all.find((r: { name: string }) => r.name === 'news')).toBe(false);
+
+    const filtered = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', '--tag', 'websearch', '--tag', 'job-listing', '--json'], filtered)).toBe(ExitCode.Ok);
+    expect(JSON.parse(filtered.out()).map((r: { name: string }) => r.name)).toEqual(['bing-search', 'indeed']);
+
+    const empty = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', '--tag', 'finance'], empty)).toBe(ExitCode.Ok);
+    expect(empty.out()).toBe('');
+
+    const bad = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', '--tag', 'bad tag'], bad)).toBe(ExitCode.Error);
+    expect(bad.err()).toContain('bad tag');
+  });
+
+  it('lists tags in use with counts via recipes tags', async () => {
+    const emptyDir = await home([recipe({ name: 'plain' })]);
+    const emptyIo = testIo({ env: { WEBSCOOP_HOME: emptyDir } });
+    expect(await main(['recipes', 'tags'], emptyIo)).toBe(ExitCode.Ok);
+    expect(emptyIo.out()).toBe('');
+    const emptyJson = testIo({ env: { WEBSCOOP_HOME: emptyDir } });
+    expect(await main(['recipes', 'tags', '--json'], emptyJson)).toBe(ExitCode.Ok);
+    expect(emptyJson.out()).toBe('');
+
+    const dir = await home([
+      recipe({ name: 'bing-search', tags: ['websearch', 'en'] }),
+      recipe({ name: 'ddg-search', tags: ['websearch'] }),
+    ]);
+    const tableIo = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tags'], tableIo)).toBe(ExitCode.Ok);
+    const lines = tableIo.out().trimEnd().split('\n');
+    expect(lines[0]).toMatch(/^TAG\s+RECIPES$/);
+    expect(lines[1]).toMatch(/^en\s+1$/);
+    expect(lines[2]).toMatch(/^websearch\s+2$/);
+
+    const jsonIo = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tags', '--json'], jsonIo)).toBe(ExitCode.Ok);
+    expect(JSON.parse(jsonIo.out())).toEqual([
+      { tag: 'en', count: 1 },
+      { tag: 'websearch', count: 2 },
+    ]);
+  });
+
+  it('bulk-adds, bulk-removes, and renames tags via recipes tag with up-front validation', async () => {
+    const dir = await home([
+      recipe({ name: 'bing-search', tags: ['en'] }),
+      recipe({ name: 'ddg-search' }),
+      recipe({ name: 'indeed', tags: ['jobs'] }),
+      recipe({ name: 'linkedin', tags: ['jobs'] }),
+    ]);
+
+    // Bulk add to named recipes (idempotent when repeated)
+    const addIo = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', 'bing-search', 'ddg-search', '--add', 'websearch', '--add', 'en', '--json'], addIo)).toBe(ExitCode.Ok);
+    const added = JSON.parse(addIo.out());
+    expect(added.map((r: { name: string; tags: string[] }) => [r.name, r.tags])).toEqual([
+      ['bing-search', ['en', 'websearch']],
+      ['ddg-search', ['websearch', 'en']],
+    ]);
+
+    // Bulk rename via --tag selector
+    const renameIo = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', '--tag', 'jobs', '--remove', 'jobs', '--add', 'job-listing', '--json'], renameIo)).toBe(ExitCode.Ok);
+    const renamed = JSON.parse(renameIo.out());
+    expect(renamed.map((r: { name: string; tags: string[] }) => [r.name, r.tags])).toEqual([
+      ['indeed', ['job-listing']],
+      ['linkedin', ['job-listing']],
+    ]);
+
+    // Removing the last tag omits `tags` from the saved JSON
+    const clearIo = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', 'indeed', '--remove', 'job-listing'], clearIo)).toBe(ExitCode.Ok);
+    const savedIndeed = JSON.parse(await readFile(join(dir, 'recipes', 'indeed.json'), 'utf8'));
+    expect(savedIndeed).not.toHaveProperty('tags');
+
+    // Validation errors fail without writing any file
+    const beforeBing = await readFile(join(dir, 'recipes', 'bing-search.json'), 'utf8');
+    const badTag = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', 'bing-search', '--add', 'bad tag'], badTag)).toBe(ExitCode.Error);
+    expect(badTag.err()).toContain('bad tag');
+
+    const conflict = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', 'bing-search', '--add', 'websearch', '--remove', 'websearch'], conflict)).toBe(ExitCode.Error);
+    expect(conflict.err()).toContain('websearch');
+
+    const noMutation = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', 'bing-search'], noMutation)).toBe(ExitCode.Error);
+
+    const noTarget = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', '--add', 'websearch'], noTarget)).toBe(ExitCode.Error);
+
+    const missingRecipe = testIo({ env: { WEBSCOOP_HOME: dir } });
+    expect(await main(['recipes', 'tag', 'bing-search', 'does-not-exist', '--add', 'extra'], missingRecipe)).toBe(ExitCode.Error);
+    expect(await readFile(join(dir, 'recipes', 'bing-search.json'), 'utf8')).toBe(beforeBing);
   });
 });
 

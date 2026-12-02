@@ -47,6 +47,7 @@ When editing or repairing an existing recipe, read the file at the `path` return
 
 Key recipe rules:
 - Set `"schemaVersion": 2` and a kebab-case `"name"`.
+- Optionally set `"tags"` to a list of unique lowercase kebab-case strings (for example `["websearch"]` or `["job-listing"]`) to group recipes by purpose. You can also bulk-add or bulk-remove tags on saved recipes with `webscoop recipes tag <recipes...> --add <tag> --remove <tag> --json` (or target recipes by existing tag with `--tag <tag>`).
 - Declare every `{var}` used in `url`, `fill` values, `download` values, or `agent` goals inside `vars`. Never put `secret: true` variables in `url` or give them a `default`.
 - Declare either top-level `fields` (+ optional `item`) or `tables`, and reference every table in `sequence` via `{ "extract": "<table-name>" }` (or inside a `{ "paginate": { ..., "do": [...] } }` block).
 - Put interactive steps in `flows` and invoke them in `sequence` via `{ "flow": "<flow-name>" }`.

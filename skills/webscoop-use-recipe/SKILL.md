@@ -15,10 +15,18 @@ Run:
 webscoop recipes --json
 ```
 
-It prints a JSON array (nothing when there are no recipes). Each entry has:
+You can filter by one or more tags (OR semantics) or list all tags in use with counts:
+
+```sh
+webscoop recipes --tag websearch --tag job-listing --json
+webscoop recipes tags --json
+```
+
+`webscoop recipes --json` prints a JSON array (nothing when there are no recipes). Each entry has:
 
 - `name`: the recipe name to pass to `webscoop run`.
 - `description` (optional): what the recipe scrapes.
+- `tags` (optional): kebab-case category tags (for example `["websearch"]` or `["job-listing"]`), omitted when empty.
 - `url`: the start URL, possibly with `{variable}` placeholders.
 - `vars`: variables, each with `name`, optional `default`, and optional `description`.
 - `tables`: each with `name`, optional `description`, and `fields` (`name`, `type`).
@@ -28,7 +36,7 @@ It prints a JSON array (nothing when there are no recipes). Each entry has:
 
 ## 2. Choose a recipe
 
-Match the user's request against each recipe's `description`, its tables' descriptions and field names, its captures' names and descriptions, and its variables' descriptions. The URL helps when descriptions are missing.
+Match the user's request against each recipe's `tags`, `description`, its tables' descriptions and field names, its captures' names and descriptions, and its variables' descriptions. The URL helps when descriptions are missing.
 
 When no recipe fits, use the `webscoop-control-tab` skill to interactively inspect and scrape the page. If the user asks to create a new recipe, switch to the `webscoop-author-recipe` skill (or suggest `webscoop record <url>`, which the user runs in the browser).
 

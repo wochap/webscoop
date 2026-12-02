@@ -242,6 +242,42 @@ describe('descriptions', () => {
   });
 });
 
+describe('tags', () => {
+  it('renders existing tag chips and adds tags on Enter, comma, and blur', () => {
+    const p = renderPanel(baseState({ ...newDraft(), tags: ['websearch'] }));
+    expect(p.q('recipe-tag-websearch')!.textContent).toContain('websearch');
+    const input = p.q('recipe-tags-input') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: 'job-listing' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.addTag', tag: 'job-listing' });
+    expect(input.value).toBe('');
+
+    fireEvent.change(input, { target: { value: 'en' } });
+    fireEvent.keyDown(input, { key: ',' });
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.addTag', tag: 'en' });
+    expect(input.value).toBe('');
+
+    fireEvent.change(input, { target: { value: 'daily' } });
+    fireEvent.blur(input);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.addTag', tag: 'daily' });
+  });
+
+  it('removes tags via chip button or Backspace on empty input, and displays inline tagError', () => {
+    const p = renderPanel(baseState({ ...newDraft(), tags: ['websearch', 'en'] }));
+    fireEvent.click(p.q('recipe-tag-remove-websearch')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.removeTag', tag: 'websearch' });
+
+    const input = p.q('recipe-tags-input') as HTMLInputElement;
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.removeTag', tag: 'en' });
+
+    cleanup();
+    const errored = renderPanel({ ...baseState(), tagError: 'tags must be lowercase kebab-case (letters, digits, and hyphens)' });
+    expect(errored.q('recipe-tags-error')!.textContent).toContain('kebab-case');
+  });
+});
+
 describe('variable kinds', () => {
   const draft = () =>
     emptyDraft({

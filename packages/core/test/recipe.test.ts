@@ -986,17 +986,54 @@ describe('cli fixtures', () => {
   });
 });
 
+describe('tags', () => {
+  it('accepts valid kebab-case tags and preserves them on save', () => {
+    const recipe = loadRecipe(base({ tags: ['websearch', 'job-listing', 'v2'] }));
+    expect(recipe.tags).toEqual(['websearch', 'job-listing', 'v2']);
+    const saved = JSON.parse(saveRecipe(recipe));
+    expect(saved.tags).toEqual(['websearch', 'job-listing', 'v2']);
+    expect(loadRecipe(saved).tags).toEqual(['websearch', 'job-listing', 'v2']);
+  });
+
+  it('omits tags on save when absent or empty', () => {
+    const withoutTags = JSON.parse(saveRecipe(loadRecipe(base())));
+    expect(withoutTags).not.toHaveProperty('tags');
+
+    const emptyTags = JSON.parse(saveRecipe(loadRecipe(base({ tags: [] }))));
+    expect(emptyTags).not.toHaveProperty('tags');
+  });
+
+  it.each(['job listing', 'WebSearch', 'a_b', 'foo/bar', '-leading', 'trailing-', 'double--dash', ''])(
+    'rejects invalid tag %j',
+    (bad) => {
+      const errors = errorsOf(base({ tags: [bad] }));
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors[0]!.path).toBe('$.tags[0]');
+    },
+  );
+
+  it('rejects duplicate tags naming the tag and duplicate index', () => {
+    const errors = errorsOf(base({ tags: ['websearch', 'job-listing', 'websearch'] }));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.path).toBe('$.tags[2]');
+    expect(errors[0]!.message).toContain('websearch');
+    expect(errors[0]!.message).toContain('$.tags[0]');
+  });
+});
+
 describe('recipeJsonSchema', () => {
   it('generates a JSON Schema describing schemaVersion 2 recipes and step provenance fields', () => {
     const schema = recipeJsonSchema() as {
       type?: string;
-      properties?: Record<string, unknown>;
+      properties?: Record<string, { type?: string; items?: { type?: string; pattern?: string } }>;
     };
     expect(schema.type).toBe('object');
     expect(schema.properties).toBeDefined();
-    for (const key of ['schemaVersion', 'flows', 'sequence', 'tables', 'captures']) {
+    for (const key of ['schemaVersion', 'tags', 'flows', 'sequence', 'tables', 'captures']) {
       expect(schema.properties).toHaveProperty(key);
     }
+    expect(schema.properties!.tags?.type).toBe('array');
+    expect(schema.properties!.tags?.items?.pattern).toBeTruthy();
     const serialized = JSON.stringify(schema);
     expect(serialized).toContain('"disabled"');
     expect(serialized).toContain('"generatedBy"');

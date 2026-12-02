@@ -19,4 +19,4 @@ export {
 } from '../template';
 export * from '../extension/protocol';
 export type { AgentSubmit } from '../recipe/schema';
-export { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, FIELD_SCOPES, FIELD_TYPES, PAGINATE_KINDS, PAGINATION_KINDS, STEP_KINDS, STEP_UNTILS, STEP_WINDOWS, STOP_RULES, AGENT_SUBMIT } from '../recipe/constants';
+export { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, FIELD_SCOPES, FIELD_TYPES, PAGINATE_KINDS, PAGINATION_KINDS, STEP_KINDS, STEP_UNTILS, STEP_WINDOWS, STOP_RULES, AGENT_SUBMIT, TAG_PATTERN, isValidTag } from '../recipe/constants';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
-import { describeUrlDiff, encodeValue, fillTemplate, templateParts, templateVariables, urlDiff, type DescriptionTarget, type Draft, type RecorderState, type VarValue } from '@webscoop/core/page';
+import { describeUrlDiff, encodeValue, fillTemplate, isValidTag, templateParts, templateVariables, urlDiff, type DescriptionTarget, type Draft, type RecorderState, type VarValue } from '@webscoop/core/page';
 import { useActions } from './context';
 import { Dropdown, type DropdownOption } from './dropdown';
 import { Icon } from './icons';
@@ -194,6 +194,68 @@ export function DescriptionInput({ value, target, label, testId, error }: { valu
       />
       {error && (
         <span className="ws-error" data-ws={`${testId}-error`}>
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Tag chip editor: Enter, comma, or blur adds a kebab-case tag; clicking a
+ * chip's remove button or pressing Backspace on an empty input removes a tag.
+ */
+export function TagsInput({ tags, error }: { tags: readonly string[]; error: string | null }) {
+  const actions = useActions();
+  const [text, setText] = useState('');
+  const commit = () => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    void actions.send({ kind: 'draft.addTag', tag: trimmed });
+    if (isValidTag(trimmed)) setText('');
+  };
+  return (
+    <div className="ws-col" style={{ gap: 4 }}>
+      <div className={`ws-tags-box${error ? ' ws-invalid' : ''}`} data-ws="recipe-tags">
+        {tags.map((tag) => (
+          <span key={tag} className="ws-chip ws-tag-chip" data-ws={`recipe-tag-${tag}`}>
+            <span>{tag}</span>
+            <button
+              type="button"
+              className="ws-tag-remove"
+              aria-label={`Remove tag ${tag}`}
+              data-ws={`recipe-tag-remove-${tag}`}
+              onClick={() => void actions.send({ kind: 'draft.removeTag', tag })}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          className="ws-tags-input"
+          value={text}
+          spellCheck={false}
+          placeholder={tags.length === 0 ? 'Add tag (e.g. websearch, job-listing)' : 'Add tag'}
+          aria-label="Recipe tags"
+          data-ws="recipe-tags-input"
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ',') {
+              e.preventDefault();
+              commit();
+            } else if (e.key === 'Backspace' && text === '' && tags.length > 0) {
+              e.preventDefault();
+              void actions.send({ kind: 'draft.removeTag', tag: tags[tags.length - 1]! });
+            } else if (e.key === 'Escape') {
+              e.stopPropagation();
+              setText('');
+            }
+          }}
+        />
+      </div>
+      {error && (
+        <span className="ws-error" data-ws="recipe-tags-error">
           {error}
         </span>
       )}
@@ -495,6 +557,7 @@ export function RecipeBar({
   varError = null,
   pathChecks = {},
   descriptionError = null,
+  tagError = null,
   openedUrl = '',
   collapsed = false,
   onCollapse,
@@ -504,6 +567,7 @@ export function RecipeBar({
   varError?: { name: string; message: string } | null;
   pathChecks?: RecorderState['pathChecks'];
   descriptionError?: { key: string; message: string } | null;
+  tagError?: string | null;
   openedUrl?: string;
   collapsed?: boolean;
   onCollapse?: (collapsed: boolean) => void;
@@ -529,6 +593,10 @@ export function RecipeBar({
             testId="recipe-description"
             error={descriptionError?.key === 'recipe' ? descriptionError.message : null}
           />
+        </div>
+        <div className="ws-col ws-recipe-field">
+          <span className="ws-label">Tags</span>
+          <TagsInput tags={draft.tags ?? []} error={tagError} />
         </div>
         <div className="ws-col ws-recipe-field">
           <div className="ws-row">

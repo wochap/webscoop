@@ -204,4 +204,34 @@ describe('descriptions', () => {
     expect(t.controller.state.descriptionError).toBeNull();
     expect(t.controller.state.draft.tables[0]!.description).toBe('cards');
   });
+
+  it('adds, deduplicates, validates, removes, hydrates, and saves recipe tags', async () => {
+    const t = await harness(tier0Snapshot(), withField(catalog()));
+    await t.send({ kind: 'draft.addTag', tag: ' websearch ' });
+    await t.send({ kind: 'draft.addTag', tag: 'job-listing' });
+    await t.send({ kind: 'draft.addTag', tag: 'websearch' });
+    expect(t.controller.state.draft.tags).toEqual(['websearch', 'job-listing']);
+    expect(t.controller.state.tagError).toBeNull();
+
+    // Invalid tag sets tagError and leaves draft unchanged
+    await t.send({ kind: 'draft.addTag', tag: 'bad tag!' });
+    expect(t.controller.state.tagError).toContain('kebab-case');
+    expect(t.controller.state.draft.tags).toEqual(['websearch', 'job-listing']);
+
+    // Removing a tag clears tagError and updates draft
+    await t.send({ kind: 'draft.removeTag', tag: 'job-listing' });
+    expect(t.controller.state.tagError).toBeNull();
+    expect(t.controller.state.draft.tags).toEqual(['websearch']);
+
+    // Round-trip through draftToRecipe and draftFromRecipe
+    const saved = draftToRecipe(t.controller.state.draft);
+    expect(saved.tags).toEqual(['websearch']);
+    const loaded = draftFromRecipe(loadRecipe(saved), {});
+    expect(loaded.tags).toEqual(['websearch']);
+
+    // Removing last tag omits tags from draftToRecipe
+    await t.send({ kind: 'draft.removeTag', tag: 'websearch' });
+    expect(t.controller.state.draft.tags).toEqual([]);
+    expect('tags' in draftToRecipe(t.controller.state.draft)).toBe(false);
+  });
 });

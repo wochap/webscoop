@@ -73,6 +73,21 @@ function fieldErrors(fields: unknown[], hasItem: boolean, at: (string | number)[
 function crossFieldErrors(input: Record<string, unknown>): ValidationError[] {
   const errors: ValidationError[] = [];
 
+  if (Array.isArray(input.tags)) {
+    const seenTags = new Map<string, number>();
+    input.tags.forEach((tag, index) => {
+      if (typeof tag !== 'string') return;
+      if (seenTags.has(tag)) {
+        errors.push({
+          path: jsonPath(['tags', index]),
+          message: `duplicate tag "${tag}" (first declared at ${jsonPath(['tags', seenTags.get(tag)!])})`,
+        });
+      } else {
+        seenTags.set(tag, index);
+      }
+    });
+  }
+
   const declared = new Set(
     Array.isArray(input.vars)
       ? input.vars.filter(isRecord).map((v) => v.name).filter((n): n is string => typeof n === 'string')

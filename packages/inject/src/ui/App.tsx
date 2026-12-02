@@ -408,6 +408,7 @@ export function ScoopRoot() {
               varError={host.varError}
               pathChecks={host.pathChecks}
               descriptionError={host.descriptionError}
+              tagError={host.tagError}
               openedUrl={host.openedUrl}
               collapsed={collapsed.recipe}
               onCollapse={collapse('recipe')}

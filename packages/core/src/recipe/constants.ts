@@ -2,6 +2,12 @@
 export const SCHEMA_VERSION = 2 as const;
 /** Longest recipe, table, or variable description. */
 export const DESCRIPTION_MAX = 2000;
+/** Valid recipe tag: lowercase kebab-case (alphanumeric segments separated by single hyphens). */
+export const TAG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Whether a string is a valid recipe tag. */
+export function isValidTag(value: string): boolean {
+  return TAG_PATTERN.test(value);
+}
 
 export const STRATEGIES = ['role', 'testid', 'id', 'text', 'css', 'class', 'xpath'] as const;
 export const STABILITIES = ['stable', 'medium', 'fragile'] as const;
