@@ -18,6 +18,7 @@ import {
 import { browserSettings, proxyNote, settingsOptions } from '../browser';
 import { loadConfig, resolveDownloadDir, type Config } from '../config';
 import { log, type CliIo } from '../context';
+import { CooldownStore, cooldownsPath } from '../cooldown';
 import { requireDisplay } from '../display';
 import { CliError, ExitCode, type ExitCode as Code } from '../exit';
 import { HookRunner } from '../hooks';
@@ -156,6 +157,7 @@ function logEvents(io: CliIo, emitter: RecorderEmitter): void {
   emitter.on('recorder.paginationSet', (e) => log(io, `pagination: ${e.kind}`));
   emitter.on('recorder.testRun', (e) => log(io, e.error ? `test run failed: ${e.error}` : `test run: ${e.rows} rows in ${e.durationMs} ms`));
   emitter.on('recorder.saved', (e) => log(io, `saved ${e.name}${e.path ? ` to ${e.path}` : ''}`));
+  emitter.on('recorder.deleted', (e) => log(io, `deleted ${e.name}${e.path ? ` (${e.path})` : ''}`));
   emitter.on('recorder.error', (e) => log(io, `error: ${e.message}`));
   emitter.on('recorder.download', (e) => log(io, `saved ${e.file}`));
 }
@@ -232,6 +234,7 @@ export async function recordCommand(outer: CliIo, template: string | undefined, 
     const emitter = new RecorderEmitter();
     logEvents(io, emitter);
     emitter.on('recorder.download', (e) => void hooks.fire('download.saved', { file: e.file, name: e.name, url: e.url, bytes: e.bytes }));
+    emitter.on('recorder.deleted', (e) => new CooldownStore(cooldownsPath(io.env, io.homedir), (m) => log(io, m)).reset(e.name));
     // A re-pick writes the recipe back where it was loaded from, even when that is a path.
     const target = mode.kind === 'repick' ? storage.pathFor(opts.edit!) : null;
     const write = (r: Recipe) => (target ? storage.saveTo(target, r).then(() => {}) : storage.save(r));
@@ -239,6 +242,7 @@ export async function recordCommand(outer: CliIo, template: string | undefined, 
       list: () => storage.list(),
       load: (ref) => storage.load(ref),
       save: (r) => write(pinProfile(r, profile, values, config)),
+      delete: (ref) => storage.delete(ref),
     };
     const llmFor = agentLlm(io, config, {});
     const controller = new RecorderController({
@@ -252,6 +256,7 @@ export async function recordCommand(outer: CliIo, template: string | undefined, 
       mode,
       files: hostFiles(io.cwd),
       ...(llmFor ? { llmFor } : {}),
+      ...(recipe ? { saved: { name: recipe.name, path: storage.pathFor(opts.edit!) } } : {}),
     });
 
     if (mode.kind === 'repick') log(io, `re-picking ${opts.repick} of ${recipe!.name} ${profileNote(resolved)}: ${url}`);

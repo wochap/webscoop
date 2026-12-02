@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { hasAgentStep, hasDownloadStep, loadRecipe, RecipeError, saveRecipe, tablesOf, type FieldType, type Recipe, type RecipeSummary, type StoragePort } from '@webscoop/core';
 import { CliError } from './exit';
@@ -106,5 +106,20 @@ export class FsStorage implements StoragePort {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, saveRecipe(recipe));
     return path;
+  }
+
+  /** Remove a recipe file by name or path. */
+  async delete(ref: string): Promise<void> {
+    const path = this.pathFor(ref);
+    try {
+      await unlink(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new CliError(
+          isRecipePath(ref) ? `recipe file not found: ${path}` : `no recipe named "${ref}" in ${this.recipesDir}`,
+        );
+      }
+      throw error;
+    }
   }
 }

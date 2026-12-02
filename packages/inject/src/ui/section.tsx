@@ -18,6 +18,7 @@ export function Section({
   collapsed = false,
   onCollapse,
   summary,
+  belowHeader,
   className,
   children,
 }: {
@@ -34,6 +35,8 @@ export function Section({
   onCollapse?: (collapsed: boolean) => void;
   /** The one-line summary shown while collapsed. */
   summary?: ReactNode;
+  /** Content rendered immediately under the section header, even when collapsed. */
+  belowHeader?: ReactNode;
   className?: string;
   children?: ReactNode;
 }) {
@@ -74,6 +77,7 @@ export function Section({
         )}
         {actions && <span className="ws-section-actions">{actions}</span>}
       </div>
+      {belowHeader}
       {!shut && children}
     </section>
   );

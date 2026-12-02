@@ -1,11 +1,12 @@
-import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { isValidTag, loadRecipe, RecipeError, recipeJsonSchema, type Recipe, type ValidationError } from '@webscoop/core';
 import type { CliIo } from '../context';
 import { log } from '../context';
+import { CooldownStore, cooldownsPath } from '../cooldown';
 import { CliError, ExitCode, type ExitCode as Code } from '../exit';
 import { resolvePaths } from '../paths';
-import { FsStorage } from '../storage';
+import { FsStorage, isRecipePath } from '../storage';
 
 /** First line of a description, cut to 60 characters with an ellipsis. */
 export function descriptionCell(description: string | undefined): string {
@@ -242,5 +243,67 @@ export async function recipesSaveCommand(io: CliIo, file: string, opts: { json?:
   await storage.save(result.recipe);
   if (opts.json) io.stdout.write(`${JSON.stringify({ name: result.recipe.name, path: savedPath })}\n`);
   else io.stdout.write(`${savedPath}\n`);
+  return ExitCode.Ok;
+}
+
+export async function recipesRmCommand(
+  io: CliIo,
+  refs: string[],
+  opts: { force?: boolean; yes?: boolean; json?: boolean },
+): Promise<Code> {
+  const paths = resolvePaths(io.env, io.homedir);
+  const storage = new FsStorage(paths.recipesDir, io.cwd);
+  const targets = new Map<string, { name: string; path: string }>();
+
+  for (const ref of refs) {
+    const filePath = storage.pathFor(ref);
+    if (targets.has(filePath)) continue;
+    try {
+      await stat(filePath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        io.stderr.write(`webscoop: ${isRecipePath(ref) ? `recipe file not found: ${filePath}` : `no recipe named "${ref}" in ${paths.recipesDir}`}\n`);
+      } else {
+        io.stderr.write(`webscoop: could not access ${filePath}: ${(error as Error).message}\n`);
+      }
+      return ExitCode.Error;
+    }
+    let name = basename(filePath, '.json');
+    try {
+      const recipe = await storage.load(filePath);
+      name = recipe.name;
+    } catch {
+      // Allow deleting invalid/corrupted recipe JSON files using the filename stem.
+    }
+    targets.set(filePath, { name, path: filePath });
+  }
+
+  const list = [...targets.values()];
+  const skipConfirm = Boolean(opts.force || opts.yes);
+  if (!skipConfirm) {
+    if (!io.terminal) {
+      io.stderr.write('webscoop: refusing to delete without a terminal; pass --force or -y to confirm\n');
+      return ExitCode.Error;
+    }
+    const label = list.map((t) => t.name).join(', ');
+    const answer = await io.prompt(`Delete ${list.length === 1 ? `recipe "${label}"` : `${list.length} recipes (${label})`}? [y/N] `);
+    if (answer === null || !/^y(?:es)?$/i.test(answer.trim())) {
+      return ExitCode.Ok;
+    }
+  }
+
+  const cooldowns = new CooldownStore(cooldownsPath(io.env, io.homedir), (m) => log(io, m));
+  for (const target of list) {
+    await storage.delete(target.path);
+    cooldowns.reset(target.name);
+  }
+
+  if (opts.json) {
+    io.stdout.write(`${JSON.stringify(list, null, 2)}\n`);
+    return ExitCode.Ok;
+  }
+  for (const target of list) {
+    io.stdout.write(`removed ${target.name} (${target.path})\n`);
+  }
   return ExitCode.Ok;
 }

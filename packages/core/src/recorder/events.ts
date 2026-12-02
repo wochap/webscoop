@@ -27,6 +27,7 @@ export interface RecorderEvents {
   'recorder.stepReplayed': { flow: string; index: number; kind: StepKind | 'flow'; ok: boolean; message: string };
   'recorder.testRun': { rows: number; durationMs: number; error?: string };
   'recorder.saved': { name: string; path?: string };
+  'recorder.deleted': { name: string; path?: string };
   'recorder.error': { message: string };
   /** A window of the session saved a download in the download directory. */
   'recorder.download': { file: string; name: string; url: string; bytes: number };

@@ -12,7 +12,7 @@ import { attentionCommand, daemonStatusCommand, daemonStopCommand } from './comm
 import { doctorCommand } from './commands/doctor';
 import { freezeCommand, type FreezeCommandOptions } from './commands/freeze';
 import { nativeHostCommand, type NativeHostOptions } from './commands/native-host';
-import { recipesCommand, recipesSaveCommand, recipesSchemaCommand, recipesTagCommand, recipesTagsCommand, recipesValidateCommand } from './commands/recipes';
+import { recipesCommand, recipesRmCommand, recipesSaveCommand, recipesSchemaCommand, recipesTagCommand, recipesTagsCommand, recipesValidateCommand } from './commands/recipes';
 import { recordCommand, type RecordCommandOptions } from './commands/record';
 import { runCommand, testCommand, type RunCommandOptions, type TestCommandOptions } from './commands/run';
 import {
@@ -380,6 +380,23 @@ working selector first (unless --no-save).`,
     .argument('<file>', 'path to a recipe JSON file, or - to read from stdin')
     .option('--json', 'print the saved recipe name and path as JSON')
     .action(async (file: string, _opts: { json?: boolean }, cmd: Command) => setCode(await recipesSaveCommand(io, file, cmd.optsWithGlobals())));
+
+  recipes
+    .command('rm')
+    .alias('remove')
+    .description('delete one or more saved recipes')
+    .argument('<recipes...>', 'recipe names in the recipes directory or paths to recipe files')
+    .option('-f, --force', 'skip confirmation prompt')
+    .option('-y, --yes', 'skip confirmation prompt')
+    .option('--json', 'print deleted recipes as JSON')
+    .action(async (refs: string[], opts: { force?: boolean; yes?: boolean; json?: boolean }, cmd: Command) =>
+      setCode(
+        await recipesRmCommand(io, refs, {
+          ...opts,
+          json: Boolean(opts.json || cmd.parent?.opts().json),
+        }),
+      ),
+    );
 
   llmOptions(humanizeOptions(pdfOption(proxyOptions(program.command('freeze')))), 'fail agent steps without calling a language model')
     .description('freeze agent steps into deterministic steps (or --refreeze / --unfreeze them)')

@@ -141,6 +141,8 @@ export interface RecorderOptions {
   files?: FilePort;
   /** The model of `agent` steps, by the step's `llm` entry name. Without it agent steps cannot run when replayed. */
   llmFor?: (name?: string) => LlmPort;
+  /** Existing saved recipe metadata when opened via `--edit`. */
+  saved?: { name: string; path?: string; at?: string };
 }
 
 /** A one-line toast for a step or flow replay. */
@@ -437,7 +439,7 @@ export class RecorderController {
       otherLists: [],
       frame: null,
       test: null,
-      saved: null,
+      saved: opts.saved ? { name: opts.saved.name, ...(opts.saved.path ? { path: opts.saved.path } : {}), at: opts.saved.at ?? '' } : null,
       busy: null,
       error: null,
       panel: { collapsed: { recipe: false, flows: false, sequence: true, captures: (draft.captures ?? []).length === 0 } },
@@ -1400,6 +1402,8 @@ export class RecorderController {
         return;
       case 'save.request':
         return this.save();
+      case 'recipe.delete':
+        return this.deleteRecipe();
       case 'repick.confirm':
         return this.confirmRepick();
       case 'repick.skip':
@@ -3489,6 +3493,19 @@ export class RecorderController {
     };
     this.emitter.emit('recorder.saved', { name: validated.recipe.name, ...(path ? { path } : {}) });
     return { kind: 'save.result', ok: true, ...(path ? { path } : {}), errors: [], state: this.current };
+  }
+
+  /** Delete the saved recipe file on disk and end the recording session cleanly. */
+  async deleteRecipe(): Promise<HostMessage> {
+    const saved = this.current.saved;
+    if (!saved) throw new Error('recipe has not been saved yet');
+    if (!this.opts.storage.delete) throw new Error('recipe deletion is not supported in this session');
+    await this.opts.storage.delete(saved.path ?? saved.name);
+    this.current = { ...this.current, saved: null };
+    this.emitter.emit('recorder.deleted', { name: saved.name, ...(saved.path ? { path: saved.path } : {}) });
+    this.repickResolve({ kind: 'abort' });
+    this.closedResolve('ended');
+    return { kind: 'recipe.deleted', name: saved.name, ...(saved.path ? { path: saved.path } : {}) };
   }
 }
 

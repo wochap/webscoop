@@ -278,6 +278,9 @@ export class Runtime implements Actions {
         this.setHost(msg.state);
         if (!msg.ok) this.toast('danger', `Not saved:\n${msg.errors.map((e) => `${e.path}: ${e.message}`).join('\n')}`);
         return;
+      case 'recipe.deleted':
+        this.toast('ok', `Deleted ${msg.name}`);
+        return;
       case 'inspect.countResult':
         return;
       case 'session.error':

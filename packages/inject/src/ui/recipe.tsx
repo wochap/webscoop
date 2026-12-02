@@ -559,6 +559,7 @@ export function RecipeBar({
   descriptionError = null,
   tagError = null,
   openedUrl = '',
+  savedName = null,
   collapsed = false,
   onCollapse,
 }: {
@@ -569,17 +570,99 @@ export function RecipeBar({
   descriptionError?: { key: string; message: string } | null;
   tagError?: string | null;
   openedUrl?: string;
+  savedName?: string | null;
   collapsed?: boolean;
   onCollapse?: (collapsed: boolean) => void;
 }) {
   const actions = useActions();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => {
+    if (!savedName) setConfirmDelete(false);
+  }, [savedName]);
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setConfirmDelete(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [confirmDelete]);
   const rendered = renderedUrl(draft);
   const diff = openedUrl ? urlDiff(openedUrl, rendered) : null;
   const rowError = varError && draft.vars.some((v) => v.name === varError.name) ? varError : null;
   const addError = varError && !rowError ? varError : null;
+  const deleteAction = savedName ? (
+    <button
+      type="button"
+      className={`ws-icon-btn ws-recipe-delete-btn${confirmDelete ? ' ws-recipe-delete-btn-active' : ''}`}
+      aria-label="Delete recipe"
+      aria-expanded={confirmDelete}
+      onClick={() => setConfirmDelete((v) => !v)}
+      data-ws="recipe-delete"
+    >
+      <Icon name="trash" size={12.5} />
+    </button>
+  ) : undefined;
+  const deleteConfirm = confirmDelete && savedName ? (
+    <div
+      className={`ws-recipe-delete-confirm ${collapsed ? 'ws-recipe-delete-confirm-inline' : 'ws-recipe-delete-confirm-card'}`}
+      role="alertdialog"
+      aria-label={`Delete recipe ${savedName}`}
+      data-ws="recipe-delete-confirm"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setConfirmDelete(false);
+        }
+      }}
+    >
+      <div className="ws-recipe-delete-copy">
+        <Icon name="warning" size={14} />
+        <div className="ws-col" style={{ gap: 2, minWidth: 0 }}>
+          <span className="ws-recipe-delete-title">
+            Delete <span className="ws-recipe-delete-name">{`'${savedName}'`}</span>?
+          </span>
+          {collapsed && <span className="ws-meta">Removes the saved recipe file. This cannot be undone.</span>}
+        </div>
+      </div>
+      <div className="ws-row ws-recipe-delete-actions">
+        <button type="button" className="ws-btn ws-btn-sm" onClick={() => setConfirmDelete(false)} data-ws="recipe-delete-cancel">
+          Cancel
+          {collapsed && <kbd className="ws-kbd">Esc</kbd>}
+        </button>
+        <button
+          type="button"
+          className="ws-btn ws-btn-sm ws-btn-danger"
+          onClick={() => {
+            setConfirmDelete(false);
+            void actions.send({ kind: 'recipe.delete' });
+          }}
+          data-ws="recipe-delete-confirm-btn"
+        >
+          {collapsed && <Icon name="trash" size={11.5} />}
+          Delete
+        </button>
+      </div>
+    </div>
+  ) : undefined;
   return (
-    <Section id="recipe" title="Recipe" collapsible collapsed={collapsed} {...(onCollapse ? { onCollapse } : {})} summary={<RecipeSummary draft={draft} />}>
-      <div className="ws-col ws-recipe">
+    <Section
+      id="recipe"
+      title="Recipe"
+      collapsible
+      collapsed={collapsed}
+      {...(onCollapse ? { onCollapse } : {})}
+      summary={<RecipeSummary draft={draft} />}
+      actions={deleteAction}
+      belowHeader={collapsed ? deleteConfirm : undefined}
+    >
+      {!collapsed && deleteConfirm}
+      <div className={`ws-col ws-recipe${confirmDelete ? ' ws-recipe-dimmed' : ''}`}>
         <label className="ws-col ws-recipe-field">
           <span className="ws-label">Name</span>
           <NameInput name={draft.name} error={draft.nameError} />

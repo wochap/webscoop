@@ -401,6 +401,8 @@ export interface StoragePort {
   /** Load a recipe by name or path. */
   load(ref: string): Promise<Recipe>;
   save(recipe: Recipe): Promise<void>;
+  /** Delete a recipe by name or path. */
+  delete?(ref: string): Promise<void>;
 }
 
 /** The browser's lifecycle around a run, for the CLI's hooks. */

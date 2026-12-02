@@ -900,6 +900,7 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('test.run', {}),
   msg('test.clear', {}),
   msg('save.request', {}),
+  msg('recipe.delete', {}),
   msg('repick.confirm', {}),
   msg('repick.skip', {}),
   msg('repick.abort', {}),
@@ -918,6 +919,7 @@ export const HostMessageSchema = z.discriminatedUnion('kind', [
     errors: z.array(ErrorEntrySchema),
     state: RecorderStateSchema,
   }),
+  msg('recipe.deleted', { name: z.string(), path: z.optional(z.string()) }),
   msg('session.error', { message: z.string() }),
   /** How replaying one step or a flow on the live page went, for a toast. */
   msg('step.replayResult', { index: z.nullable(index()), ok: z.boolean(), message: z.string(), state: RecorderStateSchema }),
