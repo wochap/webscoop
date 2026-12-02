@@ -384,7 +384,7 @@ The user MAY override the kind, and MAY choose `scroll` without a target. Markin
 - **THEN** the sequence gains a paginate block with kind `url`, parameter `page`, start 1, step 1, wrapping the active table's extract
 
 ### Requirement: Test run from the panel
-The panel SHALL offer a test run that executes the draft recipe on the current page using the same extraction behavior as `webscoop run`, without pagination, and shows a results drawer with one tab per table, opened on the active table, each showing the first rows as a table, a JSON view, per-field status (`ok`, `partial`, `missing`), row count, the number of rows dropped for missing required fields with the fields that caused them, and the run's duration. A required field whose element reads empty counts as missing on that row, as in the runner. The drawer SHALL NOT overlap the panel.
+The panel SHALL offer a two-mode test run split control in the footer with **Quick extract** (default: extracts the draft recipe on the current page as-is, skipping flows and agent steps, without pagination) and **Full test run** (navigates back to the recipe's start URL, runs all flows and agent steps for page 1, then extracts results). Starting either mode SHALL open the bottom results drawer immediately with a loading state before results arrive. When results arrive, the drawer SHALL show one tab per table (and a `Log` tab after a Full test run), opened on the active table, each showing the first rows as a table, a JSON view, per-field status (`ok`, `partial`, `missing`), row count, the number of rows dropped for missing required fields with the fields that caused them, and the run's duration. A required field whose element reads empty counts as missing on that row, as in the runner. The drawer SHALL NOT overlap the panel.
 
 #### Scenario: Test run on the catalog
 - **WHEN** the draft has title and price fields and the user runs a test
@@ -401,6 +401,14 @@ The panel SHALL offer a test run that executes the draft recipe on the current p
 #### Scenario: Test run with two tables
 - **WHEN** the draft has tables `page` (1 field) and `products` (24 containers) and the user runs a test
 - **THEN** the drawer shows a `page` tab with 1 row and a `products` tab with 24 rows
+
+#### Scenario: Quick extract shows immediate loading state
+- **WHEN** the user clicks the Test button for Quick extract while extraction is still running
+- **THEN** the bottom drawer opens immediately showing an `Extracting…` header with a spinner and shimmer skeleton rows until results arrive
+
+#### Scenario: Full test run replays flows and keeps a Log tab
+- **WHEN** the user chooses Full test run from the footer split-button menu
+- **THEN** the host navigates to the recipe's rendered start URL, runs the sequence's flows and agent steps for page 1 while streaming live progress in the drawer, then extracts results and displays a `Log` tab alongside the result table and capture tabs
 
 ### Requirement: Save
 Saving SHALL validate the draft with the recipe schema, write it to the recipes directory under the chosen name, and confirm in the panel. A draft with one table named `items` that has no description and was not loaded from the `tables` form SHALL be written in the shorthand form; any other draft SHALL be written with `tables`. Validation errors SHALL be shown in the panel next to the offending field or table. Saving SHALL NOT close the session; the user MAY keep editing and save again.
@@ -590,7 +598,7 @@ Replaying an `agent` step SHALL run its loop on the live page as a run does and 
 - **THEN** the panel shows an inline error on the step and the recipe is not written
 
 ### Requirement: Agent step field hints
-In the edit state of an `agent` step, every field line SHALL show a help hint next to its label. The fields are goal, entry, turns, until, target (when shown), value (when shown), window, optional, scope, and submit. A hint SHALL be a small `?` glyph. It SHALL be reachable with the keyboard, SHALL expose its text as a native tooltip, and SHALL use the same text as its accessible name. The texts SHALL say:
+In the edit state of an `agent` step, every field line SHALL show a help hint next to its label. The fields are goal, entry, turns, until, target (when shown), value (when shown), window, optional, scope, and submit. A hint SHALL be a small `?` glyph. It SHALL be reachable with the keyboard, SHALL expose its text through the custom tooltip component (with no native `title` attribute), and SHALL use the same text as its accessible name. The texts SHALL say:
 - goal: the model reads the goal and a page outline, `{var}` values are sent to the model, and secret variables stay placeholders the model cannot see;
 - entry: names an entry under `llms` in the config, and empty uses the run's entry;
 - turns: each turn is one model request, and reaching the cap ends the step with `max-turns`;
@@ -606,7 +614,7 @@ The inline text after the turns input SHALL read "at most · 1 request each". Wh
 
 #### Scenario: Hint on the turns field
 - **WHEN** the user opens an agent step's edit state and focuses the `?` next to "turns"
-- **THEN** its accessible name states that each turn is one model request and that the step ends with `max-turns` at the cap
+- **THEN** its accessible name states that each turn is one model request and that the step ends with `max-turns` at the cap, and hovering or focusing it displays the custom tooltip without a native `title` attribute
 
 #### Scenario: Until done is marked unchecked
 - **WHEN** the user switches an agent step's `until` to done
@@ -1867,3 +1875,39 @@ When the recorder session is editing an existing saved recipe or a draft that ha
 #### Scenario: Confirming deletion in the recorder panel
 - **WHEN** the user confirms Delete in the inline confirmation bar
 - **THEN** the host removes the saved recipe file, clears any cooldown entry for that recipe, logs the deletion, and ends the recording session cleanly
+
+### Requirement: Live log drawer and stop control for agent replay and full test run
+Replaying an `agent` step or running a Full test run SHALL open the bottom drawer in live-log view, stream each step and agent turn (`turn`, `action`, `target`, `reason`, `result`, `submit`) as it executes, display running status with turn progress and elapsed time, and provide a **Stop** control in both the drawer header and footer that aborts the active run cleanly.
+
+#### Scenario: Replaying an agent step streams live turns
+- **WHEN** the user clicks Play on an `agent` step
+- **THEN** the bottom drawer opens immediately showing running status, turn progress, and each completed turn as it arrives, followed by a completion or error summary banner when finished
+
+#### Scenario: Stopping an active agent replay or full test run
+- **WHEN** the user clicks Stop while an agent replay or Full test run is in progress
+- **THEN** the host aborts the in-flight execution, stops further turns or steps, and the drawer displays a stopped outcome banner
+
+### Requirement: Custom portal tooltip replacing native title attributes
+The recorder panel SHALL render tooltips using a reusable custom tooltip component mounted in a shadow-root portal with automatic top/bottom flipping and viewport clamping, and SHALL NOT use native HTML `title` attributes on recorder UI elements.
+
+#### Scenario: Tooltip shows on hover and focus without native title
+- **WHEN** the user hovers or keyboard-focuses a control with a tooltip in the recorder panel
+- **THEN** the custom tooltip bubble appears inside the shadow-root portal clamped within the viewport, and the trigger element carries no native `title` attribute
+
+### Requirement: Multiline textarea keyboard behavior in the recorder panel
+Multiline textareas in the recorder panel (including the `agent` step goal field) SHALL use a reusable auto-growing textarea component where `Enter` and `Shift+Enter` insert a newline without closing the parent editor, and `Ctrl+Enter` (or `Cmd+Enter`) commits and closes the step editor.
+
+#### Scenario: Enter and Shift+Enter insert newlines in agent goal
+- **WHEN** the user is editing an `agent` step's goal and presses `Enter` or `Shift+Enter`
+- **THEN** a newline is inserted in the goal textarea and the step editor stays open
+
+#### Scenario: Ctrl+Enter closes the step editor
+- **WHEN** the user is editing an `agent` step's goal and presses `Ctrl+Enter` or `Cmd+Enter`
+- **THEN** the goal is committed and the step editor closes
+
+### Requirement: Agent step navigation-only callout
+The expanded edit state of an `agent` step SHALL display a bordered callout box stating that `agent` is strictly for navigation and page interaction and directing users to Tables or Captures for data extraction.
+
+#### Scenario: Navigation-only callout visible in agent editor
+- **WHEN** the user opens or adds an `agent` step in edit state
+- **THEN** a callout box is visible in the editor stating that `agent` is strictly for navigation and page interaction and to use Tables or Captures to extract data
