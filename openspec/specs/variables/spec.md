@@ -37,7 +37,7 @@ A variable declared `secret` SHALL NOT have a `default`. Its value SHALL NOT app
 - language model prompts
 - error messages
 
-A secret value substituted into the URL template SHALL be rejected: validation SHALL fail when the template uses a secret variable. In the report and events, a secret variable SHALL be listed by name with its value replaced by `***`.
+A secret value substituted into the URL template or into a step target selector SHALL be rejected: validation SHALL fail when a URL template or step target selector uses a secret variable. In the report and events, a secret variable SHALL be listed by name with its value replaced by `***`.
 
 #### Scenario: Secret in a fill
 - **WHEN** a flow fills `{pass}`, `pass` is secret, and the run fails on that step
@@ -46,6 +46,10 @@ A secret value substituted into the URL template SHALL be rejected: validation S
 #### Scenario: Secret with a default
 - **WHEN** a recipe declares `pass` as secret with a `default`
 - **THEN** validation fails naming `pass`
+
+#### Scenario: Secret in a step target selector is rejected
+- **WHEN** a step target selector contains `{api_key}` and `api_key` is declared `secret: true`
+- **THEN** validation fails naming `api_key`
 
 ### Requirement: Path variables
 A variable with `type` `path` SHALL hold one or more file paths separated by `:`. Relative paths SHALL be resolved against the working directory of the command that submitted the run. Before a `fill` step uses a path variable, the runner SHALL check that every path names a readable file. Otherwise the run SHALL fail with exit 1, naming the variable and the missing path. A path variable MAY have a `default`.

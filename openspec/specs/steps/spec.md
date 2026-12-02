@@ -186,3 +186,18 @@ Validation SHALL reject duplicate `id` values within the same flow and SHALL rej
 #### Scenario: Orphaned generatedBy remains valid
 - **WHEN** a `click` step has `generatedBy: "ag-1"` and no step in the flow has `id: "ag-1"`
 - **THEN** recipe validation succeeds and the `click` step runs normally
+
+### Requirement: Parameterized step target selectors
+Before resolving a step's `target`, the runner SHALL substitute every `{name}` placeholder in each selector candidate's `value` using the run's variable values and declared defaults. Unless the variable is declared `raw: true`, values SHALL be escaped for the candidate's selector strategy (`css`/`class` string escaping, `xpath` literal escaping, `role`/`text` exact string preservation). A missing variable value SHALL fail the run naming the variable.
+
+#### Scenario: Role selector with variable resolves dynamically
+- **WHEN** a `click` step has target candidate `role` with value `link|{title}` and `title` is `"Senior Staff Engineer"`
+- **THEN** the runner resolves `role` `link|Senior Staff Engineer` and clicks that link
+
+#### Scenario: CSS selector auto-escapes quotes unless raw
+- **WHEN** a `click` step has target candidate `css` with value `a[data-title="{title}"]` and `title` is `Senior "Staff" Engineer` (not `raw`)
+- **THEN** the runner escapes the quotes as `a[data-title="Senior \"Staff\" Engineer"]` before querying the DOM
+
+#### Scenario: Raw variable is substituted verbatim into selector
+- **WHEN** a variable `expr` is declared `raw: true` with value `[data-id="7"]` and a `css` candidate is `a{expr}`
+- **THEN** the runner evaluates `a[data-id="7"]` without escaping

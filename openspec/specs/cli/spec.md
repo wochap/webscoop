@@ -78,7 +78,7 @@ Extracted data SHALL go to stdout only. Logs, progress, and errors SHALL go to s
 - **THEN** `./data/page.json` and `./data/products.json` exist, each a JSON array, and stdout is empty
 
 ### Requirement: Row shape
-Each emitted row SHALL contain one key per field of its table, plus `_page` (1-based page number) and `_index` (0-based index within the page and table). In JSONL output of a recipe with several tables, each row SHALL also carry `_table`. Values SHALL be converted per field type: `number` parses the first numeric token in the text and yields `null` when none is found; `url` and `image` resolve relative URLs against the page URL; `date` yields an ISO 8601 string when parseable, else the raw text; `html` yields inner HTML; `markdown` yields the element's outer HTML converted to GitHub-flavored Markdown, with `script`, `style`, `noscript`, and `template` content dropped and relative link and image URLs resolved against the page URL, and yields `null` when the Markdown is empty; `text` yields trimmed, whitespace-collapsed text. Rows with `markdown` fields SHALL be emitted as they are extracted, page by page, like any other row.
+Each emitted row SHALL contain one key per field of its table, plus `_page` (1-based page number) and `_index` (0-based index within the page and table). In JSONL output of a recipe with several tables, each row SHALL also carry `_table`. Values SHALL be converted per field type: `number` parses the first numeric token in the text and yields `null` when none is found; `url` and `image` resolve relative URLs against the page URL; `date` yields an ISO 8601 string when parseable, else the raw text; `html` yields inner HTML; `markdown` yields the element's outer HTML converted to GitHub-flavored Markdown, with `script`, `style`, `noscript`, and `template` content dropped and relative link and image URLs resolved against the page URL, and yields `null` when the Markdown is empty; `text` yields trimmed, whitespace-collapsed text; `recipe` yields the child recipe's structured output (`object`, `array`, or table-keyed `object`, or `null` when optional and failed), serialized natively in JSON and JSONL and JSON-stringified as a fallback when rendered as a flat text cell. Rows with `markdown` fields SHALL be emitted as they are extracted, page by page, like any other row.
 
 #### Scenario: Number parsing
 - **WHEN** a `number` field's text is `$1,299.00`
@@ -107,6 +107,10 @@ Each emitted row SHALL contain one key per field of its table, plus `_page` (1-b
 #### Scenario: Empty markdown is missing
 - **WHEN** a required `markdown` field matches `<div><script>x()</script></div>` on one row
 - **THEN** the converted Markdown is empty, the row value is `null`, and the row is dropped as missing a required field
+
+#### Scenario: Recipe field emits nested object in JSON and JSONL
+- **WHEN** `webscoop run jobs-list --jsonl` runs a recipe whose `details` field has `type: "recipe"` targeting a single-page detail recipe
+- **THEN** each emitted JSONL row contains `details` as a nested JSON object
 
 ### Requirement: `run` command
 `webscoop run <recipe> [--var name=value]... [--jsonl] [--out path] [--table name] [--profile name] [--timeout ms]` SHALL load the named recipe, substitute variables from `--var` and declared defaults, fail with exit 1 when a variable has no value, execute the recipe, and emit rows. `<recipe>` SHALL be either a recipe name in the recipes directory or a path to a recipe file.
@@ -934,4 +938,15 @@ Adding a tag already present on a recipe or removing a tag absent from a recipe 
 #### Scenario: JSON output
 - **WHEN** `webscoop recipes rm my-recipe --force --json` is run
 - **THEN** stdout contains a JSON array of deleted recipe records (`name`, `path`) and the command exits `0`
+
+### Requirement: Sub-recipe resolution in CLI runs
+When running, testing, validating, or recording a recipe that references sub-recipes via `type: "recipe"` fields, the CLI SHALL resolve target recipes by name from the user's recipe store and fail with exit 1 naming the missing recipe or cycle when resolution fails.
+
+#### Scenario: CLI run resolves stored sub-recipe by name
+- **WHEN** `webscoop run jobs-list` runs and `jobs-list` has a `type: "recipe"` field referencing `workatastartup-job`
+- **THEN** the CLI loads `workatastartup-job` from the recipe store and executes it for each surviving row
+
+#### Scenario: CLI validate detects cyclic sub-recipes
+- **WHEN** `webscoop recipes validate jobs-list` validates a recipe whose sub-recipe graph contains a cycle
+- **THEN** the command exits 1 and prints the cycle path to stderr
 

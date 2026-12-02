@@ -1911,3 +1911,43 @@ The expanded edit state of an `agent` step SHALL display a bordered callout box 
 #### Scenario: Navigation-only callout visible in agent editor
 - **WHEN** the user opens or adds an `agent` step in edit state
 - **THEN** a callout box is visible in the editor stating that `agent` is strictly for navigation and page interaction and to use Tables or Captures to extract data
+
+### Requirement: Sub-recipe field rows and target picker
+The recorder Fields section SHALL provide a `+ Sub-recipe` action and render `type: "recipe"` rows with the target recipe name, URL-override badge (`URL <- field: <name>`, `URL <- picked href`, or `URL: child template`), bound variable count, and missing-variable warnings. The searchable target picker SHALL show output shape badges (`{ object }`, `[ list ]`, `{ tables }`) and disable cyclic targets as `Creates cycle`.
+
+#### Scenario: Cyclic target recipe is disabled in the picker
+- **WHEN** the user opens the target recipe picker while editing `jobs-list`
+- **THEN** `jobs-list` (and any recipe that transitively references `jobs-list`) is disabled and labeled `Creates cycle`
+
+### Requirement: Sub-recipe URL override and variable mapping editor
+Expanding a `type: "recipe"` field SHALL display an amber `Override child URL` card (struck-through child URL template, `Sibling field` / `Picked element` toggle, live Row 1 preview), a `Variables` mapping table (`Field`, `Var`, `Static`, and dimmed `skipped · URL overridden` for URL-only vars), and `optional`, `delayMs`, and `timeoutMs` options.
+
+#### Scenario: Configuring URL override from a sibling field
+- **WHEN** the user adds a `type: "recipe"` field, selects `workatastartup-job`, enables `Override child URL`, and chooses `Sibling field` `job_url`
+- **THEN** the amber override card strikes through the child URL template, shows a live Row 1 URL preview, and dims the child's URL-only `id` variable as `skipped · URL overridden`
+
+#### Scenario: Missing required child variable blocks invalid state clearly
+- **WHEN** `Override child URL` is off and a required child variable `slug` has no binding or default
+- **THEN** the compact row shows a missing-variable warning badge and the expanded editor highlights `slug *` with a validation note
+
+### Requirement: Sub-recipe test preview
+The recorder Results drawer SHALL support a `Quick` preview (showing each row's target recipe and resolved URL/vars without executing child recipes) and a `Full` preview that samples `type: "recipe"` fields on the first 3 rows and displays their nested object/array values.
+
+#### Scenario: Quick preview avoids executing sub-recipes
+- **WHEN** the user runs a Quick preview on a table with a `type: "recipe"` field
+- **THEN** each row displays `-> <recipe> (URL: ...)` without opening detail tabs
+
+#### Scenario: Full preview samples the first 3 rows
+- **WHEN** the user runs a Full preview on an 11-row table with a `type: "recipe"` field
+- **THEN** the recorder executes the sub-recipe for the first 3 rows, displays their returned object/array preview, and indicates that sub-recipes were sampled on the first 3 rows
+
+### Requirement: Parameterized step target editing
+The recorder step target editor SHALL display a `{var}` badge when a target selector contains variables, highlight `{name}` tokens inside the selector input, offer clickable `{var}` insert chips (with `secret` variables shown locked and disabled), and show a live evaluated preview using test values from Variables. Unset test values SHALL display an amber warning while still allowing save, and inserting a `secret` variable SHALL display a red validation error and disable saving.
+
+#### Scenario: Live evaluated preview with test variable value
+- **WHEN** a `click` step target selector is `role` `link|{title}` and `title` has test value `"Senior Staff Engineer"`
+- **THEN** the editor shows the highlighted `{title}` token and a live preview `Evaluated: link|"Senior Staff Engineer" -> 1 match`
+
+#### Scenario: Secret variable is blocked in step target editor
+- **WHEN** the user types `{api_key}` (declared `secret: true`) into a step target selector
+- **THEN** the editor shows a red validation error and disables applying the selector

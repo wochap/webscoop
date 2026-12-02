@@ -123,7 +123,7 @@ A table MAY declare an `item` block with `selectors` (a ranked list of selector 
 - **THEN** validation fails and the error names the field
 
 ### Requirement: Fields
-Every table SHALL declare at least one field under `fields`. Each field SHALL have a `name` (unique within its table), a `type` among `text`, `number`, `url`, `image`, `date`, `html`, `markdown`, an optional `scope` of `item` or `page` defaulting to `item` when the table has an `item` block and to `page` otherwise, a ranked non-empty `selectors` list, an optional `attr` naming the attribute to read instead of text content, an `optional` boolean defaulting to false, a `fallback` boolean defaulting to false, and an optional `fingerprint` object. At most one field per table MAY set `key: true` to mark it as the table's dedup key.
+Every table SHALL declare at least one field under `fields`. Each field SHALL have a `name` (unique within its table), a `type` among `text`, `number`, `url`, `image`, `date`, `html`, `markdown`, `recipe`, an optional `scope` of `item` or `page` defaulting to `item` when the table has an `item` block and to `page` otherwise, a ranked non-empty `selectors` list (optional when `type` is `recipe` and `overrideUrl` is not `"element"`), an optional `attr` naming the attribute to read instead of text content, an `optional` boolean defaulting to false, a `fallback` boolean defaulting to false, and an optional `fingerprint` object. At most one field per table MAY set `key: true` to mark it as the table's dedup key; a `recipe` field SHALL NOT set `key: true`.
 
 #### Scenario: Duplicate field names are rejected
 - **WHEN** two fields of one table share the name `price`
@@ -148,6 +148,14 @@ Every table SHALL declare at least one field under `fields`. Each field SHALL ha
 #### Scenario: Markdown field type is accepted
 - **WHEN** a field declares `type: "markdown"`
 - **THEN** validation succeeds and the saved recipe keeps `type: "markdown"`
+
+#### Scenario: Recipe field without selectors validates when not reading element href
+- **WHEN** a field declares `type: "recipe"`, `recipe: "workatastartup-job"`, and `overrideUrl: { field: "job_url" }` with no `selectors`
+- **THEN** validation succeeds
+
+#### Scenario: Recipe field cannot be a dedup key
+- **WHEN** a `type: "recipe"` field sets `key: true`
+- **THEN** validation fails naming the field
 
 ### Requirement: Selector candidates
 Each selector candidate SHALL have a `strategy` among `role`, `testid`, `id`, `text`, `css`, `class`, `xpath`, a `value` string, and a `stability` among `stable`, `medium`, `fragile`. The order of the list is the order of preference. Candidates SHALL be self-describing so that a runner can try them without any other context. A `class` candidate's value SHALL be a CSS selector.
@@ -383,3 +391,44 @@ A recipe MAY declare an optional top-level `tags` array of non-empty kebab-case 
 #### Scenario: Empty tags list is omitted on save
 - **WHEN** a recipe with no tags (or an empty `tags` array) is serialized with `saveRecipe`
 - **THEN** the serialized JSON does not contain a `tags` key
+
+### Requirement: Sub-recipe field configuration
+A field with `type: "recipe"` SHALL declare `recipe` (kebab-case target recipe name) and MAY declare `overrideUrl` (`"element"` or `{ "field": "<sibling field name>" }`), `vars` (map of child variable names to static strings, `{ "field": "<sibling field name>" }`, or `{ "var": "<parent var name>" }`), `delayMs` (non-negative integer, default 0), and `timeoutMs` (positive integer). Non-recipe fields SHALL reject these keys.
+
+#### Scenario: Picked-element override requires selectors
+- **WHEN** a `type: "recipe"` field sets `overrideUrl: "element"` with no `selectors`
+- **THEN** validation fails naming the field and `selectors`
+
+#### Scenario: Unknown sibling field or parent var reference is rejected
+- **WHEN** a `type: "recipe"` field binds `vars.title` to `{ "field": "missing" }` or `{ "var": "unknown" }`
+- **THEN** validation fails naming the field and the unknown reference
+
+#### Scenario: Sibling field reference cannot target another recipe field
+- **WHEN** a `type: "recipe"` field sets `overrideUrl: { "field": "other_sub" }` where `other_sub` is also `type: "recipe"`
+- **THEN** validation fails naming both fields
+
+### Requirement: Parameterized step target selectors
+A step `target` selector candidate's `value` MAY contain `{name}` variable references. Every variable referenced in a step target selector SHALL be declared under `vars`, SHALL have `type: "string"`, and SHALL NOT set `secret: true`.
+
+#### Scenario: Declared string variable in step target selector validates
+- **WHEN** `vars` declares `title` of type `string` and a `click` step has candidate `{ "strategy": "role", "value": "link|{title}", "stability": "stable" }`
+- **THEN** validation succeeds
+
+#### Scenario: Undeclared variable in step target selector is rejected
+- **WHEN** a `click` step target selector uses `{missing}` which is not in `vars`
+- **THEN** validation fails naming the flow, step index, and `missing`
+
+#### Scenario: Secret or path variable in step target selector is rejected
+- **WHEN** a step target selector references a variable declared with `secret: true` or `type: "path"`
+- **THEN** validation fails naming the flow, step index, and variable
+
+### Requirement: Acyclic sub-recipe references
+When validating a recipe with access to stored recipes, any direct self-reference or transitive cycle through `type: "recipe"` fields SHALL fail validation naming the cycle path, and any missing target recipe SHALL fail validation naming the field and target recipe.
+
+#### Scenario: Self-referencing recipe is rejected
+- **WHEN** recipe `jobs-list` has a `type: "recipe"` field referencing `jobs-list`
+- **THEN** validation fails naming the cycle `jobs-list -> jobs-list`
+
+#### Scenario: Missing target recipe is rejected
+- **WHEN** a `type: "recipe"` field references `nonexistent-detail`
+- **THEN** validation fails naming the field and `nonexistent-detail`

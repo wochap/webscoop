@@ -182,3 +182,14 @@ The healing ladder SHALL run for a frame target in the top document like any oth
 #### Scenario: Frame target heals
 - **WHEN** the iframe's id changes from `app` to `app2` and its fingerprint still matches
 - **THEN** the frame target heals and is written back with a candidate that matches `iframe#app2`
+
+### Requirement: Healing parameterized step targets
+When a step target has any selector candidate containing `{var}` placeholders, the runner SHALL disable fuzzy fingerprint matching for that target. When a fallback candidate resolves, promotion SHALL reorder the stored `{var}` template candidates so the winning template moves to index 0 and SHALL NOT write runtime-substituted values into the recipe.
+
+#### Scenario: Fallback candidate promotes template without runtime values
+- **WHEN** a `click` step has candidates `css: a[data-title="{title}"]` and `role: link|{title}`, the first fails, and the second resolves for `title="Staff Eng"`
+- **THEN** promotion places `role: link|{title}` first in the recipe and does not write `"Staff Eng"` into any selector
+
+#### Scenario: Fuzzy fingerprint matching is skipped for parameterized targets
+- **WHEN** all stored `{var}` candidates fail for a parameterized step target that also has a stored fingerprint
+- **THEN** the fuzzy fingerprint rung is skipped and does not match an unrelated element
