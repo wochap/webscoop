@@ -210,7 +210,7 @@ _webscoop() {
             '(-h --help)'{-h,--help}'[show help]' \
             '*--tag[filter recipes by tag]:tag:' \
             '--json[print a JSON array]' \
-            '1::action:((tags\:"list all tags in use across saved recipes" tag\:"bulk-add or bulk-remove tags on recipes" schema\:"print the recipe JSON Schema" validate\:"validate a recipe JSON file or stdin" save\:"validate and save a recipe JSON file or stdin"))' \
+            '1::action:((tags\:"list all tags in use across saved recipes" tag\:"bulk-add or bulk-remove tags on recipes" schema\:"print the recipe JSON Schema" validate\:"validate a recipe JSON file or stdin" save\:"validate and save a recipe JSON file or stdin" rm\:"delete one or more saved recipes" remove\:"delete one or more saved recipes"))' \
             '*:: :->recipes_args' && ret=0
           case $words[1] in
             tags) _arguments '(-h --help)'{-h,--help}'[show help]' '--json[print a JSON array]' && ret=0 ;;
@@ -226,6 +226,13 @@ _webscoop() {
             schema) _arguments '(-h --help)'{-h,--help}'[show help]' && ret=0 ;;
             validate) _arguments '(-h --help)'{-h,--help}'[show help]' '--json[print validation result as JSON]' '1:recipe file:_files -g "*.json"' && ret=0 ;;
             save) _arguments '(-h --help)'{-h,--help}'[show help]' '--json[print saved recipe name and path as JSON]' '1:recipe file:_files -g "*.json"' && ret=0 ;;
+            rm|remove)
+              _arguments \
+                '(-h --help)'{-h,--help}'[show help]' \
+                '(-f --force -y --yes)'{-f,--force,-y,--yes}'[skip confirmation prompt]' \
+                '--json[print deleted recipes as JSON]' \
+                '*:recipe:_webscoop_recipes' && ret=0
+              ;;
           esac
           ;;
         # command: freeze
