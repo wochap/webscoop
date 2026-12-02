@@ -1850,3 +1850,20 @@ The expanded Recipe section (`RecipeBar`) SHALL include a Tags chip input below 
 #### Scenario: Tags survive edit and removal
 - **WHEN** a recipe with `"tags": ["websearch", "en"]` is opened with `webscoop edit`, the user removes `en`, and saves
 - **THEN** the saved recipe JSON holds `"tags": ["websearch"]`
+
+### Requirement: Delete saved recipe from the recorder panel
+When the recorder session is editing an existing saved recipe or a draft that has been saved during the session, the Recipe section header SHALL show a delete control. Unsaved new drafts SHALL NOT show the delete control.
+
+#### Scenario: Delete control visibility on saved recipe vs unsaved draft
+- **WHEN** the recorder opens a new unsaved draft
+- **THEN** the Recipe section header does not render the delete button
+- **WHEN** the draft is saved or the session was opened with `--edit`
+- **THEN** the Recipe section header renders the delete button
+
+#### Scenario: Inline confirmation and cancel
+- **WHEN** the user clicks the delete button in the Recipe section header
+- **THEN** an inline confirmation bar appears naming the saved recipe with Cancel (`Esc`) and Delete actions, and clicking Cancel or pressing `Esc` dismisses it without deleting the recipe
+
+#### Scenario: Confirming deletion in the recorder panel
+- **WHEN** the user confirms Delete in the inline confirmation bar
+- **THEN** the host removes the saved recipe file, clears any cooldown entry for that recipe, logs the deletion, and ends the recording session cleanly

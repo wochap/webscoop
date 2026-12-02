@@ -908,3 +908,30 @@ Adding a tag already present on a recipe or removing a tag absent from a recipe 
 - **WHEN** `webscoop recipes tag bing-search --add websearch --remove websearch` is run
 - **THEN** stderr reports the conflict, exit code is 1, and `bing-search.json` is unchanged
 
+### Requirement: `recipes rm` command
+`webscoop recipes rm <recipes...> [-f|--force|-y|--yes] [--json]` (with alias `remove`) SHALL delete the named saved recipes from the recipes directory or explicit recipe file paths and clear any matching cooldown entries.
+
+#### Scenario: Delete saved recipe in non-interactive mode with force flag
+- **WHEN** `webscoop recipes rm my-recipe --force` is run and `my-recipe.json` exists in the recipes directory
+- **THEN** the recipe file is removed, any cooldown entry for `my-recipe` is cleared, and the command exits `0`
+
+#### Scenario: Delete recipe using `remove` alias and `-y`
+- **WHEN** `webscoop recipes remove my-recipe -y` is run and `my-recipe.json` exists
+- **THEN** the recipe file is removed and the command exits `0`
+
+#### Scenario: Interactive confirmation in TTY
+- **WHEN** `webscoop recipes rm my-recipe` is run in an interactive terminal without `--force` or `-y`
+- **THEN** the CLI prompts for confirmation naming the recipe(s) to delete, deletes them only on an affirmative answer (`y` / `yes`), and leaves them untouched with exit `0` on decline
+
+#### Scenario: Non-interactive invocation without force flag
+- **WHEN** `webscoop recipes rm my-recipe` is run without a TTY and without `--force` or `-y`
+- **THEN** the CLI does not delete any files, prints an actionable error directing the caller to pass `--force` or `-y`, and exits `1`
+
+#### Scenario: Missing recipe error
+- **WHEN** `webscoop recipes rm missing-recipe --force` is run and no such recipe exists
+- **THEN** the CLI reports the missing recipe on stderr and exits `1` without deleting any other listed recipes
+
+#### Scenario: JSON output
+- **WHEN** `webscoop recipes rm my-recipe --force --json` is run
+- **THEN** stdout contains a JSON array of deleted recipe records (`name`, `path`) and the command exits `0`
+
