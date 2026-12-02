@@ -124,10 +124,13 @@ Each emitted row SHALL contain one key per field of its table, plus `_page` (1-b
 - **THEN** stderr names `ads` and the declared table names, and the exit code is 1
 
 ### Requirement: `recipes` command
-`webscoop recipes` SHALL list the recipes in the recipes directory with name, field count, last modified time, URL template, and description. The DESCRIPTION column SHALL show the first line of the recipe description cut to 60 characters with an ellipsis when cut, and SHALL be empty for a recipe without one.
+`webscoop recipes [--tag <tag>...] [--json]` SHALL list the recipes in the recipes directory with name, tags, field count, last modified time, URL template, and description. The TAGS column SHALL show the recipe's tags joined by `, ` and SHALL be empty for a recipe without tags. The DESCRIPTION column SHALL show the first line of the recipe description cut to 60 characters with an ellipsis when cut, and SHALL be empty for a recipe without one.
 
-With `--json` it SHALL print a JSON array with one object per recipe holding `name`, `url`, `fields` (the field count), `modified`, `path`, and:
+When one or more `--tag <tag>` options are passed, `webscoop recipes` SHALL filter the listing using OR semantics, keeping recipes that carry at least one of the requested tags. Passing an invalid tag to `--tag` SHALL fail with exit 1 and an error naming the invalid tag.
+
+With `--json` it SHALL print a JSON array with one object per matching recipe holding `name`, `url`, `fields` (the field count), `modified`, `path`, and:
 - `description`: the full recipe description, or absent;
+- `tags`: the recipe's tag array when non-empty; absent when the recipe has no tags;
 - `vars`: one object per declared variable with `name`, and `default` and `description` when declared;
 - `tables`: one object per table in recipe order with `name`, `description` when declared, and `fields`, a list of objects with each field's `name` and `type`. A recipe in the shorthand form SHALL list one table named `items`;
 - `captures`: one object per capture in recipe order with `name`, and `description` when declared; absent when the recipe has no captures;
@@ -139,12 +142,24 @@ With `--json` it SHALL print a JSON array with one object per recipe holding `na
 - **THEN** the command prints nothing to stdout and exits 0
 
 #### Scenario: Catalog for an AI harness
-- **WHEN** the recipe `bing-search` has description "Bing web search results for a query", a variable `query` described "search terms", and a table `results` with fields `title` (text) and `link` (url), and `webscoop recipes --json` is run
-- **THEN** the entry for `bing-search` holds that description, `vars` `[{ "name": "query", "description": "search terms" }]`, and `tables` `[{ "name": "results", "fields": [{ "name": "title", "type": "text" }, { "name": "link", "type": "url" }] }]`
+- **WHEN** the recipe `bing-search` has description "Bing web search results for a query", tags `["websearch"]`, a variable `query` described "search terms", and a table `results` with fields `title` (text) and `link` (url), and `webscoop recipes --json` is run
+- **THEN** the entry for `bing-search` holds that description, `tags` `["websearch"]`, `vars` `[{ "name": "query", "description": "search terms" }]`, and `tables` `[{ "name": "results", "fields": [{ "name": "title", "type": "text" }, { "name": "link", "type": "url" }] }]`
 
 #### Scenario: Text listing shows the first line
 - **WHEN** a recipe description is "Google results\nOne row per organic result" and `webscoop recipes` is run
 - **THEN** the recipe's DESCRIPTION column reads `Google results`
+
+#### Scenario: Text listing shows tags
+- **WHEN** recipe `bing-search` has tags `["websearch", "en"]` and recipe `plain` has no tags, and `webscoop recipes` is run
+- **THEN** `bing-search`'s TAGS column reads `websearch, en` and `plain`'s TAGS column is empty
+
+#### Scenario: Filter by tags with OR semantics
+- **WHEN** `bing-search` has tag `websearch`, `indeed` has tag `job-listing`, and `news` has tag `news`, and `webscoop recipes --tag websearch --tag job-listing --json` is run
+- **THEN** stdout contains `bing-search` and `indeed` and omits `news`
+
+#### Scenario: No recipes match tag filter
+- **WHEN** no saved recipe has tag `finance` and `webscoop recipes --tag finance` is run
+- **THEN** the command prints nothing to stdout and exits 0
 
 #### Scenario: Captures in the catalog
 - **WHEN** the recipe `lesson-video` has no tables and a capture `videos` described "HLS playlist URL", and `webscoop recipes --json` is run
@@ -849,4 +864,47 @@ When running in the browser (freeze or `--refreeze`), the command SHALL accept t
 #### Scenario: Reject saving an invalid recipe
 - **WHEN** `webscoop recipes save /tmp/broken.json` is executed with an invalid recipe
 - **THEN** it exits 1 with validation errors on stderr and writes no file in `<recipesDir>`
+
+### Requirement: `recipes tags` command
+`webscoop recipes tags [--json]` SHALL list every tag in use across saved recipes in the recipes directory, sorted alphabetically by tag name, together with the count of recipes carrying each tag. When no saved recipes have tags, it SHALL print nothing to stdout and exit 0. With `--json`, it SHALL print a JSON array of `{ "tag": string, "count": number }` objects (or nothing when empty).
+
+#### Scenario: List tags with counts
+- **WHEN** `bing-search` has `["websearch", "en"]` and `ddg-search` has `["websearch"]`, and `webscoop recipes tags --json` is run
+- **THEN** stdout is `[{"tag":"en","count":1},{"tag":"websearch","count":2}]` (formatted JSON) and exit code is 0
+
+#### Scenario: No tags in use
+- **WHEN** no saved recipes have tags and `webscoop recipes tags` is run
+- **THEN** stdout is empty and exit code is 0
+
+### Requirement: `recipes tag` command
+`webscoop recipes tag [recipes...] [--tag <tag>...] [--add <tag>...] [--remove <tag>...] [--json]` SHALL bulk-add and/or bulk-remove tags on the targeted recipes and save each modified recipe back to its file.
+
+Targets SHALL be resolved as the union of:
+- any positional `[recipes...]` arguments (each a recipe name in the recipes directory or a path to a recipe file), and
+- all saved recipes in the recipes directory carrying at least one tag given by repeatable `--tag <tag>` (OR semantics).
+
+Targets SHALL be deduplicated by resolved file path. The command SHALL fail with exit 1 without writing any file if:
+- no `--add` and no `--remove` option is provided;
+- no target recipes are specified (neither positional `[recipes...]` nor `--tag`);
+- any `--add`, `--remove`, or `--tag` value is not a valid kebab-case tag;
+- the same tag is passed to both `--add` and `--remove`;
+- any positional recipe name or path cannot be loaded.
+
+Adding a tag already present on a recipe or removing a tag absent from a recipe SHALL be idempotent (not an error). When removing the last tag from a recipe, `tags` SHALL be omitted from the saved JSON. With `--json`, it SHALL print a JSON array of `{ "name": string, "path": string, "tags": string[] }` for the processed recipes.
+
+#### Scenario: Bulk add tag to named recipes
+- **WHEN** `webscoop recipes tag bing-search ddg-search --add websearch --json` is run
+- **THEN** both recipe files are saved with `"websearch"` in `tags`, and stdout lists both recipes with their updated `tags`
+
+#### Scenario: Bulk rename tag using `--tag` selector
+- **WHEN** `indeed` and `linkedin` both have tag `jobs`, and `webscoop recipes tag --tag jobs --remove jobs --add job-listing` is run
+- **THEN** both recipe files have `jobs` replaced by `job-listing`
+
+#### Scenario: Invalid tag fails before writing
+- **WHEN** `webscoop recipes tag bing-search --add "bad tag"` is run
+- **THEN** stderr reports the invalid tag, exit code is 1, and `bing-search.json` is unchanged
+
+#### Scenario: Conflicting add and remove fails
+- **WHEN** `webscoop recipes tag bing-search --add websearch --remove websearch` is run
+- **THEN** stderr reports the conflict, exit code is 1, and `bing-search.json` is unchanged
 

@@ -364,3 +364,22 @@ Capture names SHALL be unique within the recipe and SHALL NOT equal a table name
 #### Scenario: Captures-only recipe
 - **WHEN** a recipe declares `schemaVersion`, `name`, `url`, `vars`, and `captures` only
 - **THEN** validation succeeds
+
+### Requirement: Recipe tags
+A recipe MAY declare an optional top-level `tags` array of non-empty kebab-case strings matching `^[a-z0-9]+(?:-[a-z0-9]+)*$` (lowercase ASCII letters, digits, and single hyphen separators; no spaces, uppercase letters, or special characters). Every tag in `tags` SHALL be unique within the recipe; duplicate tags SHALL fail validation naming the duplicate tag. Saving a recipe whose `tags` list is empty SHALL omit the `tags` key from the serialized JSON. The generated recipe JSON Schema SHALL include `tags` with its item pattern.
+
+#### Scenario: Valid tags load and round-trip
+- **WHEN** a recipe declares `"tags": ["websearch", "job-listing"]`
+- **THEN** validation succeeds and saving preserves `"tags": ["websearch", "job-listing"]`
+
+#### Scenario: Invalid tag format is rejected
+- **WHEN** a recipe declares `"tags": ["job listing"]` or `"tags": ["WebSearch"]` or `"tags": ["a_b"]`
+- **THEN** validation fails with an error referencing `$.tags[0]`
+
+#### Scenario: Duplicate tags are rejected
+- **WHEN** a recipe declares `"tags": ["websearch", "websearch"]`
+- **THEN** validation fails naming `websearch` and the duplicate index
+
+#### Scenario: Empty tags list is omitted on save
+- **WHEN** a recipe with no tags (or an empty `tags` array) is serialized with `saveRecipe`
+- **THEN** the serialized JSON does not contain a `tags` key

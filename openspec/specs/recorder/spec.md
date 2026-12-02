@@ -1831,3 +1831,22 @@ The Flows section of the recorder sidebar SHALL display provenance for steps car
 #### Scenario: Orphaned generated step falls back to neutral frozen badge
 - **WHEN** the user deletes the disabled `agent` step (`id: "ag-1"`) from the flow
 - **THEN** the remaining `generatedBy: "ag-1"` steps stay in the flow, drop the provenance rail, and show the neutral `frozen` pill
+
+### Requirement: Tag inputs
+The expanded Recipe section (`RecipeBar`) SHALL include a Tags chip input below the Description input holding the draft's tags.
+- Typing a valid kebab-case tag (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) and pressing `Enter` or `,` (or blurring with non-empty text) SHALL add the tag to the draft, ignoring duplicates silently, and clear the input.
+- Typing an invalid tag and attempting to add it SHALL refuse the edit with an inline error and leave the draft's tags unchanged.
+- Clicking a tag chip's remove button (or pressing `Backspace` in an empty tag input) SHALL remove the tag from the draft.
+- Editing an existing recipe that has `tags` SHALL load those tags into the chip input, and saving SHALL persist the draft's tags (omitting `tags` from the saved JSON when empty).
+
+#### Scenario: Add and save tags in recorder
+- **WHEN** the user types `websearch`, presses `Enter`, types `job-listing`, presses `Enter`, and saves the recipe
+- **THEN** the saved recipe JSON holds `"tags": ["websearch", "job-listing"]`
+
+#### Scenario: Invalid tag shows inline error
+- **WHEN** the user types `bad tag!` and presses `Enter` in the Tags input
+- **THEN** an inline error is shown next to the Tags input and the draft's tags remain unchanged
+
+#### Scenario: Tags survive edit and removal
+- **WHEN** a recipe with `"tags": ["websearch", "en"]` is opened with `webscoop edit`, the user removes `en`, and saves
+- **THEN** the saved recipe JSON holds `"tags": ["websearch"]`
