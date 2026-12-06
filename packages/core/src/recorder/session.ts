@@ -3187,6 +3187,15 @@ export class RecorderController {
       this.apply({ type: 'removeStep', flow: into0, index: steps.length - 1 });
     }
     let value = step.value;
+    let until = step.until;
+    let goal = step.goal;
+    if (selection === null) {
+      if (step.kind === 'wait' && value === undefined) value = '1000';
+      if (step.kind === 'press' && value === undefined) value = 'Enter';
+      if (step.kind === 'await-user' && until === undefined) until = 'appears';
+      if (step.kind === 'agent' && goal === undefined) goal = '';
+      if (step.kind === 'fill' && value === undefined) value = '';
+    }
     if (step.kind === 'fill' && step.variable) {
       const path = step.variable.type === 'path';
       const secret = step.variable.secret === true && !path;
@@ -3208,7 +3217,8 @@ export class RecorderController {
         kind: step.kind,
         ...(target ? { target } : {}),
         ...(value !== undefined ? { value } : {}),
-        ...(step.until ? { until: step.until } : {}),
+        ...(until ? { until } : {}),
+        ...(goal !== undefined ? { goal } : {}),
         window: this.ownerIsPopup() ? 'popup' : 'same',
         ...(step.optional !== undefined ? { optional: step.optional } : {}),
         count: target?.selectors[0]?.count ?? null,

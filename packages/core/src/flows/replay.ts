@@ -287,13 +287,15 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
       throw new RunFailure('missing-required', `required step ${index} (${step.kind}) of flow "${flow.name}" ${why}${from}`, [stepName(flow.name, step, index)]);
     };
 
+    const stepTimeout = step.timeoutMs ?? ctx.timeoutMs;
+
     try {
-      let window = step.window === 'popup' ? await ctx.windows.waitForPopup(mark, ctx.timeoutMs) : origin;
+      let window = step.window === 'popup' ? await ctx.windows.waitForPopup(mark, stepTimeout) : origin;
       // An await-user step only places its banner in its window: once the popup is gone (the user finished
       // there and it closed itself), the condition is checked as usual with the banner in the flow's window.
       if (step.kind === 'await-user' && (!window || window.isClosed()) && ctx.windows.popupOpenedSince(mark)) window = origin;
       if (!window || window.isClosed()) {
-        fail(step.window === 'popup' ? `found no popup within ${ctx.timeoutMs} ms` : 'found its window closed', { heal: step.target ? { kind: 'unresolved' } : null, candidate: null });
+        fail(step.window === 'popup' ? `found no popup within ${stepTimeout} ms` : 'found its window closed', { heal: step.target ? { kind: 'unresolved' } : null, candidate: null });
       }
       const session = window!;
 
@@ -313,14 +315,24 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
           label: awaitUserLabel(flow.name, step, index),
           stillNeeded: async () => !(await awaitUserHolds(ctx.windows, step, recipe, ctx.vars)),
         };
-        if (ctx.awaitUser) await ctx.awaitUser(request);
-        else await pollUntil(() => awaitUserHolds(ctx.windows, step, recipe, ctx.vars), step.timeoutMs ?? ctx.timeoutMs, ctx.pollMs ?? WAIT_POLL_MS, sleep, () => fail(`was not satisfied within ${step.timeoutMs ?? ctx.timeoutMs} ms`, { heal: null, candidate: null }));
+        if (ctx.awaitUser) {
+          try {
+            await ctx.awaitUser(request);
+          } catch (error) {
+            if (step.optional && error instanceof RunFailure && error.reason === 'paused') {
+              fail(error.message, { heal: null, candidate: null });
+            }
+            throw error;
+          }
+        } else {
+          await pollUntil(() => awaitUserHolds(ctx.windows, step, recipe, ctx.vars), stepTimeout, ctx.pollMs ?? WAIT_POLL_MS, sleep, () => fail(`was not satisfied within ${stepTimeout} ms`, { heal: null, candidate: null }));
+        }
         finish({ ...base, outcome: 'ok', heal: null, candidate: null });
         continue;
       }
 
       if (step.kind === 'agent') {
-        const agent = await runAgentStep(recipe, flow.name, step, index, session, ctx, sleep);
+        const agent = await runAgentStep(recipe, flow.name, step, index, session, ctx, sleep, stepTimeout);
         if (agent.info) info = agent.info;
         if (agent.failure) fail(agent.failure, { heal: null, candidate: null, agent: agent.report });
         finish({ ...base, outcome: 'ok', heal: null, candidate: null, agent: agent.report, ...(agent.download ? { download: agent.download } : {}) });
@@ -335,7 +347,7 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
       }
       const takeDownload = async (since: number, found: Pick<StepReport, 'heal' | 'candidate' | 'frame'> & { notes?: string[] }): Promise<StepReport['download']> => {
         try {
-          const saved = await session.nextDownload({ since, timeoutMs: ctx.timeoutMs, ...(downloadName !== undefined ? { name: downloadName } : {}) });
+          const saved = await session.nextDownload({ since, timeoutMs: stepTimeout, ...(downloadName !== undefined ? { name: downloadName } : {}) });
           ctx.onDownloadTaken?.(saved, { flow: flow.name, index, ...(step.label ? { label: step.label } : {}) });
           return { file: saved.file, name: saved.name, url: saved.url, bytes: saved.bytes };
         } catch (error) {
@@ -351,13 +363,13 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
 
       let found: Found = { ref: null, heal: null, candidate: null, notes: [] };
       if (step.target) {
-        found = await locate(session, recipe, flow.name, step, index, ctx, sleep);
+        found = await locate(session, recipe, flow.name, step, index, ctx, sleep, stepTimeout);
         if (!found.ref) {
-          fail(step.kind === 'wait' ? `found no element within ${ctx.timeoutMs} ms` : 'found no element', found);
+          fail(step.kind === 'wait' ? `found no element within ${stepTimeout} ms` : 'found no element', found);
         }
       }
 
-      const fillOpts = step.kind === 'fill' ? await fillOptions(recipe, step, ctx) : undefined;
+      const fillOpts = step.kind === 'fill' ? await fillOptions(recipe, step, ctx, stepTimeout) : undefined;
       const previousUrl = await session.url();
       const downloadMark = session.downloadMark();
       try {
@@ -369,7 +381,7 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
       }
       if (step.kind !== 'wait' && !session.isClosed()) {
         // A navigation inside a popup is waited for in that popup; only the main window's pages go through the guards.
-        const settled = await session.settle({ timeoutMs: ctx.timeoutMs, previousUrl }).catch((error: unknown) => {
+        const settled = await session.settle({ timeoutMs: stepTimeout, previousUrl }).catch((error: unknown) => {
           if (session.isClosed()) return null;
           throw error;
         });
@@ -408,7 +420,7 @@ interface AgentStepResult {
 }
 
 /** Run an `agent` step's loop in its window; with `until` `download`, the file it ended on is taken as a `download` step takes one; with `appears` or `disappears`, its target ends the loop. */
-async function runAgentStep(recipe: Recipe, flow: string, step: Step, index: number, session: Session, ctx: FlowContext, sleep: (ms: number) => Promise<void>): Promise<AgentStepResult> {
+async function runAgentStep(recipe: Recipe, flow: string, step: Step, index: number, session: Session, ctx: FlowContext, sleep: (ms: number) => Promise<void>, stepTimeout: number): Promise<AgentStepResult> {
   const who = { flow, index, ...(step.label ? { label: step.label } : {}) };
   const llm = ctx.llmFor?.(step.llm);
   if (!llm?.available) {
@@ -446,7 +458,7 @@ async function runAgentStep(recipe: Recipe, flow: string, step: Step, index: num
         }
       : {}),
     scope: step.scope ?? 'page',
-    timeoutMs: ctx.timeoutMs,
+    timeoutMs: stepTimeout,
     sleep,
     ...(ctx.signal ? { signal: ctx.signal } : {}),
     ...(main && ctx.onNavigated
@@ -466,7 +478,7 @@ async function runAgentStep(recipe: Recipe, flow: string, step: Step, index: num
   ctx.onAgentRecorded?.(who, result.recorded);
   if (step.until !== 'download') return { report: result.report, ...found };
   try {
-    const saved = await session.nextDownload({ since, timeoutMs: ctx.timeoutMs, ...(downloadName !== undefined ? { name: downloadName } : {}) });
+    const saved = await session.nextDownload({ since, timeoutMs: stepTimeout, ...(downloadName !== undefined ? { name: downloadName } : {}) });
     ctx.onDownloadTaken?.(saved, who);
     return { report: result.report, download: { file: saved.file, name: saved.name, url: saved.url, bytes: saved.bytes }, ...found };
   } catch (error) {
@@ -501,7 +513,7 @@ const SKIPPED = Symbol('skipped');
  * first, else the healing ladder. A `wait` step looks with its stored
  * candidates until the timeout, then gives the whole ladder one try.
  */
-async function locate(session: Session, recipe: Recipe, flow: string, step: Step, index: number, ctx: FlowContext, sleep: (ms: number) => Promise<void>): Promise<Found> {
+async function locate(session: Session, recipe: Recipe, flow: string, step: Step, index: number, ctx: FlowContext, sleep: (ms: number) => Promise<void>, stepTimeout: number): Promise<Found> {
   const key = `${flow}:${index}`;
   const cached = ctx.cache.get(key);
   // A framed target resolves inside its iframe's document; the frame itself is found first, in the top document.
@@ -511,7 +523,7 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
   let frameReport: { frame: FrameReport } | Record<string, never> = {};
   if (frameTarget) {
     const ladder = ctx.ladder ?? [candidatesResolver];
-    const frameOpts = { ladder, promote: ctx.promote ?? false, timeoutMs: ctx.timeoutMs };
+    const frameOpts = { ladder, promote: ctx.promote ?? false, timeoutMs: stepTimeout };
     let frame = cached?.frame ? await resolveFrame(session, recipe, frameTarget, { ...frameOpts, reuse: cached.frame }) : null;
     if (!frame?.root) frame = await resolveFrame(session, recipe, frameTarget, frameOpts);
     if (frame.promotion) ctx.onHealed?.(frame.promotion);
@@ -539,7 +551,7 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
     };
 
     if (step.kind === 'wait') {
-      const deadline = Date.now() + ctx.timeoutMs;
+      const deadline = Date.now() + stepTimeout;
       for (;;) {
         const hit = await resolveFirst(session, toTry, within);
         if (hit) {
@@ -583,7 +595,7 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
     if (hit) return { ref: hit.refs[0]!, heal: { kind: 'candidate', index: 0 }, candidate: hit.candidate, notes: [], ...frameReport };
   }
   if (step.kind === 'wait') {
-    const deadline = Date.now() + ctx.timeoutMs;
+    const deadline = Date.now() + stepTimeout;
     const selectors = cached?.selectors ?? step.target!.selectors;
     for (;;) {
       const hit = await resolveFirst(session, selectors, within);
@@ -609,8 +621,8 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
  * resolved against the host's working directory and checked readable before
  * the step acts, and the timeout for a combobox option.
  */
-async function fillOptions(recipe: Recipe, step: Step, ctx: FlowContext): Promise<FillOptions> {
-  const opts: FillOptions = { timeoutMs: ctx.timeoutMs };
+async function fillOptions(recipe: Recipe, step: Step, ctx: FlowContext, stepTimeout: number): Promise<FillOptions> {
+  const opts: FillOptions = { timeoutMs: stepTimeout };
   const raw = step.value ?? '';
   const whole = /^\{\+?([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(raw.trim());
   const variable = whole ? recipe.vars.find((v) => v.name === whole[1] && v.type === 'path') : undefined;

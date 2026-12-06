@@ -298,9 +298,8 @@ function flowErrors(
       }
       if (kind === 'await-user' && step.until === undefined) errors.push({ path: at('until'), message: `${what} needs until: appears or disappears` });
       if (kind === 'await-user' && step.until === 'download') errors.push({ path: at('until'), message: `${what} needs until: appears or disappears` });
-      if (kind !== 'await-user') {
-        if (step.timeoutMs !== undefined) errors.push({ path: at('timeoutMs'), message: `${what} sets timeoutMs, which only await-user steps take` });
-        if (step.until !== undefined && kind !== 'agent') errors.push({ path: at('until'), message: `${what} sets until, which only await-user and agent steps take` });
+      if (kind !== 'await-user' && kind !== 'agent' && step.until !== undefined) {
+        errors.push({ path: at('until'), message: `${what} sets until, which only await-user and agent steps take` });
       }
       if (kind === 'agent') {
         const watches = step.until === 'appears' || step.until === 'disappears';

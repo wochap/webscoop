@@ -1048,6 +1048,108 @@ button.ws-pill { border: 0; cursor: pointer; }
 .ws-step-kind-icon { flex: none; color: var(--ws-text-muted); }
 .ws-step-kind-btn[data-value='await-user'] .ws-step-kind-icon { color: var(--ws-warn); }
 .ws-step-kind-btn[data-value='agent'] .ws-step-kind-icon { color: var(--ws-accent-300); }
+
+/* TargetEditor empty pill and optional clear action (W1-W2) */
+.ws-target-empty {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--ws-r-sm);
+  border: 1px dashed var(--ws-neutral-700);
+  background: color-mix(in srgb, var(--ws-surface) 40%, var(--ws-bg));
+  font: 400 11px/1 var(--ws-mono);
+  color: var(--ws-text-faint);
+}
+.ws-btn-clear {
+  color: var(--ws-text-faint);
+}
+.ws-btn-clear:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ws-stab-fragile) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-stab-fragile) 35%, transparent);
+  color: var(--ws-danger);
+}
+
+/* Split flow footer & upward "+ Add step" popover (V1-V2) */
+.ws-add-step-wrap { position: relative; }
+.ws-flow-footer-split { display: flex; align-items: center; gap: 5px; }
+.ws-add-step-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-neutral-800);
+  background: transparent;
+  font: 500 11px/1 var(--ws-sans);
+  color: var(--ws-neutral-300);
+  cursor: pointer;
+}
+.ws-add-step-btn:hover,
+.ws-add-step-btn[aria-expanded='true'] {
+  background: var(--ws-neutral-900);
+  color: var(--ws-text);
+}
+.ws-add-step-btn[aria-expanded='true'] { border-color: var(--ws-accent-700); }
+.ws-add-agent-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid var(--ws-accent-700);
+  background: var(--ws-accent-900);
+  font: 500 11px/1 var(--ws-sans);
+  color: var(--ws-accent-300);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-add-agent-pill:hover { background: color-mix(in srgb, var(--ws-accent) 20%, var(--ws-accent-900)); }
+.ws-add-step-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  top: auto;
+  min-width: 240px;
+  z-index: 20;
+}
+.ws-add-step-header {
+  padding: 4px 8px 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ws-text-faint);
+}
+.ws-add-step-item { gap: 8px; height: 28px; padding: 0 8px; }
+.ws-add-step-item-warn { color: var(--ws-warn); }
+.ws-add-step-item-warn .ws-step-kind-icon { color: var(--ws-warn); }
+.ws-add-step-item-warn:hover { background: color-mix(in srgb, var(--ws-warn) 10%, transparent); }
+.ws-add-step-item-accent { color: var(--ws-accent-300); }
+.ws-add-step-item-accent .ws-step-kind-icon { color: var(--ws-accent-300); }
+.ws-add-step-item-accent:hover { background: color-mix(in srgb, var(--ws-accent) 12%, transparent); }
+
+/* Universal per-step timeout badge and editor controls (X4) */
+.ws-timeout-override-btn { color: var(--ws-accent-300); }
+.ws-timeout-input { width: 72px; flex: none; }
+.ws-timeout-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--ws-neutral-800);
+  background: color-mix(in srgb, var(--ws-surface) 55%, var(--ws-bg));
+  color: var(--ws-neutral-300);
+  font: 500 10px/1 var(--ws-mono);
+}
 .ws-step-kind-label { flex: 1; text-align: left; }
 .ws-step-kind-caret { flex: none; color: var(--ws-neutral-600); }
 .ws-trigger-chip { gap: 3px; color: var(--ws-warn); min-width: 0; }

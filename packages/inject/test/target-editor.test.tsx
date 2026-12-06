@@ -186,4 +186,40 @@ describe('target editor', () => {
     fireEvent.click(q.q('paginate-target-edit-type')!);
     expect(q.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'pagination' }, mode: 'type' });
   });
+
+  it('renders empty TargetEditor (none yet + Pick + Edit selector) on targetless wait and click steps', () => {
+    const p = renderPanel(state([{ name: 'flow-1', steps: [step('wait', { target: undefined, value: '1000', count: null }), step('click', { target: undefined, count: null })] }]), {
+      editingStep: { flow: 0, index: 0 },
+    });
+    expect(p.q('step-target-edit-chip')!.textContent).toBe('none yet');
+    expect(p.q('step-target-edit-repick')!.textContent).toContain('Pick');
+    expect(p.q('step-target-edit-repick')!.textContent).not.toContain('Re-pick');
+    expect(p.q('step-target-edit-clear')).toBeNull();
+    fireEvent.click(p.q('step-target-edit-type')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'step', flow: 0, index: 0 }, mode: 'type' });
+    p.unmount();
+
+    const p2 = renderPanel(state([{ name: 'flow-1', steps: [step('click', { target: undefined, count: null })] }]), {
+      editingStep: { flow: 0, index: 0 },
+    });
+    expect(p2.q('step-target-edit-chip')!.textContent).toBe('none yet');
+    expect(p2.q('step-target-edit-repick')!.textContent).toContain('Pick');
+  });
+
+  it('shows Clear on optional-target steps (wait, press, download) and hides it on required-target steps (click)', () => {
+    for (const kind of ['wait', 'press', 'download'] as const) {
+      const p = renderPanel(state([{ name: 'flow-1', steps: [step(kind, kind === 'press' ? { value: 'Enter' } : {})] }]), {
+        editingStep: { flow: 0, index: 0 },
+      });
+      const clear = p.q('step-target-edit-clear')!;
+      expect(clear).not.toBeNull();
+      fireEvent.click(clear);
+      expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { target: null } });
+      p.unmount();
+    }
+    const req = renderPanel(state([{ name: 'flow-1', steps: [step('click')] }]), {
+      editingStep: { flow: 0, index: 0 },
+    });
+    expect(req.q('step-target-edit-clear')).toBeNull();
+  });
 });

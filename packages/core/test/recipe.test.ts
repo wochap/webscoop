@@ -572,6 +572,25 @@ describe('flows', () => {
     expect(recipe.flows[0]!.steps[1]).toMatchObject({ kind: 'await-user', until: 'disappears', timeoutMs: 60000, window: 'popup' });
   });
 
+  it('accepts optional positive timeoutMs on any step kind and rejects non-positive values', () => {
+    const steps = [
+      { kind: 'wait', target: accept, timeoutMs: 5000 },
+      { kind: 'click', target: accept, timeoutMs: 3000 },
+      { kind: 'fill', target: accept, value: 'hello', timeoutMs: 4000 },
+      { kind: 'press', value: 'Enter', timeoutMs: 2000 },
+      { kind: 'download', timeoutMs: 10000 },
+      { kind: 'agent', goal: 'Submit form', timeoutMs: 15000 },
+      { kind: 'await-user', target: login, until: 'disappears', timeoutMs: 60000 },
+    ];
+    const recipe = loadRecipe(withFlows([{ name: 'all', steps }], [{ flow: 'all' }, { extract: 'items' }]));
+    expect(recipe.flows[0]!.steps.map((s) => s.timeoutMs)).toEqual([5000, 3000, 4000, 2000, 10000, 15000, 60000]);
+
+    for (const bad of [0, -100]) {
+      const errors = errorsOf(withFlows([{ name: 'bad', steps: [{ kind: 'click', target: accept, timeoutMs: bad }] }], [{ flow: 'bad' }, { extract: 'items' }]));
+      expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].timeoutMs']);
+    }
+  });
+
   it('rejects an undeclared variable in a fill value and names it', () => {
     const errors = errorsOf(withFlows([{ name: 'search', steps: [{ kind: 'fill', target: accept, value: '{query}' }] }], [{ flow: 'search' }, { extract: 'items' }]));
     expect(errors).toHaveLength(1);

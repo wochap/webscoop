@@ -30,6 +30,7 @@ export function TargetEditor({
   target,
   edit,
   disabled = null,
+  onClear,
   testId = 'step-target-edit',
 }: {
   targetRef: TargetRef;
@@ -38,6 +39,8 @@ export function TargetEditor({
   edit: TargetEdit | null;
   /** Why Re-pick and Edit selector are disabled. */
   disabled?: string | null;
+  /** When provided and `target` is set, renders a subtle Clear button to remove the target. */
+  onClear?: () => void;
   testId?: string;
 }) {
   const actions = useActions();
@@ -49,7 +52,7 @@ export function TargetEditor({
     <div className="ws-col ws-spacer" data-ws={testId}>
       <div className="ws-row ws-wrap">
         <span className="ws-row" data-ws={`${testId}-chip`}>
-          {target ? <SelectorChip candidate={target.selectors[0]!} level="page" /> : <span className="ws-meta">none yet</span>}
+          {target ? <SelectorChip candidate={target.selectors[0]!} level="page" /> : <span className="ws-target-empty">none yet</span>}
           {parameterized && (
             <span className="ws-badge ws-badge-recipe" data-ws={`${testId}-var-badge`}>
               {'{var}'}
@@ -65,7 +68,7 @@ export function TargetEditor({
             <Tooltip content={disabled ?? 'Pick the element on the page'}>
               <button type="button" className="ws-btn ws-btn-sm" disabled={disabled !== null} onClick={() => start('pick')} data-ws={`${testId}-repick`}>
                 <Icon name="crosshair-simple" size={12} />
-                Re-pick
+                {target ? 'Re-pick' : 'Pick'}
               </button>
             </Tooltip>
             <Tooltip content={disabled ?? 'Type a selector'}>
@@ -81,6 +84,21 @@ export function TargetEditor({
                 Edit selector
               </button>
             </Tooltip>
+            {target && onClear && (
+              <Tooltip content="Remove target">
+                <button
+                  type="button"
+                  className="ws-btn ws-btn-sm ws-btn-ghost ws-btn-clear"
+                  disabled={disabled !== null}
+                  aria-label="Clear target"
+                  onClick={onClear}
+                  data-ws={`${testId}-clear`}
+                >
+                  <Icon name="x" size={11} />
+                  Clear
+                </button>
+              </Tooltip>
+            )}
           </>
         )}
       </div>

@@ -74,6 +74,52 @@ describe('draft reducer flows and steps', () => {
     expect(steps(draft)[0]!.error).toMatch(/needs a value/);
   });
 
+  it('sanitizes incompatible fields on kind change and clears target with target: null', () => {
+    let draft = reduceDraft(withFields(), {
+      type: 'addStep',
+      step: { kind: 'agent', goal: 'Download report', llm: 'fast', maxTurns: 5, scope: 'site', submit: 'allow', until: 'download', timeoutMs: 3000, optional: true, label: 'Get PDF' },
+    });
+    // agent -> wait: strips agent fields & until, initializes 1000ms delay, preserves shared fields
+    draft = reduceDraft(draft, { type: 'updateStep', flow: 0, index: 0, patch: { kind: 'wait' } });
+    const w = steps(draft)[0]!;
+    expect(w.kind).toBe('wait');
+    expect(w.value).toBe('1000');
+    expect(w.goal).toBeUndefined();
+    expect(w.llm).toBeUndefined();
+    expect(w.maxTurns).toBeUndefined();
+    expect(w.scope).toBeUndefined();
+    expect(w.submit).toBeUndefined();
+    expect(w.until).toBeUndefined();
+    expect(w.timeoutMs).toBe(3000);
+    expect(w.optional).toBe(true);
+    expect(w.label).toBe('Get PDF');
+    expect(w.error).toBeUndefined();
+
+    // await-user -> click: strips until, preserves target & shared fields
+    let d2 = reduceDraft(withFields(), {
+      type: 'addStep',
+      step: { kind: 'await-user', target: { selectors: [accept] }, until: 'disappears', timeoutMs: 5000, label: 'Auth' },
+    });
+    d2 = reduceDraft(d2, { type: 'updateStep', flow: 0, index: 0, patch: { kind: 'click' } });
+    expect(steps(d2)[0]!.until).toBeUndefined();
+    expect(steps(d2)[0]!.target?.selectors).toEqual([accept]);
+    expect(steps(d2)[0]!.timeoutMs).toBe(5000);
+    expect(steps(d2)[0]!.error).toBeUndefined();
+
+    // click -> agent: drops target (until not appears/disappears), initializes goal
+    d2 = reduceDraft(d2, { type: 'updateStep', flow: 0, index: 0, patch: { kind: 'agent' } });
+    expect(steps(d2)[0]!.target).toBeUndefined();
+    expect(steps(d2)[0]!.goal).toBe('');
+
+    // target: null clears target on optional-target steps (and falls back to 1000ms for wait)
+    let d3 = reduceDraft(withFields(), { type: 'addStep', step: { kind: 'wait', target: { selectors: [accept] }, count: 1 } });
+    d3 = reduceDraft(d3, { type: 'updateStep', flow: 0, index: 0, patch: { target: null } });
+    expect(steps(d3)[0]!.target).toBeUndefined();
+    expect(steps(d3)[0]!.count).toBeNull();
+    expect(steps(d3)[0]!.value).toBe('1000');
+    expect(steps(d3)[0]!.error).toBeUndefined();
+  });
+
   it('round-trips flows through draftToRecipe, loadRecipe, and draftFromRecipe', () => {
     let draft = reduceDraft(withFields(), { type: 'addStep', step: { kind: 'click', target: { selectors: [accept] }, optional: true } });
     draft = reduceDraft(draft, { type: 'addStep', step: { kind: 'fill', target: { selectors: [input] }, value: '{q}', window: 'popup' } });
@@ -630,5 +676,22 @@ describe('agent steps in the recorder', () => {
     const result = (await t.send({ kind: 'draft.replayStep', index: 0 })) as HostMessage & { kind: 'step.replayResult' };
     expect(result).toMatchObject({ ok: true, message: 'stopped before submit' });
     expect(t.browser.clicks).toHaveLength(0);
+  });
+
+  it('adds manual steps of any kind with per-kind defaults via draft.addStep (selection: null)', async () => {
+    const t = await harness(tier0Snapshot(), withFields());
+    for (const kind of ['wait', 'press', 'await-user', 'agent', 'click', 'fill', 'download'] as const) {
+      await t.send({ kind: 'draft.addStep', step: { kind }, selection: null });
+    }
+    const added = steps(t.controller.draft);
+    expect(added.map((s) => s.kind)).toEqual(['wait', 'press', 'await-user', 'agent', 'click', 'fill', 'download']);
+    expect(added[0]).toMatchObject({ kind: 'wait', value: '1000' });
+    expect(added[0]!.error).toBeUndefined();
+    expect(added[1]).toMatchObject({ kind: 'press', value: 'Enter' });
+    expect(added[1]!.error).toBeUndefined();
+    expect(added[2]).toMatchObject({ kind: 'await-user', until: 'appears' });
+    expect(added[3]).toMatchObject({ kind: 'agent', goal: '' });
+    expect(added[5]).toMatchObject({ kind: 'fill', value: '' });
+    expect(added[6]!.error).toBeUndefined();
   });
 });

@@ -698,7 +698,13 @@ export interface NewDraftStep {
   target?: { selectors: ProtocolCandidate[]; fingerprint?: DraftField['fingerprint']; frame?: FrameTarget };
   value?: string;
   until?: DraftStep['until'];
+  timeoutMs?: number;
   goal?: string;
+  llm?: string;
+  maxTurns?: number;
+  scope?: DraftStep['scope'];
+  submit?: DraftStep['submit'];
+  label?: string;
   window?: DraftStep['window'];
   optional?: boolean;
   count?: number | null;
@@ -817,14 +823,17 @@ const targetKey = (step: { target?: { selectors: ProtocolCandidate[] } }) => {
 
 function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   const next: DraftStep = { ...step };
+  const kindChanged = patch.kind !== undefined && patch.kind !== step.kind;
   if (patch.kind !== undefined) next.kind = patch.kind;
   if (patch.window !== undefined) next.window = patch.window;
   if (patch.optional !== undefined) next.optional = patch.optional;
   if (patch.disabled !== undefined) next.disabled = patch.disabled;
   if (patch.until === null) delete next.until;
   else if (patch.until !== undefined) next.until = patch.until;
-  // An agent step watches a target only for until appears or disappears.
-  if (next.kind === 'agent' && patch.until !== undefined && next.until !== 'appears' && next.until !== 'disappears') delete next.target;
+  if (patch.target === null) {
+    delete next.target;
+    next.count = null;
+  }
   if (patch.scope === 'page') delete next.scope;
   else if (patch.scope !== undefined) next.scope = patch.scope;
   if (patch.submit === 'ask') delete next.submit;
@@ -840,6 +849,58 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   else if (patch.maxTurns !== undefined) next.maxTurns = patch.maxTurns;
   if (patch.label === null || patch.label === '') delete next.label;
   else if (patch.label !== undefined) next.label = patch.label;
+
+  if (kindChanged) {
+    if (next.kind !== 'agent') {
+      delete next.goal;
+      delete next.llm;
+      delete next.maxTurns;
+      delete next.scope;
+      delete next.submit;
+    }
+    switch (next.kind) {
+      case 'agent':
+        next.goal = next.goal ?? '';
+        if (next.until !== 'appears' && next.until !== 'disappears') {
+          delete next.target;
+          next.count = null;
+        }
+        break;
+      case 'await-user':
+        delete next.value;
+        if (next.until !== 'appears' && next.until !== 'disappears') next.until = 'appears';
+        break;
+      case 'click':
+        delete next.value;
+        delete next.until;
+        break;
+      case 'fill':
+        delete next.until;
+        if (next.value === undefined && patch.value === undefined) next.value = '';
+        break;
+      case 'press':
+        delete next.until;
+        if (!next.value && patch.value === undefined) next.value = 'Enter';
+        break;
+      case 'wait':
+        delete next.until;
+        if (!next.target && patch.value === undefined && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) next.value = '1000';
+        break;
+      case 'download':
+        delete next.until;
+        break;
+    }
+  }
+
+  // Clearing a wait step's target falls back to a valid millisecond delay.
+  if (next.kind === 'wait' && patch.target === null && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) {
+    next.value = '1000';
+  }
+  // An agent step watches a target only for until appears or disappears.
+  if (next.kind === 'agent' && patch.until !== undefined && next.until !== 'appears' && next.until !== 'disappears') {
+    delete next.target;
+    next.count = null;
+  }
   return next;
 }
 
@@ -1228,7 +1289,13 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
           : {}),
         ...(s.value !== undefined ? { value: s.value } : {}),
         ...(s.until ? { until: s.until } : {}),
+        ...(s.timeoutMs !== undefined ? { timeoutMs: s.timeoutMs } : {}),
         ...(s.goal !== undefined ? { goal: s.goal } : {}),
+        ...(s.llm !== undefined ? { llm: s.llm } : {}),
+        ...(s.maxTurns !== undefined ? { maxTurns: s.maxTurns } : {}),
+        ...(s.scope !== undefined ? { scope: s.scope } : {}),
+        ...(s.submit !== undefined ? { submit: s.submit } : {}),
+        ...(s.label !== undefined ? { label: s.label } : {}),
         window: s.window ?? 'same',
         optional: s.optional ?? false,
         disabled: false,

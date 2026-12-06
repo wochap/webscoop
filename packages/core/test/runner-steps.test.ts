@@ -276,3 +276,31 @@ describe('runner steps inside an iframe', () => {
     expect(optional.report.steps[0]).toMatchObject({ outcome: 'skipped' });
   });
 });
+
+describe('per-step timeoutMs and optional await-user', () => {
+  it('honors per-step timeoutMs on a wait step instead of the run navigation timeout', async () => {
+    const t = setup(
+      { [PAGE]: { dom: catalog(cards(1)) } },
+      withSteps([{ kind: 'wait', target: { selectors: [css('#never-appears')] }, timeoutMs: 40 }]),
+      { timeoutMs: 30_000 },
+    );
+    const start = Date.now();
+    const result = await t.runner.run();
+    const elapsed = Date.now() - start;
+    expect(result).toMatchObject({ ok: false, reason: 'missing-required', fields: ['setup:0'] });
+    if (!result.ok) expect(result.message).toContain('within 40 ms');
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  it('skips an optional await-user step on timeout when guards are enabled', async () => {
+    const t = setup(
+      { [PAGE]: { dom: catalog(cards(2)) } },
+      withSteps([{ kind: 'await-user', target: { selectors: [css('#never-appears')] }, until: 'appears', optional: true, timeoutMs: 30 }]),
+      { guards: { enabled: true, timeoutMs: 30_000, pollMs: 5 } },
+    );
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(result.rows).toHaveLength(2);
+    expect(result.report.steps[0]).toMatchObject({ kind: 'await-user', outcome: 'skipped' });
+  });
+});

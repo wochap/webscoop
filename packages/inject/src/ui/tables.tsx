@@ -6,6 +6,7 @@ import { Icon, type IconName } from './icons';
 import { DescriptionInput } from './recipe';
 import { Kbd } from './shell';
 import { Tooltip } from './tooltip';
+import { useClickOutside } from './use-click-outside';
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -175,6 +176,8 @@ export function TabBar({ draft, locked }: { draft: Draft; locked: boolean }) {
     void actions.send({ kind: 'draft.moveTable', from, to });
   };
   const moreOpen = ui.menu === 'tabs-more';
+  const moreAnchorRef = useRef<HTMLSpanElement>(null);
+  useClickOutside(moreOpen, [moreAnchorRef], () => actions.setUi({ menu: null }));
 
   return (
     <div className="ws-col">
@@ -247,7 +250,7 @@ export function TabBar({ draft, locked }: { draft: Draft; locked: boolean }) {
           })}
         </div>
         {hidden.length > 0 && (
-          <span className="ws-menu-anchor">
+          <span className="ws-menu-anchor" ref={moreAnchorRef}>
             <button
               type="button"
               className="ws-tab ws-tab-more"
@@ -316,6 +319,8 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
   const table = draft.tables[at]!;
   const primary = drivingTableIndex(draft);
   const close = () => actions.setUi({ menu: null });
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  useClickOutside(open, [anchorRef], close);
   const item = (label: string, ws: string, onClick: () => void, disabled = false, tooltip?: string, danger = false, icon?: IconName, hint?: ReactNode) => (
     <Tooltip key={ws} content={tooltip}>
       <button
@@ -338,7 +343,7 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
   const mode = tableMode(table);
   const pagingTitle = !table.item ? 'Only a table with an item container can drive pagination' : primary === at ? 'This table already drives pagination' : !draft.pagination ? 'Mark a pagination target first' : 'Make this table drive the paginate block';
   return (
-    <span className="ws-menu-anchor">
+    <span className="ws-menu-anchor" ref={anchorRef}>
       <button
         type="button"
         className="ws-btn ws-btn-ghost ws-btn-sm"

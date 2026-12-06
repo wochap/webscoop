@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Draft, DraftCapture, NetworkEntry } from '@webscoop/core/page';
 import { copyText } from '../clipboard';
 import { Tooltip } from './tooltip';
+import { useClickOutside } from './use-click-outside';
 import {
   ago,
   frameHost,
@@ -144,6 +145,8 @@ function CaptureRow({ capture, index, urls, open }: { capture: DraftCapture; ind
   const toggle = () => actions.setUi({ openCaptures: open ? ui.openCaptures.filter((n) => n !== capture.name) : [...ui.openCaptures, capture.name] });
   const tone = urls.length > 0 ? 'ws-tone-ok' : capture.optional ? 'ws-tone-neutral' : 'ws-tone-warn';
   const close = () => actions.setUi({ menu: null });
+  const menuAnchorRef = useRef<HTMLSpanElement>(null);
+  useClickOutside(menuOpen, [menuAnchorRef], close);
   return (
     <div className="ws-col ws-capture" data-ws="capture-row" data-capture={capture.name}>
       <div className="ws-row">
@@ -159,7 +162,7 @@ function CaptureRow({ capture, index, urls, open }: { capture: DraftCapture; ind
         <button type="button" className={`ws-pill ${tone}`} onClick={toggle} data-ws="capture-badge" data-count={urls.length}>
           {matchLabel(urls.length, capture.optional || urls.length > 0)}
         </button>
-        <span className="ws-menu-anchor">
+        <span className="ws-menu-anchor" ref={menuAnchorRef}>
           <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`Capture ${capture.name} menu`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => actions.setUi({ menu: menuOpen ? null : menuId })} data-ws="capture-menu">
             <Icon name="dots-three" size={14} />
           </button>

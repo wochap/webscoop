@@ -131,10 +131,47 @@ describe('flows section', () => {
     expect(p.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'step', flow: 0, index: 0 }, mode: 'pick' });
   });
 
-  it('adds an agent step to a flow and opens its edit state', () => {
+  it('adds an agent step to a flow via one-click Agent button and adds any step kind via + Add step popover', () => {
     const p = renderPanel(baseState(withFlows([setup()])));
     fireEvent.click(p.q('flow-add-agent')!);
-    expect(p.sent.at(-1)).toEqual({ kind: 'draft.addAgentStep', flow: 0 });
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.addStep', step: { kind: 'agent' }, selection: null, flow: 0 });
+    expect(p.store.get().ui.editingStep).toEqual({ flow: 0, index: 1 });
+
+    fireEvent.click(p.q('flow-add-step')!);
+    const menu = p.q('flow-add-step-menu')!;
+    expect(menu).not.toBeNull();
+    for (const kind of ['click', 'fill', 'press', 'wait', 'download', 'await-user', 'agent']) {
+      expect(p.q(`flow-add-step-${kind}`)).not.toBeNull();
+    }
+    fireEvent.click(p.q('flow-add-step-wait')!);
+    expect(p.q('flow-add-step-menu')).toBeNull();
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.addStep', step: { kind: 'wait' }, selection: null, flow: 0 });
+  });
+
+  it('closes FlowMenu, FlowSwitcher, and + Add step popover on outside click and Escape', () => {
+    const p = renderPanel(baseState(withFlows([setup(), loginWall])));
+    // FlowMenu closes on outside mousedown
+    fireEvent.click(p.qa('flow-menu-toggle')[0]!);
+    expect(p.q('flow-menu')).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(p.q('flow-menu')).toBeNull();
+
+    // FlowSwitcher closes on outside mousedown
+    fireEvent.click(p.q('flows-into')!);
+    expect(p.q('flow-switcher')).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(p.q('flow-switcher')).toBeNull();
+
+    // + Add step popover closes on outside mousedown and Escape
+    fireEvent.click(p.q('flow-add-step')!);
+    expect(p.q('flow-add-step-menu')).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(p.q('flow-add-step-menu')).toBeNull();
+
+    fireEvent.click(p.q('flow-add-step')!);
+    expect(p.q('flow-add-step-menu')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(p.q('flow-add-step-menu')).toBeNull();
   });
 
   it('shows an agent step by its goal, hides the target editor, and edits goal, entry, turns, until, and save-as', () => {
@@ -311,6 +348,34 @@ describe('flows section', () => {
     fireEvent.change(timeout, { target: { value: '90' } });
     fireEvent.blur(timeout);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { timeoutMs: 90_000 } });
+    // await-user also exposes the optional toggle
+    fireEvent.click(p.q('step-optional')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { optional: true } });
+  });
+
+  it('shows universal timeout override (hidden on fixed-ms wait) and collapsed timeout badge', () => {
+    const p = renderPanel(
+      baseState(
+        withFlows([
+          setup([
+            step('click', { timeoutMs: 3000 }),
+            step('wait', { target: undefined, value: '1000', count: null }),
+            step('await-user', { until: 'disappears', timeoutMs: 120_000 }),
+          ]),
+        ]),
+      ),
+    );
+    expect(p.qa('step-timeout-badge').map((el) => el.textContent)).toEqual(['3s', '120s']);
+    // click step has timeout override input when expanded
+    fireEvent.click(p.qa('step-edit-toggle')[0]!);
+    expect((p.q('step-timeout') as HTMLInputElement).value).toBe('3');
+    fireEvent.click(p.q('step-timeout-clear')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { timeoutMs: null } });
+    // fixed-ms wait hides timeout override
+    fireEvent.click(p.qa('step-edit-toggle')[1]!);
+    expect(p.q('step-timeout-budget')).toBeNull();
+    expect(p.q('step-timeout')).toBeNull();
+    expect(p.q('step-optional')).not.toBeNull();
   });
 
   it('replays and removes a step, and replays a flow', () => {

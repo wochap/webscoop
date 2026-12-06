@@ -790,6 +790,7 @@ const FieldPatchSchema = z.object({
 
 const StepPatchSchema = z.object({
   kind: z.optional(z.enum(STEP_KINDS)),
+  target: z.optional(z.null()),
   value: z.optional(z.nullable(z.string())),
   until: z.optional(z.nullable(z.enum(STEP_UNTILS))),
   timeoutMs: z.optional(z.nullable(z.int().check(z.positive()))),
@@ -809,6 +810,7 @@ const NewStepSchema = z.object({
   kind: z.enum(STEP_KINDS),
   value: z.optional(z.string()),
   until: z.optional(z.enum(STEP_UNTILS)),
+  goal: z.optional(z.string()),
   optional: z.optional(z.boolean()),
   /**
    * A fill whose value goes into a variable: named from `name` (made unique),

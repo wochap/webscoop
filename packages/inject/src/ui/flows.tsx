@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, STEP_KINDS, popupClosedReason, templateVariables, type AgentSubmit, type Draft, type DraftFlow, type DraftStep, type StepPatch, type VarValue } from '@webscoop/core/page';
 import type { StepRef } from '../store';
 import { useActions, useSnapshot } from './context';
@@ -14,6 +14,7 @@ import { Textarea } from './textarea';
 import { Tooltip } from './tooltip';
 import { Kbd } from './shell';
 import { TargetEditor, sameRef } from './target-editor';
+import { useClickOutside } from './use-click-outside';
 
 type StepKind = DraftStep['kind'];
 
@@ -139,6 +140,13 @@ export function stepProvenance(steps: readonly DraftStep[], index: number): Step
   return { kind: 'linked', sourceId, sourceIndex, ...(source.goal ? { sourceGoal: source.goal } : {}), contiguous };
 }
 
+/** Compact human-readable duration for collapsed step timeout badges (e.g. `3s`, `1.5s`, `500ms`). */
+function formatTimeout(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  const s = ms / 1000;
+  return `${Number.isInteger(s) ? s : Number(s.toFixed(1))}s`;
+}
+
 /** The value line under a step row: the value, the await-user condition, and badges. */
 function StepMeta({
   step,
@@ -217,9 +225,20 @@ function StepMeta({
     );
   }
   if (step.target?.frame) parts.push(<FrameBadge key="frame" frame={step.target.frame} />);
+  if (step.timeoutMs !== undefined) {
+    const formatted = formatTimeout(step.timeoutMs);
+    parts.push(
+      <Tooltip key="timeout" content={`Step timeout: ${formatted}`}>
+        <span className="ws-timeout-badge" data-ws="step-timeout-badge">
+          <Icon name="timer" size={10} />
+          {formatted}
+        </span>
+      </Tooltip>,
+    );
+  }
   if (step.optional) {
     parts.push(
-      <Tooltip key="optional" content="Skipped when its element is missing">
+      <Tooltip key="optional" content={step.kind === 'wait' || step.kind === 'await-user' ? 'Skipped if wait times out' : 'Skipped when its element is missing'}>
         <span className="ws-tag" data-ws="step-optional-marker">
           optional
         </span>
@@ -325,17 +344,20 @@ function EditLine({ label, hint, danger = false, stack = false, children }: { la
   );
 }
 
-/** A timeout in seconds, or the guard budget when absent. */
+/** A timeout in seconds, or the run timeout / guard budget when absent. */
 function TimeoutLine({ step, update }: { step: DraftStep; update: (patch: StepPatch) => void }) {
+  const isAwaitUser = step.kind === 'await-user';
+  const defaultLabel = isAwaitUser ? 'guard budget' : 'run timeout';
+  const defaultOverride = isAwaitUser ? '300' : '5';
   const [text, setText] = useState(step.timeoutMs !== undefined ? String(step.timeoutMs / 1000) : '');
   useEffect(() => setText(step.timeoutMs !== undefined ? String(step.timeoutMs / 1000) : ''), [step.timeoutMs]);
   if (step.timeoutMs === undefined && text === '') {
     return (
       <EditLine label="timeout">
         <span className="ws-meta" data-ws="step-timeout-budget">
-          guard budget
+          {defaultLabel}
         </span>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => setText('300')} data-ws="step-timeout-override">
+        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm ws-timeout-override-btn" onClick={() => setText(defaultOverride)} data-ws="step-timeout-override">
           Override
         </button>
       </EditLine>
@@ -348,8 +370,8 @@ function TimeoutLine({ step, update }: { step: DraftStep; update: (patch: StepPa
   };
   return (
     <EditLine label="timeout">
-      <input className="ws-input ws-input-sm ws-mono-sm" inputMode="numeric" aria-label="Timeout in seconds" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} data-ws="step-timeout" />
-      <span className="ws-meta">seconds</span>
+      <input className="ws-input ws-input-sm ws-mono-sm ws-timeout-input" inputMode="numeric" aria-label="Timeout in seconds" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} data-ws="step-timeout" />
+      <span className="ws-meta">s</span>
       <button
         type="button"
         className="ws-btn ws-btn-ghost ws-btn-sm"
@@ -359,7 +381,7 @@ function TimeoutLine({ step, update }: { step: DraftStep; update: (patch: StepPa
         }}
         data-ws="step-timeout-clear"
       >
-        Use guard budget
+        Reset
       </button>
     </EditLine>
   );
@@ -560,13 +582,16 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
         </>
       )}
       {step.kind !== 'agent' && (
-      <EditLine label={step.kind === 'await-user' ? 'element' : 'target'}>
-        {step.target || step.kind === 'await-user' || step.kind === 'download' ? (
-          <TargetEditor targetRef={{ kind: 'step', ...at }} target={step.target} edit={host?.targetEdit ?? null} disabled={host ? repickBlocked(step, at, host) : null} testId="step-target-edit" />
-        ) : (
-          <span className="ws-meta">{targetSummary(step)}</span>
-        )}
-      </EditLine>
+        <EditLine label={step.kind === 'await-user' ? 'element' : 'target'}>
+          <TargetEditor
+            targetRef={{ kind: 'step', ...at }}
+            target={step.target}
+            edit={host?.targetEdit ?? null}
+            disabled={host ? repickBlocked(step, at, host) : null}
+            onClear={step.kind === 'wait' || step.kind === 'press' || step.kind === 'download' ? () => update({ target: null }) : undefined}
+            testId="step-target-edit"
+          />
+        </EditLine>
       )}
       {step.kind in VALUE_HINT && (step.kind !== 'agent' || step.until === 'download') && (
         <EditLine label="value" hint={step.kind === 'agent' ? AGENT_HINTS.value : undefined} stack>
@@ -582,19 +607,24 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           <FrameBadge frame={step.target.frame} />
         </EditLine>
       )}
-      {step.kind === 'await-user' ? (
-        <>
-          <TimeoutLine step={step} update={update} />
-          <span className="ws-meta ws-tone-warn-text">
-            {step.timeoutMs === undefined ? "Shares the run's guard budget. If it runs out, the run fails with reason paused." : 'Waits at most this long. Then the run fails with reason paused.'}
-          </span>
-        </>
-      ) : (
-        <EditLine label="optional" hint={step.kind === 'agent' ? AGENT_HINTS.optional : undefined}>
-          <Toggle on={step.optional} onChange={(optional) => update({ optional })} label="Optional" testId="step-optional" />
-          <span className="ws-meta">{step.kind === 'download' ? 'skip if no download starts' : step.kind === 'agent' ? 'skip if the goal is not reached' : 'skip if the target is missing'}</span>
-        </EditLine>
+      {!(step.kind === 'wait' && !step.target) && <TimeoutLine step={step} update={update} />}
+      {step.kind === 'await-user' && !step.optional && (
+        <span className="ws-meta ws-tone-warn-text">
+          {step.timeoutMs === undefined ? "Shares the run's guard budget. If it runs out, the run fails with reason paused." : 'Waits at most this long. Then the run fails with reason paused.'}
+        </span>
       )}
+      <EditLine label="optional" hint={step.kind === 'agent' ? AGENT_HINTS.optional : undefined}>
+        <Toggle on={step.optional} onChange={(optional) => update({ optional })} label="Optional" testId="step-optional" />
+        <span className="ws-meta">
+          {step.kind === 'wait' || step.kind === 'await-user'
+            ? 'skip if wait times out'
+            : step.kind === 'download'
+              ? 'skip if no download starts'
+              : step.kind === 'agent'
+                ? 'skip if the goal is not reached'
+                : 'skip if the target is missing'}
+        </span>
+      </EditLine>
       <EditLine label="disabled">
         <Toggle on={Boolean(step.disabled)} onChange={(disabled) => update({ disabled })} label="Disabled" testId="step-disabled" />
         <span className="ws-meta">skipped when the flow runs</span>
@@ -808,7 +838,7 @@ function TriggerEditor({ flow, index, picking }: { flow: DraftFlow; index: numbe
 }
 
 /** A flow's "…" menu: replay, rename, make reactive or called, duplicate, retries and recover for a reactive flow, delete. */
-function FlowMenu({ flow, index, onRename, onTrigger, onClose }: { flow: DraftFlow; index: number; onRename: () => void; onTrigger: () => void; onClose: () => void }) {
+function FlowMenu({ flow, index, onRename, onTrigger, onClose, menuRef }: { flow: DraftFlow; index: number; onRename: () => void; onTrigger: () => void; onClose: () => void; menuRef?: RefObject<HTMLDivElement | null> }) {
   const actions = useActions();
   const retries = flow.maxRetries ?? DEFAULT_MAX_RETRIES;
   const item = (label: string, testId: string, onClick: () => void, icon: IconName, danger = false) => (
@@ -827,7 +857,7 @@ function FlowMenu({ flow, index, onRename, onTrigger, onClose }: { flow: DraftFl
     </button>
   );
   return (
-    <div className="ws-menu ws-col" role="menu" data-ws="flow-menu">
+    <div className="ws-menu ws-col" ref={menuRef} role="menu" data-ws="flow-menu">
       {item('Replay flow', 'flow-menu-replay', () => void actions.send({ kind: 'draft.replayFlow', index }), 'play')}
       {item('Rename', 'flow-menu-rename', onRename, 'pencil-simple')}
       {flow.trigger ? item('Make called', 'flow-menu-called', () => void actions.send({ kind: 'draft.updateFlow', index, patch: { trigger: null } }), 'flow-arrow') : item('Make reactive…', 'flow-menu-reactive', onTrigger, 'lightning')}
@@ -916,6 +946,10 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
     },
   });
   const menuId = `flow-menu-${index}`;
+  const menuOpen = ui.menu === menuId;
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useClickOutside(menuOpen, [menuTriggerRef, menuRef], () => actions.setUi({ menu: null }));
   const picking = host?.pickTrigger === index;
   const edit = host?.targetEdit ?? null;
   const triggerEdit = edit !== null && sameRef(edit.ref, { kind: 'trigger', flow: index });
@@ -971,14 +1005,15 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
             <Icon name="play" size={11} />
           </button>
         </Tooltip>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`${flow.name} menu`} aria-expanded={ui.menu === menuId} onClick={() => actions.setUi({ menu: ui.menu === menuId ? null : menuId })} data-ws="flow-menu-toggle">
+        <button type="button" ref={menuTriggerRef} className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`${flow.name} menu`} aria-expanded={menuOpen} onClick={() => actions.setUi({ menu: menuOpen ? null : menuId })} data-ws="flow-menu-toggle">
           <Icon name="dots-three" size={12} />
         </button>
       </div>
-      {ui.menu === menuId && (
+      {menuOpen && (
         <FlowMenu
           flow={flow}
           index={index}
+          menuRef={menuRef}
           onRename={() => setRenaming(true)}
           onTrigger={() => {
             setTrigger(true);
@@ -1032,21 +1067,7 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
                 )}
               </button>
             )}
-            <button
-              type="button"
-              className="ws-add-agent-btn"
-              onClick={() => {
-                void actions.send({ kind: 'draft.addAgentStep', flow: index });
-                actions.setUi({ editingStep: { flow: index, index: flow.steps.length } });
-              }}
-              data-ws="flow-add-agent"
-            >
-              <Icon name="plus" size={11} />
-              <Icon name="sparkle" size={11} />
-              <span>Add agent step</span>
-              <span className="ws-spacer" />
-              <span className="ws-add-agent-hint">LLM goal</span>
-            </button>
+            <AddStepFooter flowIndex={index} stepCount={flow.steps.length} />
           </div>
         </div>
       )}
@@ -1054,12 +1075,85 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
   );
 }
 
+const MANUAL_CORE_KINDS: readonly { kind: StepKind; hint: string }[] = [
+  { kind: 'click', hint: 'Click an element' },
+  { kind: 'fill', hint: 'Type or select value' },
+  { kind: 'press', hint: 'Press a key' },
+  { kind: 'wait', hint: 'Delay, element, network' },
+  { kind: 'download', hint: 'Save a file download' },
+];
+
+const MANUAL_SPECIAL_KINDS: readonly { kind: StepKind; hint: string; tone: 'warn' | 'accent' }[] = [
+  { kind: 'await-user', hint: 'Pause for human', tone: 'warn' },
+  { kind: 'agent', hint: 'LLM goal', tone: 'accent' },
+];
+
+/** Compact split flow footer: `+ Add step ▾` upward popover listing all 7 kinds + one-click `Agent` button. */
+function AddStepFooter({ flowIndex, stepCount }: { flowIndex: number; stepCount: number }) {
+  const actions = useActions();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useClickOutside(open, [wrapRef], () => setOpen(false));
+
+  const add = (kind: StepKind) => {
+    setOpen(false);
+    void actions.send({ kind: 'draft.addStep', step: { kind }, selection: null, flow: flowIndex });
+    actions.setUi({ editingStep: { flow: flowIndex, index: stepCount }, focusedStep: { flow: flowIndex, index: stepCount } });
+  };
+
+  return (
+    <div className="ws-add-step-wrap" ref={wrapRef}>
+      <div className="ws-flow-footer-split">
+        <button
+          type="button"
+          className="ws-add-step-btn"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          data-ws="flow-add-step"
+        >
+          <Icon name="plus" size={11} />
+          <span>Add step</span>
+          <span className="ws-spacer" />
+          <Icon name={open ? 'caret-up' : 'caret-down'} size={9} />
+        </button>
+        <button type="button" className="ws-add-agent-pill" onClick={() => add('agent')} data-ws="flow-add-agent">
+          <Icon name="sparkle" size={11} />
+          <span>Agent</span>
+        </button>
+      </div>
+      {open && (
+        <div className="ws-menu ws-col ws-add-step-menu" role="menu" data-ws="flow-add-step-menu">
+          <div className="ws-add-step-header">Add step manually</div>
+          {MANUAL_CORE_KINDS.map(({ kind, hint }) => (
+            <button key={kind} type="button" className="ws-menu-item ws-add-step-item" role="menuitem" onClick={() => add(kind)} data-ws={`flow-add-step-${kind}`}>
+              <Icon name={KIND_ICON[kind]} size={13} className="ws-step-kind-icon" />
+              <span className="ws-mono-sm">{kind}</span>
+              <span className="ws-spacer" />
+              <span className="ws-menu-hint">{hint}</span>
+            </button>
+          ))}
+          <div className="ws-menu-sep" />
+          {MANUAL_SPECIAL_KINDS.map(({ kind, hint, tone }) => (
+            <button key={kind} type="button" className={`ws-menu-item ws-add-step-item ws-add-step-item-${tone}`} role="menuitem" onClick={() => add(kind)} data-ws={`flow-add-step-${kind}`}>
+              <Icon name={KIND_ICON[kind]} size={13} className="ws-step-kind-icon" />
+              <span className="ws-mono-sm">{kind}</span>
+              <span className="ws-spacer" />
+              <span className="ws-menu-hint">{hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The Alt+F switcher: every flow, under "called" then "reactive" labels, numbered 1 to 9, and a new flow to record into. */
-export function FlowSwitcher({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+export function FlowSwitcher({ draft, onClose, menuRef }: { draft: Draft; onClose: () => void; menuRef?: RefObject<HTMLDivElement | null> }) {
   const actions = useActions();
   const order = switcherOrder(draft);
   return (
-    <div className="ws-menu ws-col ws-switcher" role="menu" data-ws="flow-switcher">
+    <div className="ws-menu ws-col ws-switcher" ref={menuRef} role="menu" data-ws="flow-switcher">
       <span className="ws-meta">Record into</span>
       {order.map((index, n) => {
         const flow = draft.flows[index]!;
@@ -1149,10 +1243,13 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
   const called = draft.flows.map((f, i) => ({ f, i })).filter(({ f }) => !f.trigger);
   const reactive = draft.flows.map((f, i) => ({ f, i })).filter(({ f }) => f.trigger);
   const isCollapsed = collapsed && !ui.browsing;
+  const switcherTriggerRef = useRef<HTMLButtonElement>(null);
+  const switcherRef = useRef<HTMLDivElement>(null);
+  useClickOutside(ui.switcher, [switcherTriggerRef, switcherRef], () => actions.setUi({ switcher: false }));
   const headActions = isCollapsed ? null : (
     <>
       <Tooltip content="Choose the flow recording goes into" kbd="Alt+F">
-        <button type="button" className="ws-btn ws-btn-sm ws-flows-into" onClick={() => actions.setUi({ switcher: !ui.switcher })} aria-expanded={ui.switcher} data-ws="flows-into">
+        <button type="button" ref={switcherTriggerRef} className="ws-btn ws-btn-sm ws-flows-into" onClick={() => actions.setUi({ switcher: !ui.switcher })} aria-expanded={ui.switcher} data-ws="flows-into">
         <span className={`ws-active-dot${active ? ' ws-active-dot-on' : ''}`} />
         {active ? (
           <>
@@ -1187,7 +1284,7 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
       }
     >
       <div className="ws-col" data-browsing={ui.browsing}>
-        {ui.switcher && <FlowSwitcher draft={draft} onClose={() => actions.setUi({ switcher: false })} />}
+        {ui.switcher && <FlowSwitcher draft={draft} menuRef={switcherRef} onClose={() => actions.setUi({ switcher: false })} />}
         {draft.flows.length === 0 && (
           <div className="ws-col">
             <span className="ws-meta">No flows. Record the clicks and typing a page needs before its data shows; the first step creates a flow.</span>

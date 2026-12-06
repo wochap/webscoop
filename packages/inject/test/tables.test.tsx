@@ -249,6 +249,19 @@ describe('table tab bar', () => {
     }
     expect(clippedTabs({ left: 0, right: 100 }, [{ left: 0, right: 50 }, { left: 50, right: 120 }, { left: -10, right: 20 }])).toEqual([1, 2]);
   });
+
+  it('closes TableMenu on outside click and Escape', () => {
+    const p = renderPanel(baseState(threeLists()));
+    fireEvent.click(p.q('table-menu')!);
+    expect(p.q('table-menu-list')).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(p.q('table-menu-list')).toBeNull();
+
+    fireEvent.click(p.q('table-menu')!);
+    expect(p.q('table-menu-list')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(p.q('table-menu-list')).toBeNull();
+  });
 });
 
 describe('table errors', () => {
