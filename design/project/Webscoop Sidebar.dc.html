@@ -1919,6 +1919,855 @@
     </div>
   </div>
 </div>
+
+<!-- ========================================================================= -->
+<!-- SECTION V · MANUAL "ADD STEP" IN FLOW FOOTER + MENU CONSISTENCY           -->
+<!-- ========================================================================= -->
+<div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+  <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">V · Manual “Add step” in Flow footer</span>
+  <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Compact split footer pairs <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">+ Add step</span> (opens a 7-kind popover) with a one-click <span style="font-family:'JetBrains Mono',monospace;color:var(--color-accent-300)">+ Agent</span> shortcut, keeping the 400px sidebar uncrowded. All pop-up menus (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">FlowMenu</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">FlowSwitcher</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">TableMenu</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">TabBar</span> overflow, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">CaptureMenu</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">+ Add step</span>) and <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Dropdown</span> selects share this surface/border/shadow styling and close on outside click or <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Esc</span>.</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+  <!-- V1: Resting footer state (active + inactive flow) -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">V1</span> · Resting flow footer · active &amp; inactive flows</div>
+    <div data-screen-label="V1 Resting flow footer" style="width:400px;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <!-- Active flow card -->
+      <div style="display:flex;flex-direction:column;border-radius:7px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:0 6px 0 4px;min-width:0">
+          <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          <span aria-label="Active flow — recording goes here" style="flex:none;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:color-mix(in srgb,oklch(0.68 0.17 25) 18%,transparent)"><span style="width:7px;height:7px;border-radius:50%;background:oklch(0.68 0.17 25);box-shadow:0 0 6px oklch(0.68 0.17 25)"></span></span>
+          <span style="flex:none;font:500 12.5px/1 'JetBrains Mono',monospace;color:var(--color-text)">reach-report</span>
+          <span style="flex:none;font-size:11px;color:var(--color-neutral-600)">called</span>
+          <span style="flex:1"></span>
+          <span style="flex:none;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">2</span>
+          <button aria-label="Replay flow" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-play-circle" style="font-size:12px;flex:none"></i></button>
+          <button aria-label="Flow menu" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-dots-three" style="font-size:12px;flex:none"></i></button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:2px;padding:0 4px 6px">
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-textbox" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">fill</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="textbox|Period" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;padding-left:30px"><span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 10.5px/1 'JetBrains Mono',monospace">{period}</span></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-cursor-click" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">click</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="button|Search" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+          </div>
+          <!-- Active flow footer -->
+          <div style="display:flex;flex-direction:column;gap:5px;margin:4px 4px 0 4px">
+            <div style="display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:5px;border:1px dashed var(--color-accent-800);font-size:11px;color:var(--color-accent-300);cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 8%,transparent)">
+              <i class="ph ph-plus" style="font-size:11px;flex:none"></i>
+              <span>Browse <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:1px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">B</span> or pick to add steps here</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px">
+              <button style="flex:1;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;font:500 11px/1 var(--font-body);color:var(--color-neutral-300);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-100)">
+                <i class="ph ph-plus" style="font-size:11px;flex:none;color:var(--color-neutral-400)"></i>
+                <span>Add step</span>
+                <span style="flex:1"></span>
+                <i class="ph ph-caret-down" style="font-size:9px;flex:none;color:var(--color-neutral-500)"></i>
+              </button>
+              <button style="flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);font:500 11px/1 var(--font-body);color:var(--color-accent-300);cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb,var(--color-accent) 20%,var(--color-accent-900))">
+                <i class="ph ph-sparkle" style="font-size:11px;flex:none"></i>
+                <span>Agent</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inactive expanded flow card (no dashed Browse banner) -->
+      <div style="display:flex;flex-direction:column;border-radius:7px;border:1px solid var(--color-neutral-900);background:var(--color-bg)">
+        <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:0 6px 0 4px;min-width:0">
+          <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          <span aria-label="Make active" style="flex:none;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:50%"><span style="width:7px;height:7px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--color-neutral-600)"></span></span>
+          <span style="flex:none;font:500 12.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200)">open-detail-tab</span>
+          <span style="flex:none;font-size:11px;color:var(--color-neutral-600)">called</span>
+          <span style="flex:1"></span>
+          <span style="flex:none;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">0</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;padding:2px 8px 8px">
+          <div style="display:flex;align-items:center;gap:5px">
+            <button style="flex:1;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;font:500 11px/1 var(--font-body);color:var(--color-neutral-300);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-100)">
+              <i class="ph ph-plus" style="font-size:11px;flex:none;color:var(--color-neutral-400)"></i>
+              <span>Add step</span>
+              <span style="flex:1"></span>
+              <i class="ph ph-caret-down" style="font-size:9px;flex:none;color:var(--color-neutral-500)"></i>
+            </button>
+            <button style="flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);font:500 11px/1 var(--font-body);color:var(--color-accent-300);cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb,var(--color-accent) 20%,var(--color-accent-900))">
+              <i class="ph ph-sparkle" style="font-size:11px;flex:none"></i>
+              <span>Agent</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Resting footer keeps the same 2-row height on active flows and 1 row on inactive flows. <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">+ Add step</span> opens the 7-kind picker; <span style="font-family:'JetBrains Mono',monospace;color:var(--color-accent-300)">✦ Agent</span> stays one click away.</div>
+  </div>
+
+  <!-- V2: Open "+ Add step" popover menu -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">V2</span> · “+ Add step” popover open · all 7 step kinds</div>
+    <div data-screen-label="V2 Add step menu open" style="width:400px;height:368px;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);position:relative;overflow:hidden">
+      <!-- Dimmed step rows behind popover -->
+      <div style="position:absolute;top:8px;left:8px;right:8px;display:flex;flex-direction:column;border-radius:7px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg));bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:0 6px 0 4px;opacity:.45">
+          <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          <span style="flex:none;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:color-mix(in srgb,oklch(0.68 0.17 25) 18%,transparent)"><span style="width:7px;height:7px;border-radius:50%;background:oklch(0.68 0.17 25)"></span></span>
+          <span style="font:500 12.5px/1 'JetBrains Mono',monospace">reach-report</span>
+          <span style="font-size:11px;color:var(--color-neutral-600)">called</span>
+        </div>
+        <div style="flex:1"></div>
+        <!-- Footer buttons at bottom of card -->
+        <div style="display:flex;flex-direction:column;gap:5px;padding:0 8px 8px">
+          <div style="display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:5px;border:1px dashed var(--color-accent-800);font-size:11px;color:var(--color-accent-300);opacity:.45">
+            <i class="ph ph-plus" style="font-size:11px;flex:none"></i>
+            <span>Browse <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:1px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">B</span> or pick to add steps here</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px">
+            <button style="flex:1;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-neutral-900);font:500 11px/1 var(--font-body);color:var(--color-neutral-100);cursor:pointer">
+              <i class="ph ph-plus" style="font-size:11px;flex:none;color:var(--color-accent-300)"></i>
+              <span>Add step</span>
+              <span style="flex:1"></span>
+              <i class="ph ph-caret-up" style="font-size:9px;flex:none;color:var(--color-accent-300)"></i>
+            </button>
+            <button style="flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);font:500 11px/1 var(--font-body);color:var(--color-accent-300);cursor:pointer;white-space:nowrap;opacity:.6">
+              <i class="ph ph-sparkle" style="font-size:11px;flex:none"></i>
+              <span>Agent</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Popover menu opening upward above "+ Add step" -->
+      <div style="position:absolute;left:16px;bottom:46px;width:288px;z-index:10;padding:4px;display:flex;flex-direction:column;gap:1px;border-radius:7px;background:var(--color-surface);border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+        <div style="padding:4px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-neutral-500)">Add step manually</div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+          <i class="ph ph-cursor-click" style="font-size:13px;flex:none;color:var(--color-neutral-400)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">click</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-neutral-500)">Click an element</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+          <i class="ph ph-textbox" style="font-size:13px;flex:none;color:var(--color-neutral-400)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">fill</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-neutral-500)">Type or select value</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+          <i class="ph ph-keyboard" style="font-size:13px;flex:none;color:var(--color-neutral-400)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">press</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-neutral-500)">Press a key</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;background:var(--color-neutral-900);cursor:pointer">
+          <i class="ph ph-hourglass-medium" style="font-size:13px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">wait</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-neutral-400)">Delay, element, network</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+          <i class="ph ph-download-simple" style="font-size:13px;flex:none;color:var(--color-neutral-400)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">download</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-neutral-500)">Save a file download</span>
+        </div>
+        <div style="height:1px;margin:3px 4px;background:var(--color-neutral-800)"></div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.82 0.13 80) 10%,transparent)">
+          <i class="ph ph-hand-palm" style="font-size:13px;flex:none;color:oklch(0.84 0.12 80)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:oklch(0.84 0.12 80)">await-user</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-neutral-500)">Pause for human</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 12%,transparent)">
+          <i class="ph ph-sparkle" style="font-size:13px;flex:none;color:var(--color-accent-300)"></i>
+          <span style="font:500 12px/1 'JetBrains Mono',monospace;color:var(--color-accent-300)">agent</span>
+          <span style="flex:1"></span>
+          <span style="font-size:10.5px;color:var(--color-accent-400)">LLM goal</span>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Picking any kind appends a new step and opens its <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">StepEditor</span> inline. Menu flips upward near the bottom of the panel and dismisses on outside click or <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Esc</span>.</div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SECTION W · TARGETEDITOR IMPROVEMENTS (EMPTY STATE + CLEAR TARGET)        -->
+<!-- ========================================================================= -->
+<div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+  <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">W · TargetEditor improvements (empty state + clear target)</span>
+  <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Manually added steps and optional-target steps (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">wait</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">press</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">download</span>) start editable with <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">none yet</span> + <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">Pick</span> + <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">Edit selector</span>. Optional-target steps also expose a subtle <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">Clear</span> action when filled.</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+  <!-- W1: Empty target state -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">W1</span> · Empty target state · optional vs required step</div>
+    <div data-screen-label="W1 TargetEditor empty state" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <!-- Optional target: press step with no target -->
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">Optional target · press step (no target yet)</span>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+          <div style="display:flex;align-items:center;gap:4px;min-width:0">
+            <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+            <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">3</span>
+            <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+            <span style="font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">Enter</span>
+            <span style="flex:1"></span>
+            <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+            <button aria-label="Delete step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-x" style="font-size:12px"></i></button>
+          </div>
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+            <span style="padding-top:3px;color:var(--color-neutral-500)">key</span>
+            <div style="height:26px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">Enter</div>
+
+            <span style="padding-top:3px;color:var(--color-neutral-500)">target</span>
+            <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+              <div style="display:flex;align-items:center;gap:6px;min-height:20px">
+                <span style="display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg));font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">none yet</span>
+                <span style="font-size:10.5px;color:var(--color-neutral-600)">optional · uses focus</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">
+                <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-100)"><i class="ph ph-crosshair-simple" style="font-size:12px;flex:none"></i>Pick</button>
+                <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-100)"><i class="ph ph-brackets-angle" style="font-size:12px;flex:none"></i>Edit selector</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Required target: manually added click step with no target -->
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">Manually added click step · target required</span>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+            <span style="padding-top:3px;color:var(--color-neutral-500)">target</span>
+            <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+              <div style="display:flex;align-items:center;gap:6px;min-height:20px">
+                <span style="display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;border:1px dashed color-mix(in srgb,oklch(0.84 0.12 80) 45%,transparent);background:color-mix(in srgb,oklch(0.84 0.12 80) 7%,transparent);font:400 11px/1 'JetBrains Mono',monospace;color:oklch(0.84 0.12 80)">none yet</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">
+                <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 20%,var(--color-accent-900))"><i class="ph ph-crosshair-simple" style="font-size:12px;flex:none"></i>Pick</button>
+                <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-brackets-angle" style="font-size:12px;flex:none"></i>Edit selector</button>
+              </div>
+              <span style="font-size:10.5px;color:oklch(0.84 0.12 80)">Pick an element or type a selector before running.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Empty targets replace uneditable placeholder text with a dashed <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">none yet</span> pill plus <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Pick</span> and <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Edit selector</span>. Clicking <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Edit selector</span> opens the inline <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">SelectorInput</span> box immediately.</div>
+  </div>
+
+  <!-- W2: Filled target with Clear action on optional-target steps -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">W2</span> · Filled target · subtle “Clear” on optional-target steps</div>
+    <div data-screen-label="W2 TargetEditor clear target" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <!-- Optional target filled (download / press / wait) -->
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">Optional target filled · Clear reverts to non-target mode</span>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:8px 8px 10px 4px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+          <div style="display:flex;align-items:center;gap:4px;min-width:0">
+            <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+            <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">4</span>
+            <div style="flex:none;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-download-simple" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">download</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+            <span style="flex:1"></span>
+            <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+          </div>
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+            <span style="padding-top:2px;color:var(--color-neutral-500)">target</span>
+            <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+              <div style="min-width:0"><dc-import name="SelectorChip" strategy="role" value="button|Export CSV" level="page" stab="stable" hint-size="150px,20px"></dc-import></div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">
+                <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 7px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-crosshair-simple" style="font-size:12px;flex:none"></i>Re-pick</button>
+                <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 7px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-brackets-angle" style="font-size:12px;flex:none"></i>Edit selector</button>
+                <button aria-label="Clear target" style="display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-neutral-500);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent);color:oklch(0.8 0.1 25)"><i class="ph ph-x" style="font-size:11px;flex:none"></i>Clear</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--color-neutral-500)"><i class="ph ph-stack" style="font-size:11px;flex:none"></i><span>primary of 4 candidates</span><span style="flex:1"></span><a href="#" style="display:inline-flex;align-items:center;gap:3px;font-size:10.5px;text-decoration:none"><i class="ph ph-caret-down" style="font-size:9px"></i> candidates</a></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hover state preview of Clear button -->
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">Clear button hover state (destructive tint only on hover)</span>
+        <div style="display:flex;align-items:center;gap:5px;padding:8px;border-radius:6px;border:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+          <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 7px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap"><i class="ph ph-crosshair-simple" style="font-size:12px"></i>Re-pick</button>
+          <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 7px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap"><i class="ph ph-brackets-angle" style="font-size:12px"></i>Edit selector</button>
+          <button style="display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;padding:0 6px;border-radius:5px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 35%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent);color:oklch(0.8 0.1 25);font:500 11.5px/1 var(--font-body);white-space:nowrap"><i class="ph ph-x" style="font-size:11px"></i>Clear</button>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty"><span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Clear</span> only appears on optional-target steps (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">wait</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">press</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">download</span>). Required-target steps (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">click</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">fill</span>) keep only <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Re-pick</span> + <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Edit selector</span>.</div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SECTION X · EXTENDED WAIT STEP + UNIVERSAL TIMEOUT & OPTIONAL             -->
+<!-- ========================================================================= -->
+<div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+  <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">X · Extended <span style="font-family:'JetBrains Mono',monospace">wait</span> step, per-step <span style="font-family:'JetBrains Mono',monospace">timeout</span> &amp; <span style="font-family:'JetBrains Mono',monospace">optional</span></span>
+  <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">A <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">wait</span> step supports five modes via a compact <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">wait for</span> Dropdown: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">delay</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">appears</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">disappears</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">networkidle</span>, and <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">response</span>. Every step kind (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">click</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">fill</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">press</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">wait</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">download</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">await-user</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">agent</span>) includes an <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">optional</span> toggle and a per-step <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">timeout</span> override (hidden only on <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">wait · Delay (ms)</span>).</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+  <!-- X1: Collapsed StepRow summaries for all 5 wait modes -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">X1</span> · Collapsed <span style="font-family:'JetBrains Mono',monospace">wait</span> rows · all 5 modes + timeout badge</div>
+    <div data-screen-label="X1 Collapsed wait rows" style="width:400px;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;align-items:center;gap:6px;padding:4px 6px 2px">
+        <span style="font-size:11px;color:var(--color-neutral-500);font-weight:500">reach-report</span>
+        <span style="font-size:10.5px;color:var(--color-neutral-600)">· collapsed wait summaries</span>
+      </div>
+
+      <!-- 1. Delay (ms) -->
+      <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:1;min-width:0;display:inline-flex;align-items:center;gap:5px;padding:0 2px;overflow:hidden">
+            <span style="padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200)">1000ms</span>
+          </span>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+      </div>
+
+      <!-- 2. Element appears -->
+      <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">appears</span>
+          <span style="flex:none;color:var(--color-neutral-600)">·</span>
+          <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value=".results" level="page" stab="medium" hint-size="95px,20px"></dc-import></div>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+      </div>
+
+      <!-- 3. Element disappears (with custom 5s timeout + optional meta) -->
+      <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">3</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">disappears</span>
+          <span style="flex:none;color:var(--color-neutral-600)">·</span>
+          <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value=".spinner" level="page" stab="medium" hint-size="95px,20px"></dc-import></div>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;padding-left:30px;min-width:0;flex-wrap:wrap">
+          <span aria-label="Custom step timeout: 5 seconds" style="flex:none;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:3px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));color:var(--color-neutral-300);font:500 10px/1 'JetBrains Mono',monospace"><i class="ph ph-timer" style="font-size:10px;color:var(--color-neutral-400)"></i>5s</span>
+          <span style="flex:1"></span>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--color-neutral-300)"><span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-accent-700)"><span style="position:absolute;top:2px;left:12px;width:8px;height:8px;border-radius:50%;background:var(--color-accent-200)"></span></span>optional</span>
+        </div>
+      </div>
+
+      <!-- 4. Network idle -->
+      <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">4</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:1;min-width:0;display:inline-flex;align-items:center;gap:5px;padding:0 2px">
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200)"><i class="ph ph-globe" style="font-size:11px;color:var(--color-neutral-400)"></i>networkidle</span>
+          </span>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+      </div>
+
+      <!-- 5. Response URL (with custom 15s timeout badge) -->
+      <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">5</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">response</span>
+          <span style="flex:none;color:var(--color-neutral-600)">·</span>
+          <span style="flex:1;min-width:0;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 11px/1.2 'JetBrains Mono',monospace;color:var(--color-accent-200);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">/api/search</span>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;padding-left:30px;min-width:0;flex-wrap:wrap">
+          <span aria-label="Custom step timeout: 15 seconds" style="flex:none;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:3px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));color:var(--color-neutral-300);font:500 10px/1 'JetBrains Mono',monospace"><i class="ph ph-timer" style="font-size:10px;color:var(--color-neutral-400)"></i>15s</span>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Single-line summaries for all 5 modes. When a step has a custom timeout set, a subtle <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">⏱ 5s</span> pill appears in the collapsed meta row alongside <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">optional</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">popup</span>.</div>
+  </div>
+
+  <!-- X2: Expanded wait editor — delay & disappears -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">X2</span> · Expanded <span style="font-family:'JetBrains Mono',monospace">wait</span> editor · <span style="font-family:'JetBrains Mono',monospace">delay</span> &amp; <span style="font-family:'JetBrains Mono',monospace">disappears</span></div>
+    <div data-screen-label="X2 Wait editor delay and disappears" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <!-- Mode A: delay (no timeout row, keeps optional toggle) -->
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">1000ms</span>
+          <span style="flex:1"></span>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+          <button aria-label="Delete step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-x" style="font-size:12px"></i></button>
+        </div>
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:center;padding-left:24px;font-size:11.5px">
+          <span style="color:var(--color-neutral-500)">wait for</span>
+          <button style="height:26px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 var(--font-body);color:var(--color-text);cursor:pointer;text-align:left;min-width:0;white-space:nowrap">
+            <i class="ph ph-clock" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i>
+            <span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">Delay (ms)</span>
+            <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          </button>
+
+          <span style="color:var(--color-neutral-500)">duration</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="width:110px;height:26px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">
+              <span style="flex:1">1000</span>
+              <span style="font-size:10.5px;color:var(--color-neutral-500)">ms</span>
+            </div>
+            <span style="font-size:10.5px;color:var(--color-neutral-500)">fixed pause</span>
+          </div>
+
+          <span style="color:var(--color-neutral-500)">optional</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-neutral-800)"><span style="position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--color-neutral-500)"></span></span>
+            <span style="font-size:11px;color:var(--color-neutral-500)">skip if wait fails</span>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding-right:2px">
+          <button style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 12px/1 var(--font-body);cursor:pointer">Done<span style="font:500 10px/1 'JetBrains Mono',monospace;padding:2px 4px;border-radius:3px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-500)">Enter</span></button>
+        </div>
+      </div>
+
+      <!-- Mode B: disappears (with TargetEditor + Clear + default timeout row + optional) -->
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">3</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">disappears</span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+        </div>
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+          <span style="padding-top:5px;color:var(--color-neutral-500)">wait for</span>
+          <button style="height:26px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 var(--font-body);color:var(--color-text);cursor:pointer;text-align:left;min-width:0;white-space:nowrap">
+            <i class="ph ph-eye-slash" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i>
+            <span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">Element disappears</span>
+            <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          </button>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">target</span>
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <div style="min-width:0"><dc-import name="SelectorChip" strategy="css" value=".search-spinner" level="page" stab="medium" hint-size="140px,20px"></dc-import></div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">
+              <button style="display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 7px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-crosshair-simple" style="font-size:12px"></i>Re-pick</button>
+              <button style="display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 7px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="ph ph-brackets-angle" style="font-size:12px"></i>Edit selector</button>
+              <button style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-neutral-500);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:color-mix(in srgb,oklch(0.68 0.17 25) 12%,transparent);color:oklch(0.8 0.1 25)"><i class="ph ph-x" style="font-size:11px"></i>Clear</button>
+            </div>
+          </div>
+
+          <span style="padding-top:4px;color:var(--color-neutral-500)">window</span>
+          <div style="display:inline-flex;border-radius:5px;border:1px solid var(--color-neutral-800);overflow:hidden;font-size:11px;width:max-content">
+            <span style="padding:3px 8px;background:var(--color-accent-900);color:var(--color-accent-200);font-weight:500">same</span>
+            <span style="padding:3px 8px;border-left:1px solid var(--color-neutral-800);color:var(--color-neutral-400)">popup</span>
+          </div>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">timeout</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="font-size:11.5px;color:var(--color-neutral-200)">run timeout</span>
+            <button style="display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-accent-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900)">Override</button>
+          </div>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">optional</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-neutral-800)"><span style="position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--color-neutral-500)"></span></span>
+            <span style="font-size:11px;color:var(--color-neutral-500)">skip if wait times out</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">The <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">timeout</span> row is hidden only on <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Delay (ms)</span>. All other wait modes show <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">timeout</span> (defaulting to <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">run timeout</span> + <span style="font-family:'JetBrains Mono',monospace;color:var(--color-accent-300)">Override</span>) and <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">optional</span>.</div>
+  </div>
+
+  <!-- X3: Expanded wait editor — networkidle & response (+ overridden timeout) -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">X3</span> · Expanded <span style="font-family:'JetBrains Mono',monospace">wait</span> editor · <span style="font-family:'JetBrains Mono',monospace">networkidle</span> &amp; <span style="font-family:'JetBrains Mono',monospace">response</span></div>
+    <div data-screen-label="X3 Wait editor networkidle and response" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <!-- Mode C: networkidle (default timeout + optional) -->
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">4</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">networkidle</span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+        </div>
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+          <span style="padding-top:5px;color:var(--color-neutral-500)">wait for</span>
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <button style="height:26px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 var(--font-body);color:var(--color-text);cursor:pointer;text-align:left;min-width:0;white-space:nowrap">
+              <i class="ph ph-globe" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i>
+              <span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">Network idle</span>
+              <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+            </button>
+            <span style="font-size:11px;line-height:1.4;color:var(--color-neutral-500);text-wrap:pretty">Waits until network requests settle, up to the run timeout.</span>
+          </div>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">timeout</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="font-size:11.5px;color:var(--color-neutral-200)">run timeout</span>
+            <button style="display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-accent-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900)">Override</button>
+          </div>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">optional</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-neutral-800)"><span style="position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--color-neutral-500)"></span></span>
+            <span style="font-size:11px;color:var(--color-neutral-500)">skip if wait times out</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode D: response URL regex (overridden timeout + optional) -->
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">5</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">response</span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+        </div>
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+          <span style="padding-top:5px;color:var(--color-neutral-500)">wait for</span>
+          <button style="height:26px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 var(--font-body);color:var(--color-text);cursor:pointer;text-align:left;min-width:0;white-space:nowrap">
+            <i class="ph ph-brackets-curly" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i>
+            <span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">Response URL</span>
+            <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          </button>
+
+          <span style="padding-top:5px;color:var(--color-neutral-500)">pattern</span>
+          <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
+            <div style="height:26px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;border-radius:5px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">/api/search<span style="display:inline-block;width:1px;height:13px;background:var(--color-accent-300);margin-left:1px"></span></div>
+            <span style="font-size:10.5px;color:var(--color-neutral-500)">Regex matched against response URL (e.g. <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-400)">/api/search</span>)</span>
+          </div>
+
+          <span style="padding-top:5px;color:var(--color-neutral-500)">timeout</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <div style="width:92px;height:26px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">
+              <span style="flex:1">15</span>
+              <span style="font-size:10.5px;color:var(--color-neutral-500)">s</span>
+            </div>
+            <button style="display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-neutral-400);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">Reset</button>
+          </div>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">optional</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-neutral-800)"><span style="position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--color-neutral-500)"></span></span>
+            <span style="font-size:11px;color:var(--color-neutral-500)">skip if wait times out</span>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;padding-right:2px">
+          <button style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 12px/1 var(--font-body);cursor:pointer">Done<span style="font:500 10px/1 'JetBrains Mono',monospace;padding:2px 4px;border-radius:3px;border:1px solid var(--color-neutral-800);color:var(--color-neutral-500)">Enter</span></button>
+        </div>
+      </div>
+
+      <!-- Dropdown menu preview for wait-for modes -->
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span style="font-size:10.5px;color:var(--color-neutral-500)">wait for · Dropdown menu options</span>
+        <div style="padding:4px;display:flex;flex-direction:column;gap:1px;border-radius:7px;background:var(--color-surface);border:1px solid var(--color-neutral-800);box-shadow:var(--shadow-lg)">
+          <div style="display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:5px;font-size:11.5px;color:var(--color-neutral-200)"><i class="ph ph-clock" style="font-size:12px;color:var(--color-neutral-400)"></i><span>Delay (ms)</span><span style="flex:1"></span><span style="font-size:10px;color:var(--color-neutral-500)">fixed ms</span></div>
+          <div style="display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:5px;font-size:11.5px;color:var(--color-neutral-200)"><i class="ph ph-eye" style="font-size:12px;color:var(--color-neutral-400)"></i><span>Element appears</span><span style="flex:1"></span><span style="font-size:10px;color:var(--color-neutral-500)">visible</span></div>
+          <div style="display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:5px;background:var(--color-neutral-900);font-size:11.5px;color:var(--color-text)"><i class="ph ph-eye-slash" style="font-size:12px;color:var(--color-accent-300)"></i><span>Element disappears</span><span style="flex:1"></span><i class="ph ph-check" style="font-size:11px;color:var(--color-accent-300)"></i></div>
+          <div style="display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:5px;font-size:11.5px;color:var(--color-neutral-200)"><i class="ph ph-globe" style="font-size:12px;color:var(--color-neutral-400)"></i><span>Network idle</span><span style="flex:1"></span><span style="font-size:10px;color:var(--color-neutral-500)">no requests</span></div>
+          <div style="display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:5px;font-size:11.5px;color:var(--color-neutral-200)"><i class="ph ph-brackets-curly" style="font-size:12px;color:var(--color-neutral-400)"></i><span>Response URL</span><span style="flex:1"></span><span style="font-size:10px;color:var(--color-neutral-500)">regex</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- X4: Universal per-step timeout & optional across all step kinds -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">X4</span> · Per-step <span style="font-family:'JetBrains Mono',monospace">timeout</span> &amp; <span style="font-family:'JetBrains Mono',monospace">optional</span> · all step kinds</div>
+    <div data-screen-label="X4 TimeoutLine states and collapsed badges" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <!-- 1. TimeoutLine states -->
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">TimeoutLine states (shared across click, fill, press, wait, download, await-user, agent)</span>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:6px;border:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 25%,var(--color-bg))">
+          <!-- Default (standard step) -->
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:center;font-size:11.5px">
+            <span style="color:var(--color-neutral-500)">timeout</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span style="font-size:11.5px;color:var(--color-neutral-200)">run timeout</span>
+              <button style="display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-accent-300);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)">Override</button>
+              <span style="flex:1"></span>
+              <span style="font-size:10px;color:var(--color-neutral-600)">default</span>
+            </div>
+          </div>
+          <!-- Default (await-user) -->
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:center;font-size:11.5px">
+            <span style="color:var(--color-neutral-500)">timeout</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span style="font-size:11.5px;color:var(--color-neutral-200)">guard budget <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-400)">(10:00)</span></span>
+              <button style="display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-accent-300);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900)">Override</button>
+              <span style="flex:1"></span>
+              <span style="font-size:10px;color:oklch(0.84 0.12 80)">await-user</span>
+            </div>
+          </div>
+          <div style="height:1px;background:var(--color-neutral-900)"></div>
+          <!-- Overridden -->
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:center;font-size:11.5px">
+            <span style="color:var(--color-neutral-500)">timeout</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <div style="width:92px;height:26px;box-sizing:border-box;display:flex;align-items:center;padding:0 8px;border-radius:5px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">
+                <span style="flex:1">5</span>
+                <span style="font-size:10.5px;color:var(--color-neutral-500)">s</span>
+              </div>
+              <button style="display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-neutral-400);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">Reset</button>
+              <span style="flex:1"></span>
+              <span style="font-size:10px;color:var(--color-accent-300)">overridden</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. await-user now includes optional toggle -->
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">Universal optional toggle (including await-user)</span>
+        <div style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:6px;border:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 35%,transparent);background:color-mix(in srgb,oklch(0.82 0.13 80) 5%,var(--color-bg))">
+          <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:center;font-size:11.5px">
+            <span style="color:var(--color-neutral-500)">optional</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-accent-700)"><span style="position:absolute;top:2px;left:12px;width:8px;height:8px;border-radius:50%;background:var(--color-accent-200)"></span></span>
+              <span style="font-size:11px;color:var(--color-neutral-300)">skip if wait times out</span>
+            </div>
+          </div>
+          <div style="padding-left:64px;font-size:10.5px;color:var(--color-neutral-500)">Hints by kind: <span style="color:var(--color-neutral-300)">click/fill/press/download</span> → “skip if target is missing” · <span style="color:var(--color-neutral-300)">wait/await-user</span> → “skip if wait times out” · <span style="color:var(--color-neutral-300)">agent</span> → “skip if goal is not reached”.</div>
+        </div>
+      </div>
+
+      <!-- 3. Collapsed StepRow meta with timeout badge alongside popup & optional -->
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:11px;font-weight:500;color:var(--color-neutral-400)">Collapsed StepRow meta · custom timeout badge</span>
+        <div style="display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:6px;border:1px solid var(--color-neutral-900)">
+          <!-- click row with 5s timeout + optional -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-cursor-click" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">click</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="button|Accept cookies" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;padding-left:30px;min-width:0;flex-wrap:wrap">
+              <span style="flex:none;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:3px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));color:var(--color-neutral-300);font:500 10px/1 'JetBrains Mono',monospace"><i class="ph ph-timer" style="font-size:10px;color:var(--color-neutral-400)"></i>3s</span>
+              <span style="flex:1"></span>
+              <span style="flex:none;display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--color-neutral-300)"><span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-accent-700)"><span style="position:absolute;top:2px;left:12px;width:8px;height:8px;border-radius:50%;background:var(--color-accent-200)"></span></span>optional</span>
+            </div>
+          </div>
+
+          <!-- await-user row with popup + 120s timeout -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px;background:color-mix(in srgb,oklch(0.82 0.13 80) 7%,transparent);box-shadow:inset 2px 0 0 oklch(0.82 0.13 80)">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+              <div style="flex:none;width:96px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid color-mix(in srgb,oklch(0.82 0.13 80) 45%,transparent);font-size:11.5px;color:oklch(0.84 0.12 80);white-space:nowrap;overflow:hidden"><i class="ph ph-hand-palm" style="font-size:12px;flex:none;color:oklch(0.84 0.12 80)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">await-user</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="button|Log in" level="page" stab="stable" hint-size="95px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;padding-left:30px;min-width:0;flex-wrap:wrap">
+              <span style="flex:none;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:3px;border:1px solid color-mix(in srgb,oklch(0.74 0.09 235) 45%,transparent);background:color-mix(in srgb,oklch(0.74 0.09 235) 12%,transparent);color:oklch(0.86 0.06 235);font:500 10px/1 'JetBrains Mono',monospace"><i class="ph ph-app-window" style="font-size:10px"></i>popup</span>
+              <span style="flex:none;display:inline-flex;align-items:center;gap:3px;height:16px;padding:0 5px;border-radius:3px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));color:var(--color-neutral-300);font:500 10px/1 'JetBrains Mono',monospace"><i class="ph ph-timer" style="font-size:10px;color:var(--color-neutral-400)"></i>120s</span>
+              <span style="flex:1"></span>
+              <span style="flex:none;display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--color-neutral-300)"><span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-accent-700)"><span style="position:absolute;top:2px;left:12px;width:8px;height:8px;border-radius:50%;background:var(--color-accent-200)"></span></span>optional</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Custom timeouts surface as a compact <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">⏱ 3s</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">⏱ 120s</span> badge on collapsed rows so fast-fail optional steps (e.g. cookie banners) and long pauses are visible without expanding.</div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SECTION Y · AUTO-DETECTED LOADING STATE / SPINNER SUGGESTION CARD         -->
+<!-- ========================================================================= -->
+<div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+  <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">Y · Auto-detected loading state / spinner suggestion</span>
+  <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">When the DOM observer catches a fleeting spinner, loading overlay, or skeleton, a dismissible inline <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">SuggestionCard</span> appears right after the triggering step (or at the top of the flow if seen on initial page load).</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+  <!-- Y1: Single spinner detected after a recorded click step -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">Y1</span> · Loading state detected after click step</div>
+    <div data-screen-label="Y1 Spinner suggestion card" style="width:400px;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;flex-direction:column;border-radius:7px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:0 6px 0 4px;min-width:0">
+          <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          <span style="flex:none;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:color-mix(in srgb,oklch(0.68 0.17 25) 18%,transparent)"><span style="width:7px;height:7px;border-radius:50%;background:oklch(0.68 0.17 25);box-shadow:0 0 6px oklch(0.68 0.17 25)"></span></span>
+          <span style="flex:none;font:500 12.5px/1 'JetBrains Mono',monospace;color:var(--color-text)">reach-report</span>
+          <span style="flex:none;font-size:11px;color:var(--color-neutral-600)">called</span>
+          <span style="flex:1"></span>
+          <span style="flex:none;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">2</span>
+          <button aria-label="Replay flow" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-play-circle" style="font-size:12px"></i></button>
+          <button aria-label="Flow menu" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-dots-three" style="font-size:12px"></i></button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:3px;padding:0 4px 6px">
+          <!-- Step 1 -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-textbox" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">fill</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="textbox|Period" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;padding-left:30px"><span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 10.5px/1 'JetBrains Mono',monospace">{period}</span></div>
+          </div>
+
+          <!-- Step 2 (triggering click) -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-cursor-click" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">click</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="button|Search" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+          </div>
+
+          <!-- Inline Spinner SuggestionCard (matches repeated-list SuggestionCard) -->
+          <div style="margin:2px 4px 4px 20px;padding:9px 10px;display:flex;flex-direction:column;gap:8px;border-radius:7px;border:1px solid var(--color-accent-800);background:color-mix(in srgb,var(--color-accent) 7%,var(--color-bg))">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0">
+              <i class="ph ph-hourglass-medium" style="font-size:14px;flex:none;color:var(--color-accent-300)"></i>
+              <span style="font:500 12px/1.2 var(--font-heading);color:var(--color-text)">Loading state detected</span>
+              <span style="flex:none;padding:2px 5px;border-radius:4px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 10px/1 'JetBrains Mono',monospace">0.3s</span>
+              <span style="flex:1"></span>
+              <button aria-label="Dismiss suggestion" style="flex:none;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-x" style="font-size:11px"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;padding:5px 7px;border-radius:5px;background:color-mix(in srgb,var(--color-surface) 60%,var(--color-bg))">
+              <div style="min-width:0;flex:0 1 auto"><dc-import name="SelectorChip" strategy="css" value=".search-spinner" level="page" stab="medium" hint-size="135px,20px"></dc-import></div>
+              <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">disappeared</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent);background:transparent;color:var(--color-accent-200);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:color-mix(in srgb,var(--color-accent) 12%,transparent)"><i class="ph ph-plus" style="font-size:11px;flex:none"></i>Add wait (disappears)</button>
+              <button style="display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 7px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-neutral-400);font:500 11.5px/1 var(--font-body);cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-200)">Dismiss</button>
+            </div>
+          </div>
+
+          <!-- Footer -->
+          <div style="display:flex;flex-direction:column;gap:5px;margin:2px 4px 0 4px">
+            <div style="display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:5px;border:1px dashed var(--color-accent-800);font-size:11px;color:var(--color-accent-300)"><i class="ph ph-plus" style="font-size:11px;flex:none"></i><span>Browse <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:1px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">B</span> or pick to add steps here</span></div>
+            <div style="display:flex;align-items:center;gap:5px">
+              <button style="flex:1;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;font:500 11px/1 var(--font-body);color:var(--color-neutral-300)"><i class="ph ph-plus" style="font-size:11px;color:var(--color-neutral-400)"></i><span>Add step</span><span style="flex:1"></span><i class="ph ph-caret-down" style="font-size:9px;color:var(--color-neutral-500)"></i></button>
+              <button style="flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);font:500 11px/1 var(--font-body);color:var(--color-accent-300)"><i class="ph ph-sparkle" style="font-size:11px"></i><span>Agent</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Anchored directly under step 2 (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">click · button|Search</span>) that triggered it. If detected on initial page load before any step is recorded, the same card sits at the top of the active flow.</div>
+  </div>
+
+  <!-- Y2: Accepted state (wait step inserted right below triggering step) -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">Y2</span> · After accept · <span style="font-family:'JetBrains Mono',monospace">wait (disappears)</span> inserted inline</div>
+    <div data-screen-label="Y2 Spinner suggestion accepted" style="width:400px;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;flex-direction:column;border-radius:7px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <div style="display:flex;align-items:center;gap:6px;min-height:30px;padding:0 6px 0 4px;min-width:0">
+          <i class="ph ph-caret-down" style="font-size:10px;flex:none;color:var(--color-neutral-500)"></i>
+          <span style="flex:none;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:color-mix(in srgb,oklch(0.68 0.17 25) 18%,transparent)"><span style="width:7px;height:7px;border-radius:50%;background:oklch(0.68 0.17 25);box-shadow:0 0 6px oklch(0.68 0.17 25)"></span></span>
+          <span style="flex:none;font:500 12.5px/1 'JetBrains Mono',monospace;color:var(--color-text)">reach-report</span>
+          <span style="flex:none;font-size:11px;color:var(--color-neutral-600)">called</span>
+          <span style="flex:1"></span>
+          <span style="flex:none;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">3</span>
+          <button aria-label="Replay flow" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-play-circle" style="font-size:12px"></i></button>
+          <button aria-label="Flow menu" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-dots-three" style="font-size:12px"></i></button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:2px;padding:0 4px 6px">
+          <!-- Step 1 -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-textbox" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">fill</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="textbox|Period" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;padding-left:30px"><span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:3px;background:var(--color-accent-900);color:var(--color-accent-300);font:500 10.5px/1 'JetBrains Mono',monospace">{period}</span></div>
+          </div>
+
+          <!-- Step 2 -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-cursor-click" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">click</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="button|Search" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-500)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+          </div>
+
+          <!-- Newly inserted Step 3 (brief accent flash/highlight) -->
+          <div style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px;background:color-mix(in srgb,var(--color-accent) 9%,transparent);box-shadow:inset 2px 0 0 var(--color-accent)">
+            <div style="display:flex;align-items:center;gap:4px;min-width:0">
+              <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+              <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-accent-300);text-align:right">3</span>
+              <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-accent-700);font-size:11.5px;color:var(--color-neutral-100);white-space:nowrap;overflow:hidden"><i class="ph ph-hourglass-medium" style="font-size:12px;flex:none;color:var(--color-accent-300)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">wait</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-500)"></i></div>
+              <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300)">disappears</span>
+              <span style="flex:none;color:var(--color-neutral-600)">·</span>
+              <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="css" value=".search-spinner" level="page" stab="medium" hint-size="95px,20px"></dc-import></div>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-play" style="font-size:12px"></i></button>
+              <button style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--color-neutral-400)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+            </div>
+          </div>
+
+          <!-- Footer -->
+          <div style="display:flex;flex-direction:column;gap:5px;margin:4px 4px 0 4px">
+            <div style="display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:5px;border:1px dashed var(--color-accent-800);font-size:11px;color:var(--color-accent-300)"><i class="ph ph-plus" style="font-size:11px;flex:none"></i><span>Browse <span style="font:500 10px/1 'JetBrains Mono',monospace;padding:1px 4px;border-radius:3px;border:1px solid var(--color-accent-800);color:var(--color-accent-400)">B</span> or pick to add steps here</span></div>
+            <div style="display:flex;align-items:center;gap:5px">
+              <button style="flex:1;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;font:500 11px/1 var(--font-body);color:var(--color-neutral-300)"><i class="ph ph-plus" style="font-size:11px;color:var(--color-neutral-400)"></i><span>Add step</span><span style="flex:1"></span><i class="ph ph-caret-down" style="font-size:9px;color:var(--color-neutral-500)"></i></button>
+              <button style="flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);font:500 11px/1 var(--font-body);color:var(--color-accent-300)"><i class="ph ph-sparkle" style="font-size:11px"></i><span>Agent</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dismissed note -->
+      <div style="display:flex;align-items:center;gap:7px;padding:6px 9px;border-radius:6px;border:1px dashed var(--color-neutral-800);font-size:11px;color:var(--color-neutral-500)">
+        <i class="ph ph-info" style="font-size:13px;flex:none;color:var(--color-neutral-500)"></i>
+        <span>Clicking <span style="color:var(--color-neutral-300)">Dismiss</span> or <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">×</span> removes the card immediately without adding a step.</span>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Accepting inserts the <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">wait · disappears</span> step directly below step 2 with a brief accent highlight and removes the suggestion card.</div>
+  </div>
+</div>
 </section>
 </x-dc>
 <script type="text/x-dc" data-dc-script>
