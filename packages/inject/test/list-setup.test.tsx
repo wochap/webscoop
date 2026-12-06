@@ -207,13 +207,15 @@ describe('editing the confirmed item container in the panel', () => {
     expect(panel.sent).toEqual([{ kind: 'draft.editItem' }]);
   });
 
-  it('shows a zero-match notice and no Edit when the item container matches nothing', async () => {
+  it('shows a zero-match notice and still offers Edit when the item container matches nothing', async () => {
     const { confirmed } = await confirmedState();
     const panel = renderPanel({ ...confirmed, draft: withTable(confirmed.draft, { item: { ...confirmed.draft.tables[0]!.item!, count: 0, total: 0 } }) });
-    expect(panel.q('rows-edit')).toBeNull();
+    expect(panel.q('rows-edit')).not.toBeNull();
     expect(panel.q('rows-zero')!.textContent).toMatch(/matches nothing/);
     expect(panel.q('rows-remove')).not.toBeNull();
     expect(panel.q('rows')!.textContent).not.toMatch(/Change|Re-pick|Pick/);
+    fireEvent.click(panel.q('rows-edit')!);
+    expect(panel.sent).toEqual([{ kind: 'draft.editItem' }]);
   });
 
   it('offers no Remove once the list has a field', async () => {

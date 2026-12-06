@@ -129,7 +129,7 @@ export interface FakeDownload {
 /** One action a fake session performed, for assertions. */
 export interface FakeActionRecord {
   /** `files`: paths a file input or chooser received, joined by `:`; `check`: a toggle or radio set to `true` or `false`. */
-  kind: 'fill' | 'select' | 'press' | 'files' | 'check';
+  kind: 'fill' | 'select' | 'press' | 'files' | 'check' | 'scroll';
   target: string | null;
   value: string;
 }
@@ -517,8 +517,9 @@ export class FakeSession implements Session {
     this.react('select', node, value);
   }
 
-  async scrollToBottom(): Promise<void> {
+  async scrollToBottom(ref?: ElementRef): Promise<void> {
     this.assertOpen();
+    this.browser.actions.push({ kind: 'scroll', target: ref ? ref.description : null, value: 'bottom' });
     this.grow('scroll');
   }
 

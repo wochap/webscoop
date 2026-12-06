@@ -37,6 +37,7 @@ export interface HumanTarget extends Measurable {
   inputValue(): Promise<string>;
   press(key: string): Promise<void>;
   selectOption(options: { value: string }[]): Promise<unknown>;
+  evaluate?<R>(fn: (el: Element) => R): Promise<R>;
 }
 
 export interface HoverOptions {
@@ -296,9 +297,35 @@ export class Humanizer {
     await target.selectOption(values.map((value) => ({ value })));
   }
 
-  /** Wheel down to the bottom in uneven steps; at the step cap, jump like plain mode. */
-  async scroll(): Promise<void> {
+  /** Wheel down to the bottom in uneven steps (inside `target` when given, else `window`); at the step cap, jump like plain mode. */
+  async scroll(target?: HumanTarget): Promise<void> {
     await this.think();
+    if (target && target.evaluate) {
+      await target.scrollIntoViewIfNeeded();
+      const metrics = () =>
+        target.evaluate!((el: Element) => ({ y: el.scrollTop, view: el.clientHeight, height: el.scrollHeight }));
+      let m = await metrics();
+      const cap = Math.max(20, Math.ceil(m.height / 200));
+      const box = await target.boundingBox();
+      if (box) {
+        await this.moveTo({
+          x: box.x + this.uniform(box.width * 0.25, box.width * 0.75),
+          y: box.y + this.uniform(box.height * 0.25, box.height * 0.75),
+        });
+      }
+      for (let i = 0; i < cap; i++) {
+        if (m.y + m.view >= m.height - 2) return;
+        await this.page.mouse.wheel(0, this.delay(WHEEL));
+        await this.sleep(this.random() < 0.1 ? this.uniform(600, 1500) : this.uniform(80, 400));
+        m = await metrics();
+      }
+      if (m.y + m.view < m.height - 2) {
+        await target.evaluate!((el: Element) => {
+          el.scrollTop = el.scrollHeight;
+        });
+      }
+      return;
+    }
     const metrics = () =>
       this.page.evaluate(() => ({ y: window.scrollY, view: window.innerHeight, height: document.documentElement.scrollHeight }));
     let m = await metrics();

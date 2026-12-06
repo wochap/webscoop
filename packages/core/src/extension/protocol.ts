@@ -70,7 +70,7 @@ export type ExtensionRpcOp =
   | { method: 'click'; scope: ExtensionScope; boundOrigin: string; domRefId: string; visual?: boolean; label?: string }
   | { method: 'fill'; scope: ExtensionScope; boundOrigin: string; domRefId: string; value: string; visual?: boolean; label?: string }
   | { method: 'press'; scope: ExtensionScope; boundOrigin: string; key: string; domRefId?: string; visual?: boolean; label?: string }
-  | { method: 'scroll'; boundOrigin: string; direction: 'down' | 'up' | 'bottom' }
+  | { method: 'scroll'; boundOrigin: string; direction: 'down' | 'up' | 'bottom'; domRefId?: string }
   | { method: 'wait'; scope: ExtensionScope; boundOrigin: string; text?: string; url?: string; ms?: number; timeoutMs?: number }
   | { method: 'pageInfo'; boundOrigin: string }
   | { method: 'pageText'; scope: ExtensionScope; boundOrigin: string }

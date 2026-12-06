@@ -668,16 +668,14 @@ export function ItemSummary({ item, nestedItems = 0 }: { item: DraftItem; nested
 }
 
 /** Edit, and Remove while the table has no fields, for the confirmed item container, in the Rows section header. */
-export function ItemActions({ item, locked }: { item: DraftItem; locked: boolean }) {
+export function ItemActions({ locked }: { locked: boolean }) {
   const actions = useActions();
   return (
     <>
-      {item.count !== null && item.count > 0 && (
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void actions.send({ kind: 'draft.editItem' })} data-ws="rows-edit">
-          <Icon name="pencil-simple" size={12} />
-          Edit
-        </button>
-      )}
+      <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void actions.send({ kind: 'draft.editItem' })} data-ws="rows-edit">
+        <Icon name="pencil-simple" size={12} />
+        Edit
+      </button>
       {!locked && (
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={() => void actions.send({ kind: 'draft.clearItem' })} data-ws="rows-remove">
           <Icon name="trash" size={12} />

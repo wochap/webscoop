@@ -124,9 +124,11 @@ export function createStrategy(
         url,
         first,
         async next(ctx) {
+          const ref = pagination.target ? await ctx.target() : undefined;
+          if (pagination.target && !ref) return TARGET_MISSING;
           const before = await ctx.count();
           ctx.advancing();
-          await ctx.session.scrollToBottom();
+          await ctx.session.scrollToBottom(ref ?? undefined);
           return (await waitForGrowth(ctx, before)) ? { kind: 'grown', from: before } : { kind: 'stop', reason: 'no-growth' };
         },
       };

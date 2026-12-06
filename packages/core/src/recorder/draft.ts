@@ -1226,9 +1226,17 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
     }
     case 'updatePagination': {
       if (!draft.pagination) return draft;
-      const { table: driving, ...patch } = action.patch;
-      const { table: _t, ...settings } = draft.pagination;
-      next = { ...draft, pagination: { ...settings, ...patch, ...(driving === null ? {} : driving !== undefined ? { table: driving } : draft.pagination.table ? { table: draft.pagination.table } : {}) } };
+      const { table: driving, target: targetPatch, ...patch } = action.patch;
+      const { table: _t, target: existingTarget, ...settings } = draft.pagination;
+      next = {
+        ...draft,
+        pagination: {
+          ...settings,
+          ...patch,
+          ...(targetPatch === null ? {} : existingTarget ? { target: existingTarget } : {}),
+          ...(driving === null ? {} : driving !== undefined ? { table: driving } : draft.pagination.table ? { table: draft.pagination.table } : {}),
+        },
+      };
       break;
     }
     case 'addFlow': {

@@ -316,6 +316,42 @@ describe.skipIf(!hasDisplay).each(drivers)('PlaywrightBrowser (integration, %s)'
     expect(settled.url).toBe(`${playground.url}/catalog?paginate=scroll&tier=0`);
   });
 
+  it('scrolls a specific overflow container element to the bottom and triggers its scroll listener', async () => {
+    const page = (session as unknown as { page: import('playwright').Page }).page;
+    await page.setContent(`<!doctype html>
+      <html>
+        <body style="margin:0;height:400px;">
+          <div id="feed" style="height:120px;overflow-y:auto;">
+            <div class="row" style="height:80px;">Row 1</div>
+            <div class="row" style="height:80px;">Row 2</div>
+            <div class="row" style="height:80px;">Row 3</div>
+          </div>
+          <script>
+            const feed = document.getElementById('feed');
+            let loaded = false;
+            feed.addEventListener('scroll', () => {
+              if (!loaded && feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 2) {
+                loaded = true;
+                for (let i = 4; i <= 6; i++) {
+                  const d = document.createElement('div');
+                  d.className = 'row';
+                  d.style.height = '80px';
+                  d.textContent = 'Row ' + i;
+                  feed.appendChild(d);
+                }
+              }
+            });
+          </script>
+        </body>
+      </html>`);
+    const rows = () => session.resolve(c('css', '.row'));
+    expect(await rows()).toHaveLength(3);
+    const [feed] = await session.resolve(c('css', '#feed'));
+    await session.scrollToBottom(feed!);
+    await expect.poll(async () => (await rows()).length).toBe(6);
+    expect(await page.evaluate(() => document.getElementById('feed')!.scrollTop)).toBeGreaterThan(0);
+  });
+
   it('fills the playground search form and submits it with Enter', async () => {
     const url = `${playground.url}/catalog?gate=search&tier=0`;
     await session.goto(url, { timeoutMs: 10_000 });

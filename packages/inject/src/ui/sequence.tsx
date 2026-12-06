@@ -68,8 +68,19 @@ function PaginateSettings({ draft, pagination }: { draft: Draft; pagination: Dra
       </div>
       <div className="ws-edit-line">
         <span className="ws-edit-label">target</span>
-        <span className="ws-row ws-spacer" data-ws="paginate-target">
-          {pagination.target ? <TargetEditor targetRef={{ kind: 'pagination' }} target={pagination.target} edit={snap.host?.targetEdit ?? null} testId="paginate-target-edit" /> : <span className="ws-meta">{pagination.kind === 'scroll' ? 'none: the page loads more while scrolling' : 'none: pick a next link or load more button'}</span>}
+        <span className="ws-col ws-spacer" data-ws="paginate-target">
+          <TargetEditor
+            targetRef={{ kind: 'pagination' }}
+            target={pagination.target}
+            edit={snap.host?.targetEdit ?? null}
+            onClear={pagination.kind === 'scroll' ? () => update({ target: null }) : undefined}
+            testId="paginate-target-edit"
+          />
+          {!pagination.target && (
+            <span className="ws-meta">
+              {pagination.kind === 'scroll' ? 'scrolls window by default' : 'pick a next link or load more button'}
+            </span>
+          )}
         </span>
       </div>
       {pagination.kind === 'url' && pagination.param && (

@@ -228,7 +228,7 @@ describe('PlaywrightSession with humanized input', () => {
       click: async () => void calls.push('h.click'),
       type: async (_t: unknown, v: string) => void calls.push(`h.type:${v}`),
       press: async (k: string) => void calls.push(`h.press:${k}`),
-      scroll: async () => void calls.push('h.scroll'),
+      scroll: async (target?: unknown) => void calls.push(target ? 'h.scroll:target' : 'h.scroll'),
     };
     const s = new PlaywrightSession({} as never, page as never, 'playwright', humanize ? (humanizer as never) : undefined);
     const ref = { locator, description: 'x' } as never;
@@ -251,7 +251,8 @@ describe('PlaywrightSession with humanized input', () => {
     await s.fill(ref, 'a');
     await s.press('Enter', ref);
     await s.scrollToBottom();
-    expect(calls).toEqual(['h.click', 'h.type:a', 'h.press:Enter', 'h.scroll']);
+    await s.scrollToBottom(ref);
+    expect(calls).toEqual(['h.click', 'h.type:a', 'h.press:Enter', 'h.scroll', 'h.scroll:target']);
   });
 });
 

@@ -138,6 +138,7 @@ describe('protocol', () => {
     { kind: 'draft.markPagination' },
     { kind: 'paginate.update', patch: { limit: 3, stopRules: ['no-new-items'], table: 'items' } },
     { kind: 'paginate.update', patch: { table: null } },
+    { kind: 'paginate.update', patch: { target: null } },
     { kind: 'draft.clearPagination' },
     { kind: 'sequence.move', from: [0], to: [1, 0] },
     { kind: 'sequence.customize' },

@@ -319,6 +319,33 @@ describe('more and scroll strategies', () => {
     expect(titles(r.rows)).toEqual(range(1, 24));
     expect(r.report).toMatchObject({ pageCount: 3, stopReason: 'no-growth' });
     expect(log.of('page.advanced').map((e) => e.page)).toEqual([2, 3, 4]);
+    expect(browser.actions.filter((a) => a.kind === 'scroll').every((a) => a.target === null)).toBe(true);
+  });
+
+  it('scrolls a configured scroll container target when present', async () => {
+    const draw = (count: number) => listPage(products(1, count));
+    const browser = new FakeBrowser({ [BASE]: { dom: draw(8), render: draw, scroll: [16] } });
+    const recipe = pagedRecipe({ kind: 'scroll', target: { selectors: [css('main > ul')] }, limit: 'all' }, { url: BASE, vars: [] });
+    const { result } = run(recipe, browser, { timeoutMs: 50 });
+    const r = await result;
+    expect(r.ok).toBe(true);
+    expect(titles(r.rows)).toEqual(range(1, 16));
+    expect(r.report).toMatchObject({ pageCount: 2, stopReason: 'no-growth' });
+    const scrolls = browser.actions.filter((a) => a.kind === 'scroll');
+    expect(scrolls.length).toBe(2);
+    expect(scrolls.every((a) => a.target !== null)).toBe(true);
+  });
+
+  it('stops with target-missing when a configured scroll container target cannot be resolved', async () => {
+    const draw = (count: number) => listPage(products(1, count));
+    const browser = new FakeBrowser({ [BASE]: { dom: draw(8), render: draw, scroll: [16] } });
+    const recipe = pagedRecipe({ kind: 'scroll', target: { selectors: [css('.missing-feed')] }, limit: 'all' }, { url: BASE, vars: [] });
+    const { result } = run(recipe, browser, { timeoutMs: 50 });
+    const r = await result;
+    expect(r.ok).toBe(true);
+    expect(titles(r.rows)).toEqual(range(1, 8));
+    expect(r.report).toMatchObject({ pageCount: 1, stopReason: 'target-missing' });
+    expect(browser.actions.filter((a) => a.kind === 'scroll')).toEqual([]);
   });
 });
 

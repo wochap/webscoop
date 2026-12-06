@@ -199,11 +199,13 @@ export class RemoteExtensionSession implements InteractiveSession {
     });
   }
 
-  async scrollToBottom(): Promise<void> {
+  async scrollToBottom(ref?: ElementRef): Promise<void> {
+    const domRefId = ref ? this.domRefIdOf(ref) : undefined;
     await this.ctx.callRpc({
       method: 'scroll',
       boundOrigin: this.ctx.getOrigin(),
       direction: 'bottom',
+      ...(domRefId ? { domRefId } : {}),
     });
   }
 

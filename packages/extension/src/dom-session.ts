@@ -535,6 +535,17 @@ export class ContentDomSession {
       }
 
       case 'scroll': {
+        if (op.domRefId) {
+          const el = this.lookupElement(op.domRefId);
+          if (op.direction === 'bottom') {
+            el.scrollTop = el.scrollHeight;
+          } else if (op.direction === 'down') {
+            el.scrollTop += Math.max(el.clientHeight || 600, 300);
+          } else {
+            el.scrollTop -= Math.max(el.clientHeight || 600, 300);
+          }
+          return undefined;
+        }
         const win = this.doc.defaultView;
         if (win) {
           if (op.direction === 'bottom') {

@@ -468,7 +468,7 @@ export function ScoopRoot() {
                   <TableHeader draft={draft} locked={locked} />
                   {table.item && (
                     <>
-                      <Section id="rows" title="Rows" count={table.item.count ?? null} countStyle="plain" countDetail="on this page" className="ws-subsec ws-subsec-rows" actions={<ItemActions item={table.item} locked={table.fields.length > 0} />}>
+                      <Section id="rows" title="Rows" count={table.item.count ?? null} countStyle="plain" countDetail="on this page" className="ws-subsec ws-subsec-rows" actions={<ItemActions locked={table.fields.length > 0} />}>
                         <ItemSummary item={table.item} nestedItems={ui.nestedItems} />
                       </Section>
                       <div className="ws-inset-rule" />

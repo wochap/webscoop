@@ -185,6 +185,26 @@ describe('target editor', () => {
     const q = renderPanel({ ...baseState(draft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: true } } }, { paginateOpen: true });
     fireEvent.click(q.q('paginate-target-edit-type')!);
     expect(q.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'pagination' }, mode: 'type' });
+    expect(q.q('paginate-target-edit-clear')).toBeNull();
+  });
+
+  it('renders optional TargetEditor with Clear on scroll pagination and window fallback hint when empty', () => {
+    const filledDraft = withFlows([], { pagination: { kind: 'scroll', target: tab, limit: 'all', stopRules: [], delayMs: 0 } });
+    const p = renderPanel({ ...baseState(filledDraft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: true } } }, { paginateOpen: true });
+    const clear = p.q('paginate-target-edit-clear')!;
+    expect(clear).not.toBeNull();
+    fireEvent.click(clear);
+    expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { target: null } });
+    p.unmount();
+
+    const emptyDraft = withFlows([], { pagination: { kind: 'scroll', limit: 'all', stopRules: [], delayMs: 0 } });
+    const q = renderPanel({ ...baseState(emptyDraft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: true } } }, { paginateOpen: true });
+    expect(q.q('paginate-target-edit-chip')!.textContent).toBe('none yet');
+    expect(q.q('paginate-target-edit-repick')!.textContent).toContain('Pick');
+    expect(q.q('paginate-target-edit-clear')).toBeNull();
+    expect(q.q('paginate-target')!.textContent).toContain('scrolls window by default');
+    fireEvent.click(q.q('paginate-target-edit-repick')!);
+    expect(q.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'pagination' }, mode: 'pick' });
   });
 
   it('renders empty TargetEditor (none yet + Pick + Edit selector) on targetless wait and click steps', () => {

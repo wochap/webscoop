@@ -201,6 +201,34 @@ describe('ContentDomSession scope pruning and DOM execution', () => {
     expect(keyPressed).toBe('Enter');
   });
 
+  it('scrolls a targeted element to its bottom when domRefId is passed', async () => {
+    const { doc, session } = createDom(`<!doctype html>
+      <html>
+        <body>
+          <div id="feed"><p>Item 1</p></div>
+        </body>
+      </html>`);
+    const feed = doc.getElementById('feed')!;
+    Object.defineProperty(feed, 'scrollHeight', { value: 900, configurable: true });
+    Object.defineProperty(feed, 'clientHeight', { value: 200, configurable: true });
+    feed.scrollTop = 0;
+
+    const refs = (await session.execute({
+      method: 'resolve',
+      scope: { kind: 'all' },
+      boundOrigin: ORIGIN,
+      candidate: { strategy: 'css', value: '#feed', stability: 'stable' },
+    })) as ExtensionResolvedRef[];
+
+    await session.execute({
+      method: 'scroll',
+      boundOrigin: ORIGIN,
+      direction: 'bottom',
+      domRefId: refs[0]!.domRefId,
+    });
+    expect(feed.scrollTop).toBe(900);
+  });
+
   it('mounts zero visuals when visual: false and exactly one flash/ripple when visual: true', async () => {
     const { dom, doc, session } = createDom(`<!doctype html>
       <html>

@@ -207,16 +207,31 @@ describe('editing the confirmed item container', () => {
     expect(proposal(t).fieldPreview).toEqual([]);
   });
 
-  it('refuses when the item container matches nothing on the page', async () => {
+  it('reopens the edit setup with saved selectors when the item container matches nothing on the page', async () => {
     const t = await confirmed();
     const other = 'http://127.0.0.1:4777/about';
-    t.browser.setPage(other, h('html', {}, h('body', {}, h('p', {}, 'About us'))));
+    t.browser.setPage(other, h('html', {}, h('body', {}, h('div', { class: 'cards' }, h('article', { class: 'product-card' }, h('h2', { class: 'product-title' }, 'New item'))))));
     await t.session.goto(other, { timeoutMs: 1000 });
     await t.controller.recount();
     expect(t.controller.draft.tables[0]!.item!.count).toBe(0);
+
     await t.send({ kind: 'draft.editItem' });
-    expect(t.controller.state.error).toMatch(/matches nothing on this page/);
-    expect(t.controller.state.proposal).toBeNull();
+    expect(t.controller.state.error).toBeNull();
+    const p = proposal(t);
+    expect(p.origin).toBe('edit');
+    expect(p.proposed.count).toBe(0);
+    expect(p.proposed.selectors.length).toBeGreaterThan(0);
+    expect(p.within).not.toBeNull();
+    expect(p.within!.count).toBe(0);
+    expect(p.error).toMatchObject({ level: 'within' });
+
+    // Clearing the broken list parent re-resolves the saved item selector on the page and lets the user confirm while keeping fields.
+    await t.send({ kind: 'draft.setLevel', level: 'within', by: 'clear' });
+    expect(proposal(t).within).toBeNull();
+    expect(proposal(t).proposed.count).toBe(1);
+    await t.send({ kind: 'draft.confirmItems' });
+    expect(t.controller.draft.tables[0]!.item!.count).toBe(1);
+    expect(t.controller.draft.tables[0]!.fields.map((f) => f.name)).toEqual(['title', 'price']);
   });
 
   it('preserves a manually entered item and within selector on Edit and marks itemManual', async () => {

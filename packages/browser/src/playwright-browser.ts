@@ -672,9 +672,16 @@ export class PlaywrightSession implements InteractiveSession {
     else await this.page.keyboard.press(key);
   }
 
-  async scrollToBottom(): Promise<void> {
+  async scrollToBottom(ref?: ElementRef): Promise<void> {
     this.navigationsBefore = this.navigations;
-    if (this.humanizer) return this.humanizer.scroll();
+    const locator = ref ? (ref as PwRef).locator : undefined;
+    if (this.humanizer) return this.humanizer.scroll(locator);
+    if (locator) {
+      await locator.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      return;
+    }
     await this.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   }
 

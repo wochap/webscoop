@@ -2225,9 +2225,33 @@ export class RecorderController {
     if (this.isStaleProposal(activeOp)) return;
     const [containerNode] = containerRef ? await this.nodesFor([containerRef], root) : [];
     if (this.isStaleProposal(activeOp)) return;
-    if (!containerRef || !containerNode) throw new Error('the item container matches nothing on this page: remove it and pick again');
     const [withinNode] = parentRef ? await this.nodesFor([parentRef], root) : [];
     if (this.isStaleProposal(activeOp)) return;
+    if (!containerRef || !containerNode) {
+      this.proposal = {
+        container: null,
+        siblings: [],
+        all: [],
+        skipped: [],
+        within: withinNode ?? null,
+      };
+      this.node = null;
+      this.root = root;
+      this.origin = 'edit';
+      this.resetEdits();
+      this.edits = {
+        ...this.edits,
+        item: bare(item.selectors[0]!),
+        within: item.within?.[0] ? bare(item.within[0]) : null,
+        withinInferred: !!item.withinInferred && !!withinNode,
+      };
+      const error: ProposalView['error'] =
+        item.within?.length && !withinNode
+          ? { level: 'within', message: 'list parent matches nothing on this page' }
+          : { level: 'item', message: 'item container matches nothing on this page' };
+      await this.showProposal(error, activeOp, { previousCount: item.count, exclude: item.exclude });
+      return;
+    }
     const listRoot = withinNode ?? root.children.find((c): c is AnnotatedNode => c.type === 'element' && c.tag === 'body') ?? root;
 
     let seed: AnnotatedNode = containerNode;
@@ -2429,11 +2453,40 @@ export class RecorderController {
     if (this.isStaleProposal(op)) return;
     const items = this.edits.includeAll ? p.all : p.siblings;
     const parent = withinNode && withinRef ? { node: withinNode, ref: withinRef } : null;
+    const savedItem = this.origin === 'edit' ? this.table().item : null;
+    const emptyProposed: LevelView =
+      savedItem && this.edits.item
+        ? {
+            tag: savedItem.fingerprint?.tag ?? '',
+            label: savedItem.selectors[0]!.value,
+            path: [],
+            selectors: savedItem.selectors.map((s) => ({ ...s, count: 0 })),
+            primary: 0,
+            count: 0,
+            total: 0,
+            paths: [],
+            samples: [],
+          }
+        : EMPTY_LEVEL;
     const proposed = p.container
       ? await this.levelView({ node: p.container, items }, parent, this.edits.item, this.edits.itemTyped, p.count)
-      : { view: EMPTY_LEVEL, fellBack: false, manual: false };
+      : { view: emptyProposed, fellBack: false, manual: false };
     if (this.isStaleProposal(op)) return;
-    const withinView = withinNode ? await this.withinView(withinNode, this.edits.within) : null;
+    const emptyWithin: LevelView | null =
+      !this.edits.withinCleared && savedItem?.within?.length && this.edits.within
+        ? {
+            tag: savedItem.withinFingerprint?.tag ?? '',
+            label: savedItem.within[0]!.value,
+            path: [],
+            selectors: savedItem.within.map((s) => ({ ...s, count: 0 })),
+            primary: 0,
+            count: 0,
+            total: 0,
+            paths: [],
+            samples: [],
+          }
+        : null;
+    const withinView = withinNode ? await this.withinView(withinNode, this.edits.within) : emptyWithin;
     if (this.isStaleProposal(op)) return;
     let view: ProposalView = {
       within: withinView,
@@ -2775,9 +2828,29 @@ export class RecorderController {
       if (this.isStaleProposal(op) || !this.current.proposal) return;
       this.current = { ...this.current, proposal: { ...this.current.proposal, error: { level, message } } };
     };
+    /** When editing a 0-match list, try re-resolving the saved item selector under the new list parent (or page). */
+    const tryResolveSavedItem = async (withinNode: AnnotatedNode | null, saved: Candidate | null): Promise<void> => {
+      if (!saved || this.origin !== 'edit' || this.proposal?.container) return;
+      const withinRef = await this.refOf(withinNode);
+      if (this.isStaleProposal(op)) return;
+      let matched: ElementRef[];
+      try {
+        matched = await this.session.resolve(bare(saved), withinRef);
+      } catch {
+        return;
+      }
+      if (this.isStaleProposal(op) || matched.length === 0) return;
+      const scopeRoot = withinNode ?? root;
+      const sampleRefs = matched.length <= MAX_MAPPED_REFS ? matched : [...matched.slice(0, 3), matched[matched.length - 1]!];
+      const nodes = await this.nodesFor(sampleRefs, scopeRoot);
+      if (this.isStaleProposal(op) || nodes.length === 0) return;
+      this.proposal = { ...this.proposal!, container: nodes[0]!, siblings: nodes, all: nodes, skipped: [], count: matched.length };
+      this.edits = { ...this.edits, item: saved, itemTyped: false };
+    };
     /** A new list parent: items inferred again from the pick, else the item level kept. */
     const setWithin = (node: AnnotatedNode, typed: Candidate | null, name: string): string | null => {
       const held = p.container ?? pick;
+      const savedItem = !held && this.origin === 'edit' ? this.edits.item : null;
       if (!held) {
         this.proposal = { ...p, within: node };
       } else {
@@ -2786,12 +2859,14 @@ export class RecorderController {
         if (!next) return 'no items like the picked one inside that element';
         this.proposal = next;
       }
-      this.edits = { ...this.edits, within: typed, item: null, itemTyped: false, withinCleared: false, withinInferred: false };
+      this.edits = { ...this.edits, within: typed, item: savedItem, itemTyped: false, withinCleared: false, withinInferred: false };
       return null;
     };
     if (by === 'clear') {
       if (level === 'item') return refuse('the item container cannot be empty; cancel the list setup instead');
+      const savedItem = !p.container && this.origin === 'edit' ? this.edits.item : null;
       this.edits = { ...this.edits, within: null, withinCleared: true, withinInferred: false };
+      await tryResolveSavedItem(null, savedItem);
       return this.showProposal(null, op);
     }
     if (by === 'pick') {
@@ -2800,7 +2875,9 @@ export class RecorderController {
       if (level === 'within') {
         if (TOP.has(node.tag)) return refuse('outside the list: pick an element that holds the item');
         const why = setWithin(node, null, 'pick an element that holds the item');
-        return why ? refuse(why) : this.showProposal(null, op);
+        if (why) return refuse(why);
+        await tryResolveSavedItem(node, this.edits.item);
+        return this.showProposal(null, op);
       }
       const listRoot = this.proposalWithin() ?? body;
       if (TOP.has(node.tag) || node === listRoot || !isInside(node, listRoot)) return refuse('outside the list: pick an element inside the list parent');
@@ -2841,7 +2918,9 @@ export class RecorderController {
       if (!node) return refuse(`"${text}" matches an element that is not in the page snapshot`);
       if (TOP.has(node.tag)) return refuse('outside the list: the list parent must hold the item');
       const why = setWithin(node, candidate, pick ? 'the list parent must hold the selected element' : 'the list parent must hold the item');
-      return why ? refuse(why) : this.showProposal(null, op);
+      if (why) return refuse(why);
+      await tryResolveSavedItem(node, this.edits.item);
+      return this.showProposal(null, op);
     }
     const scopeRoot = within ?? root;
     let nodes: AnnotatedNode[];

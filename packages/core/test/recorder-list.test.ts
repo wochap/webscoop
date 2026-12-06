@@ -293,6 +293,22 @@ function newDraft(): Draft {
     });
     expect(t.controller.draft.pagination!.target!.selectors[0]).toMatchObject({ strategy: 'role', value: 'link|Next' });
   });
+
+  it('clears and re-sets an optional scroll container pagination target', async () => {
+    const dom = h('html', {}, h('body', {}, h('div', { id: 'feed' }, h('p', {}, 'item')), h('a', { class: 'next', href: '/catalog?page=2' }, 'Next')));
+    const url = 'http://127.0.0.1:4777/catalog?page=1';
+    const t = await harness(dom, emptyDraft({ name: 'paged', url, vars: [] }), url);
+    await t.pick(byClass(t.page, 'next'));
+    await t.send({ kind: 'draft.markPagination' });
+    await t.send({ kind: 'paginate.update', patch: { kind: 'scroll', target: null } });
+    expect(t.controller.draft.pagination!.kind).toBe('scroll');
+    expect(t.controller.draft.pagination!.target).toBeUndefined();
+
+    // Setting a scroll container selector when target is currently undefined works cleanly.
+    await t.send({ kind: 'target.edit.start', ref: { kind: 'pagination' }, mode: 'type' });
+    await t.send({ kind: 'target.edit.apply', ref: { kind: 'pagination' }, by: 'selector', selector: 'css=#feed' });
+    expect(t.controller.draft.pagination!.target!.selectors[0]).toMatchObject({ strategy: 'css', value: '#feed', count: 1 });
+  });
 });
 
 describe('RecorderController proposal fields', () => {

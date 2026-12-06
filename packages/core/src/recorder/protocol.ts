@@ -849,6 +849,8 @@ export const PaginationPatchSchema = z.object({
   delayMs: z.optional(z.int().check(z.nonnegative())),
   /** The driving table's name; null goes back to the default. */
   table: z.optional(z.nullable(z.string())),
+  /** Passing null clears the pagination target (used for optional scroll container targets). */
+  target: z.optional(z.null()),
 });
 
 const msg = <K extends string, S extends z.core.$ZodLooseShape>(kind: K, shape: S) => z.object({ kind: z.literal(kind), ...shape });

@@ -122,8 +122,8 @@ export interface Session {
   fill(ref: ElementRef, value: string, opts?: FillOptions): Promise<void>;
   /** Press a key (`Enter`, `Escape`, `Tab`, or one character) on the element, or on the focused element without one. */
   press(key: string, ref?: ElementRef): Promise<void>;
-  /** Scroll the document to its bottom. */
-  scrollToBottom(): Promise<void>;
+  /** Scroll the given element to its bottom, or the document window when omitted. */
+  scrollToBottom(ref?: ElementRef): Promise<void>;
   /** Scroll the document by one viewport height, down or up. */
   scrollBy(direction: 'down' | 'up'): Promise<void>;
   /**
