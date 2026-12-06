@@ -757,7 +757,7 @@ export type DraftAction =
   | { type: 'setPagination'; pagination: DraftPagination | null }
   | { type: 'updatePagination'; patch: PaginationPatch }
   /** Add a step to a flow (the active one when absent); without any flow the first step creates a called flow. */
-  | { type: 'addStep'; step: NewDraftStep; flow?: number }
+  | { type: 'addStep'; step: NewDraftStep; flow?: number; insertAt?: number }
   | { type: 'updateStep'; flow: number; index: number; patch: StepPatch }
   | { type: 'replaceStepTarget'; flow: number; index: number; selectors: ProtocolCandidate[]; fingerprint?: DraftField['fingerprint']; frame?: FrameTarget; count: number | null }
   | { type: 'addFlow'; name: string }
@@ -861,6 +861,7 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
     switch (next.kind) {
       case 'agent':
         next.goal = next.goal ?? '';
+        if (next.until === 'networkidle' || next.until === 'response') delete next.until;
         if (next.until !== 'appears' && next.until !== 'disappears') {
           delete next.target;
           next.count = null;
@@ -883,8 +884,20 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
         if (!next.value && patch.value === undefined) next.value = 'Enter';
         break;
       case 'wait':
-        delete next.until;
-        if (!next.target && patch.value === undefined && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) next.value = '1000';
+        if (next.until !== 'appears' && next.until !== 'disappears' && next.until !== 'networkidle' && next.until !== 'response') delete next.until;
+        if (next.until === 'appears' || next.until === 'disappears') {
+          delete next.value;
+        } else if (next.until === 'networkidle') {
+          delete next.target;
+          next.count = null;
+          delete next.value;
+        } else if (next.until === 'response') {
+          delete next.target;
+          next.count = null;
+          if (patch.value === undefined && (!next.value || /^\d+$/.test(next.value))) next.value = '';
+        } else if (!next.target && patch.value === undefined && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) {
+          next.value = '1000';
+        }
         break;
       case 'download':
         delete next.until;
@@ -892,8 +905,27 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
     }
   }
 
-  // Clearing a wait step's target falls back to a valid millisecond delay.
-  if (next.kind === 'wait' && patch.target === null && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) {
+  // Switching wait mode via `until` updates target/value cleanly.
+  if (next.kind === 'wait' && patch.until !== undefined) {
+    if (patch.until === null) {
+      delete next.target;
+      next.count = null;
+      if (patch.value === undefined && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) next.value = '1000';
+    } else if (patch.until === 'appears' || patch.until === 'disappears') {
+      if (patch.value === undefined) delete next.value;
+    } else if (patch.until === 'networkidle') {
+      delete next.target;
+      next.count = null;
+      delete next.value;
+    } else if (patch.until === 'response') {
+      delete next.target;
+      next.count = null;
+      if (patch.value === undefined && (!next.value || /^\d+$/.test(next.value))) next.value = '';
+    }
+  }
+
+  // Clearing a wait step's target falls back to a valid millisecond delay only when no `until` mode is set.
+  if (next.kind === 'wait' && !next.until && patch.target === null && !(typeof next.value === 'string' && /^\d+$/.test(next.value))) {
     next.value = '1000';
   }
   // An agent step watches a target only for until appears or disappears.
@@ -1311,8 +1343,22 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       const flow = base.flows[index]!;
       const last = flow.steps.at(-1);
       // Typing into the same input again replaces the value instead of adding a step.
-      const replaces = step.kind === 'fill' && last?.kind === 'fill' && targetKey(last) !== null && targetKey(last) === targetKey(step) && last.window === step.window;
-      const steps = replaces ? [...flow.steps.slice(0, -1), { ...last, value: step.value ?? '' }] : [...flow.steps, step];
+      const replaces =
+        action.insertAt === undefined &&
+        step.kind === 'fill' &&
+        last?.kind === 'fill' &&
+        targetKey(last) !== null &&
+        targetKey(last) === targetKey(step) &&
+        last.window === step.window;
+      let steps: DraftStep[];
+      if (replaces) {
+        steps = [...flow.steps.slice(0, -1), { ...last, value: step.value ?? '' }];
+      } else if (action.insertAt !== undefined) {
+        const pos = Math.max(0, Math.min(action.insertAt, flow.steps.length));
+        steps = [...flow.steps.slice(0, pos), step, ...flow.steps.slice(pos)];
+      } else {
+        steps = [...flow.steps, step];
+      }
       next = withFlowSteps(base, index, steps);
       break;
     }

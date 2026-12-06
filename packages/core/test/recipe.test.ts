@@ -591,6 +591,62 @@ describe('flows', () => {
     }
   });
 
+  it('validates all five wait modes and rejects invalid until/target/value/regex combinations', () => {
+    const valid = withFlows(
+      [
+        {
+          name: 'waits',
+          steps: [
+            { kind: 'wait', value: '500' },
+            { kind: 'wait', target: accept },
+            { kind: 'wait', until: 'appears', target: accept },
+            { kind: 'wait', until: 'disappears', target: accept },
+            { kind: 'wait', until: 'networkidle' },
+            { kind: 'wait', until: 'response', value: '/api/search\\?q=' },
+          ],
+        },
+      ],
+      [{ flow: 'waits' }, { extract: 'items' }],
+    );
+    expect(validateRecipe(valid).errors).toEqual([]);
+    expect(loadRecipe(valid).flows[0]!.steps.map((s) => s.until)).toEqual([undefined, undefined, 'appears', 'disappears', 'networkidle', 'response']);
+
+    // Invalid regex on wait response
+    const badRegex = errorsOf(withFlows([{ name: 'w', steps: [{ kind: 'wait', until: 'response', value: '[unclosed' }] }], [{ flow: 'w' }, { extract: 'items' }]));
+    expect(badRegex.map((e) => e.path)).toEqual(['$.flows[0].steps[0].value']);
+    expect(badRegex[0]!.message).toContain('invalid response regex');
+
+    // Mismatched target/value and invalid until on wait / non-wait
+    const badCombos = errorsOf(
+      withFlows(
+        [
+          {
+            name: 'w',
+            steps: [
+              { kind: 'wait', until: 'disappears' },
+              { kind: 'wait', until: 'networkidle', target: accept },
+              { kind: 'wait', until: 'networkidle', value: '500' },
+              { kind: 'wait', until: 'response', target: accept, value: '/api' },
+              { kind: 'wait', until: 'download' },
+              { kind: 'await-user', target: login, until: 'networkidle' },
+              { kind: 'agent', goal: 'Go', until: 'response' },
+            ],
+          },
+        ],
+        [{ flow: 'w' }, { extract: 'items' }],
+      ),
+    );
+    expect(badCombos.map((e) => e.path)).toEqual([
+      '$.flows[0].steps[0].target',
+      '$.flows[0].steps[1].target',
+      '$.flows[0].steps[2].value',
+      '$.flows[0].steps[3].target',
+      '$.flows[0].steps[4].until',
+      '$.flows[0].steps[5].until',
+      '$.flows[0].steps[6].until',
+    ]);
+  });
+
   it('rejects an undeclared variable in a fill value and names it', () => {
     const errors = errorsOf(withFlows([{ name: 'search', steps: [{ kind: 'fill', target: accept, value: '{query}' }] }], [{ flow: 'search' }, { extract: 'items' }]));
     expect(errors).toHaveLength(1);

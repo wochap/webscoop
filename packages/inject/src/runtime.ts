@@ -32,6 +32,7 @@ import {
   snapshotOf,
 } from './dom';
 import { FocusGuard } from './focus-guard';
+import { LoadingDetector } from './loading-detector';
 import { isSegment, isStream } from './network';
 import { crossOriginFrames, frameDocument, frameElementOf } from './frames';
 import type { HoverPlace, HoverWalkInfo, ListOutlines, Overlay } from './overlay';
@@ -95,10 +96,24 @@ export class Runtime implements Actions {
   private layout: PanelLayout | null = null;
   private readonly offLayout: () => void;
   private readonly focusGuard: FocusGuard | null;
+  private readonly loadingDetector: LoadingDetector;
 
   constructor(private readonly opts: RuntimeOptions) {
     this.store = opts.store ?? new Store();
     this.focusGuard = opts.shadows ? new FocusGuard(opts.win, opts.shadows) : null;
+    this.loadingDetector = new LoadingDetector({
+      doc: opts.win.document,
+      win: opts.win,
+      onDetected: ({ selectors, fingerprint, durationMs }) => {
+        const host = this.store.get().host;
+        if (!host || host.repickContext || host.guardContext) return;
+        const active = host.draft.activeFlow;
+        const steps = active !== null ? (host.draft.flows[active]?.steps ?? []) : [];
+        const afterStepIndex = steps.length > 0 ? steps.length - 1 : null;
+        void this.send({ kind: 'recorder.loadingDetected', selectors, fingerprint, durationMs, afterStepIndex });
+      },
+    });
+    this.loadingDetector.start();
     opts.win.addEventListener('keydown', this.onWindowKey, { capture: true });
     opts.win.addEventListener('keydown', this.onActivity, { capture: true });
     opts.win.addEventListener('pointerdown', this.onActivity, { capture: true });
@@ -341,6 +356,7 @@ export class Runtime implements Actions {
     this.opts.win.removeEventListener('pointerdown', this.onActivity, { capture: true });
     this.opts.win.removeEventListener('resize', this.onResize);
     this.focusGuard?.dispose();
+    this.loadingDetector.stop();
     this.offLayout();
     this.store.setUi({ picking: false, browsing: false });
   }

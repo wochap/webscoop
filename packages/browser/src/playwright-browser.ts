@@ -713,6 +713,45 @@ export class PlaywrightSession implements InteractiveSession {
     }
   }
 
+  async isVisible(ref: ElementRef): Promise<boolean> {
+    const locator = (ref as PwRef).locator.first();
+    try {
+      const visible = await locator.isVisible();
+      if (!visible) return false;
+      return await locator.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 || rect.height > 0;
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async waitForNetworkIdle(timeoutMs: number): Promise<void> {
+    try {
+      await this.page.waitForLoadState('networkidle', { timeout: timeoutMs });
+    } catch (error) {
+      if (isDriverTimeout(error)) {
+        throw new TimeoutError(`waiting for networkidle timed out after ${timeoutMs} ms`);
+      }
+      throw error;
+    }
+  }
+
+  async waitForResponse(pattern: string, timeoutMs: number): Promise<void> {
+    const re = new RegExp(pattern);
+    try {
+      await this.page.waitForResponse((res) => re.test(res.url()), { timeout: timeoutMs });
+    } catch (error) {
+      if (isDriverTimeout(error)) {
+        throw new TimeoutError(`waiting for response matching ${pattern} timed out after ${timeoutMs} ms`);
+      }
+      throw error;
+    }
+  }
+
   async url(): Promise<string> {
     return this.page.url();
   }

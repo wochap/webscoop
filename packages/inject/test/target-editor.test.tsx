@@ -188,7 +188,7 @@ describe('target editor', () => {
   });
 
   it('renders empty TargetEditor (none yet + Pick + Edit selector) on targetless wait and click steps', () => {
-    const p = renderPanel(state([{ name: 'flow-1', steps: [step('wait', { target: undefined, value: '1000', count: null }), step('click', { target: undefined, count: null })] }]), {
+    const p = renderPanel(state([{ name: 'flow-1', steps: [step('wait', { target: undefined, until: 'appears', count: null }), step('click', { target: undefined, count: null })] }]), {
       editingStep: { flow: 0, index: 0 },
     });
     expect(p.q('step-target-edit-chip')!.textContent).toBe('none yet');

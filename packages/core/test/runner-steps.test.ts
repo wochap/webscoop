@@ -304,3 +304,85 @@ describe('per-step timeoutMs and optional await-user', () => {
     expect(result.report.steps[0]).toMatchObject({ kind: 'await-user', outcome: 'skipped' });
   });
 });
+
+describe('extended wait modes (appears, disappears, networkidle, response)', () => {
+  it('completes wait until disappears when a spinner is detached or CSS-hidden', async () => {
+    const spinner = h('div', { class: 'search-spinner', style: '' }, 'Loading...');
+    const dom = catalog(cards(2));
+    dom.children.push(spinner);
+    const t = setup(
+      { [PAGE]: { dom } },
+      withSteps([{ kind: 'wait', until: 'disappears', target: { selectors: [css('.search-spinner')] }, timeoutMs: 2000 }]),
+    );
+    setTimeout(() => {
+      spinner.attrs.style = 'display: none';
+    }, 30);
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(result.report.steps[0]).toMatchObject({ kind: 'wait', outcome: 'ok' });
+
+    // Also completes when opacity: 0
+    const spinner2 = h('div', { class: 'search-spinner', style: 'opacity: 0' }, 'Loading...');
+    const dom2 = catalog(cards(2));
+    dom2.children.push(spinner2);
+    const t2 = setup(
+      { [PAGE]: { dom: dom2 } },
+      withSteps([{ kind: 'wait', until: 'disappears', target: { selectors: [css('.search-spinner')] }, timeoutMs: 200 }]),
+    );
+    const r2 = await t2.runner.run();
+    expect(r2.ok).toBe(true);
+  });
+
+  it('waits until an initially hidden element becomes visible for wait until appears', async () => {
+    const results = h('div', { class: 'results-ready', style: 'display: none' }, 'Ready');
+    const dom = catalog(cards(1));
+    dom.children.push(results);
+    const t = setup(
+      { [PAGE]: { dom } },
+      withSteps([{ kind: 'wait', until: 'appears', target: { selectors: [css('.results-ready')] }, timeoutMs: 1000 }]),
+    );
+    setTimeout(() => {
+      results.attrs.style = '';
+    }, 30);
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(result.report.steps[0]).toMatchObject({ kind: 'wait', outcome: 'ok' });
+  });
+
+  it('waits for networkidle and skips when optional on timeout', async () => {
+    const ok = await setup(
+      { [PAGE]: { dom: catalog(cards(2)), networkIdleDelayMs: 20 } },
+      withSteps([{ kind: 'wait', until: 'networkidle', timeoutMs: 500 }]),
+    ).runner.run();
+    expect(ok.ok).toBe(true);
+    expect(ok.report.steps[0]).toMatchObject({ kind: 'wait', outcome: 'ok' });
+
+    const skipped = await setup(
+      { [PAGE]: { dom: catalog(cards(2)), networkIdleDelayMs: 500 } },
+      withSteps([{ kind: 'wait', until: 'networkidle', timeoutMs: 30, optional: true }]),
+    ).runner.run();
+    expect(skipped.ok).toBe(true);
+    expect(skipped.report.steps[0]).toMatchObject({ kind: 'wait', outcome: 'skipped' });
+  });
+
+  it('waits for a response URL matching regex and skips optional on timeout', async () => {
+    const t = setup(
+      { [PAGE]: { dom: catalog(cards(2)) } },
+      withSteps([{ kind: 'wait', until: 'response', value: '/api/search\\?q=', timeoutMs: 1000 }]),
+    );
+    setTimeout(() => {
+      const s = t.browser.sessions.at(-1)!;
+      s.emitRequest({ url: 'https://shop.test/api/search?q=mouse', status: 200, mime: 'application/json' });
+    }, 30);
+    const ok = await t.runner.run();
+    expect(ok.ok).toBe(true);
+    expect(ok.report.steps[0]).toMatchObject({ kind: 'wait', outcome: 'ok' });
+
+    const skipped = await setup(
+      { [PAGE]: { dom: catalog(cards(2)) } },
+      withSteps([{ kind: 'wait', until: 'response', value: '/api/never', timeoutMs: 30, optional: true }]),
+    ).runner.run();
+    expect(skipped.ok).toBe(true);
+    expect(skipped.report.steps[0]).toMatchObject({ kind: 'wait', outcome: 'skipped' });
+  });
+});

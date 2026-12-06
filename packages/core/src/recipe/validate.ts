@@ -293,15 +293,45 @@ function flowErrors(
       }
       if (['click', 'fill', 'await-user'].includes(kind) && step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target` });
       if (['fill', 'press'].includes(kind) && step.value === undefined) errors.push({ path: at('value'), message: `${what} needs a value` });
-      if (kind === 'wait' && step.target === undefined && !(typeof step.value === 'string' && /^\d+$/.test(step.value))) {
-        errors.push({ path: at(), message: `${what} needs a target or a value in milliseconds` });
+      if (kind === 'wait') {
+        const until = step.until;
+        if (until === undefined) {
+          if (step.target === undefined && !(typeof step.value === 'string' && /^\d+$/.test(step.value))) {
+            errors.push({ path: at(), message: `${what} needs a target or a value in milliseconds` });
+          } else if (step.target !== undefined && step.value !== undefined) {
+            errors.push({ path: at('value'), message: `${what} cannot set both target and value` });
+          }
+        } else if (until === 'appears' || until === 'disappears') {
+          if (step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target for until ${until}` });
+          if (step.value !== undefined) errors.push({ path: at('value'), message: `${what} cannot set value with until ${until}` });
+        } else if (until === 'networkidle') {
+          if (step.target !== undefined) errors.push({ path: at('target'), message: `${what} cannot set target with until networkidle` });
+          if (step.value !== undefined) errors.push({ path: at('value'), message: `${what} cannot set value with until networkidle` });
+        } else if (until === 'response') {
+          if (step.target !== undefined) errors.push({ path: at('target'), message: `${what} cannot set target with until response` });
+          if (typeof step.value !== 'string' || step.value === '') {
+            errors.push({ path: at('value'), message: `${what} needs a response URL regex in value` });
+          } else {
+            try {
+              new RegExp(step.value);
+            } catch (error) {
+              errors.push({ path: at('value'), message: `${what} has invalid response regex: ${error instanceof Error ? error.message : String(error)}` });
+            }
+          }
+        } else {
+          errors.push({ path: at('until'), message: `${what} accepts until: appears, disappears, networkidle, or response` });
+        }
       }
-      if (kind === 'await-user' && step.until === undefined) errors.push({ path: at('until'), message: `${what} needs until: appears or disappears` });
-      if (kind === 'await-user' && step.until === 'download') errors.push({ path: at('until'), message: `${what} needs until: appears or disappears` });
-      if (kind !== 'await-user' && kind !== 'agent' && step.until !== undefined) {
-        errors.push({ path: at('until'), message: `${what} sets until, which only await-user and agent steps take` });
+      if (kind === 'await-user' && step.until !== 'appears' && step.until !== 'disappears') {
+        errors.push({ path: at('until'), message: `${what} needs until: appears or disappears` });
+      }
+      if (kind !== 'wait' && kind !== 'await-user' && kind !== 'agent' && step.until !== undefined) {
+        errors.push({ path: at('until'), message: `${what} sets until, which only wait, await-user, and agent steps take` });
       }
       if (kind === 'agent') {
+        if (step.until !== undefined && step.until !== 'download' && step.until !== 'appears' && step.until !== 'disappears') {
+          errors.push({ path: at('until'), message: `${what} accepts until: download, appears, or disappears` });
+        }
         const watches = step.until === 'appears' || step.until === 'disappears';
         if (watches && step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target for until ${step.until}` });
         if (!watches && step.target !== undefined) errors.push({ path: at('target'), message: `${what} declares a target; an agent step has a target only with until appears or disappears` });

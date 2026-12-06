@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
-import { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, STEP_KINDS, popupClosedReason, templateVariables, type AgentSubmit, type Draft, type DraftFlow, type DraftStep, type StepPatch, type VarValue } from '@webscoop/core/page';
+import { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, STEP_KINDS, popupClosedReason, templateVariables, type AgentSubmit, type Draft, type DraftFlow, type DraftStep, type LoadingSuggestion, type StepPatch, type VarValue } from '@webscoop/core/page';
 import type { StepRef } from '../store';
 import { useActions, useSnapshot } from './context';
 import { Dropdown, type DropdownOption } from './dropdown';
@@ -17,6 +17,21 @@ import { TargetEditor, sameRef } from './target-editor';
 import { useClickOutside } from './use-click-outside';
 
 type StepKind = DraftStep['kind'];
+type WaitMode = 'delay' | 'appears' | 'disappears' | 'networkidle' | 'response';
+
+function waitModeOf(step: DraftStep): WaitMode {
+  if (step.until === 'appears' || step.until === 'disappears' || step.until === 'networkidle' || step.until === 'response') return step.until;
+  if (step.target) return 'appears';
+  return 'delay';
+}
+
+const WAIT_MODE_OPTIONS: readonly DropdownOption<WaitMode>[] = [
+  { value: 'delay', glyph: <Icon name="timer" size={12} />, name: 'Delay (ms)', hint: 'fixed ms' },
+  { value: 'appears', glyph: <Icon name="eye" size={12} />, name: 'Element appears', hint: 'visible' },
+  { value: 'disappears', glyph: <Icon name="eye-slash" size={12} />, name: 'Element disappears', hint: 'detached or hidden' },
+  { value: 'networkidle', glyph: <Icon name="globe" size={12} />, name: 'Network idle', hint: 'no requests' },
+  { value: 'response', glyph: <Icon name="brackets-curly" size={12} />, name: 'Response URL', hint: 'regex' },
+];
 
 const KIND_ICON: Record<StepKind, IconName> = {
   click: 'cursor-click',
@@ -172,7 +187,7 @@ function StepMeta({
         {step.value ? ` · saved as ${step.value}` : ''}
       </span>,
     );
-  } else if (step.value !== undefined && step.value !== '') {
+  } else if (step.kind !== 'wait' && step.value !== undefined && step.value !== '') {
     parts.push(
       <span key="value" className="ws-mono-sm ws-ellipsis" data-ws="step-value-text">
         {step.value}
@@ -497,6 +512,80 @@ function originOf(url: string): string {
   }
 }
 
+/** Regex input for `wait` with `until: "response"`, with live regex syntax feedback. */
+function WaitResponseInput({ step, update }: { step: DraftStep; update: (patch: StepPatch) => void }) {
+  const [text, setText] = useState(step.value ?? '');
+  useEffect(() => setText(step.value ?? ''), [step.value]);
+  let regexErr: string | null = null;
+  if (text.trim() !== '') {
+    try {
+      new RegExp(text);
+    } catch (error) {
+      regexErr = error instanceof Error ? error.message : 'Invalid regular expression';
+    }
+  }
+  const commit = () => {
+    if (text !== (step.value ?? '')) update({ value: text });
+  };
+  return (
+    <div className="ws-col ws-spacer">
+      <input
+        className={`ws-input ws-input-sm ws-mono-sm${regexErr ? ' ws-invalid' : ''}`}
+        value={text}
+        placeholder="/api/search"
+        aria-label="Response URL regex"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        data-ws="step-wait-pattern"
+      />
+      {regexErr ? (
+        <span className="ws-error" data-ws="step-wait-pattern-error">
+          {regexErr}
+        </span>
+      ) : (
+        <span className="ws-meta">Regex matched against response URL (e.g. /api/search)</span>
+      )}
+    </div>
+  );
+}
+
+/** Single-line collapsed summary for all 5 wait modes (X1). */
+function WaitSummary({ step }: { step: DraftStep }) {
+  const mode = waitModeOf(step);
+  if (mode === 'delay') {
+    return (
+      <span className="ws-wait-pill" data-ws="step-wait-summary">
+        {step.value ? `${step.value}ms` : '…ms'}
+      </span>
+    );
+  }
+  if (mode === 'networkidle') {
+    return (
+      <span className="ws-wait-pill" data-ws="step-wait-summary">
+        <Icon name="globe" size={11} />
+        networkidle
+      </span>
+    );
+  }
+  if (mode === 'response') {
+    return (
+      <span className="ws-row ws-ellipsis ws-spacer" data-ws="step-wait-summary">
+        <span className="ws-wait-mode">response</span>
+        <span className="ws-faint">·</span>
+        <span className="ws-wait-pattern ws-ellipsis">{step.value || '…'}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="ws-row ws-ellipsis ws-spacer" data-ws="step-wait-summary">
+      <span className="ws-wait-mode">{mode}</span>
+      <span className="ws-faint">·</span>
+      {step.target ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : <span className="ws-meta">none yet</span>}
+    </span>
+  );
+}
+
 /** The edit state of a step: target, value, window, frame, optional; label, until, and timeout for await-user. */
 function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; vars: VarValue[]; onDone: () => void }) {
   const actions = useActions();
@@ -504,9 +593,39 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
   const { host } = useSnapshot();
   const [label, setLabel] = useState(step.label ?? '');
   const watches = step.kind === 'agent' && (step.until === 'appears' || step.until === 'disappears');
+  const waitMode = step.kind === 'wait' ? waitModeOf(step) : null;
   useEffect(() => setLabel(step.label ?? ''), [step.label]);
   return (
     <div className="ws-col ws-step-edit" data-ws="step-edit">
+      {step.kind === 'wait' && waitMode !== null && (
+        <>
+          <EditLine label="wait for">
+            <Dropdown
+              value={waitMode}
+              options={WAIT_MODE_OPTIONS}
+              onChange={(mode) => update({ until: mode === 'delay' ? null : mode })}
+              label="Wait condition"
+              testId="step-wait-mode"
+              width={236}
+            />
+          </EditLine>
+          {waitMode === 'delay' && (
+            <EditLine label="duration" stack>
+              <ValueField step={step} at={at} vars={vars} />
+            </EditLine>
+          )}
+          {waitMode === 'networkidle' && (
+            <span className="ws-meta ws-wait-note" data-ws="step-wait-networkidle-note">
+              Waits until no network requests are active (Playwright networkidle).
+            </span>
+          )}
+          {waitMode === 'response' && (
+            <EditLine label="pattern" stack>
+              <WaitResponseInput step={step} update={update} />
+            </EditLine>
+          )}
+        </>
+      )}
       {step.kind === 'await-user' && (
         <EditLine label="label">
           <input
@@ -550,7 +669,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
                 { value: 'done', label: 'done' },
               ]}
             />
-            <span className="ws-meta">{UNTIL_TEXT[step.until ?? 'done']}</span>
+            <span className="ws-meta">{UNTIL_TEXT[(step.until && step.until in UNTIL_TEXT ? step.until : 'done') as keyof typeof UNTIL_TEXT]}</span>
           </EditLine>
           {watches && (
             <EditLine label="target" hint={AGENT_HINTS.target}>
@@ -581,7 +700,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           </EditLine>
         </>
       )}
-      {step.kind !== 'agent' && (
+      {step.kind !== 'agent' && (step.kind !== 'wait' || waitMode === 'appears' || waitMode === 'disappears') && (
         <EditLine label={step.kind === 'await-user' ? 'element' : 'target'}>
           <TargetEditor
             targetRef={{ kind: 'step', ...at }}
@@ -593,7 +712,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           />
         </EditLine>
       )}
-      {step.kind in VALUE_HINT && (step.kind !== 'agent' || step.until === 'download') && (
+      {step.kind !== 'wait' && step.kind in VALUE_HINT && (step.kind !== 'agent' || step.until === 'download') && (
         <EditLine label="value" hint={step.kind === 'agent' ? AGENT_HINTS.value : undefined} stack>
           <ValueField step={step} at={at} vars={vars} />
         </EditLine>
@@ -607,7 +726,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           <FrameBadge frame={step.target.frame} />
         </EditLine>
       )}
-      {!(step.kind === 'wait' && !step.target) && <TimeoutLine step={step} update={update} />}
+      {waitMode !== 'delay' && <TimeoutLine step={step} update={update} />}
       {step.kind === 'await-user' && !step.optional && (
         <span className="ws-meta ws-tone-warn-text">
           {step.timeoutMs === undefined ? "Shares the run's guard budget. If it runs out, the run fails with reason paused." : 'Waits at most this long. Then the run fails with reason paused.'}
@@ -650,6 +769,7 @@ export function StepRow({
   drag,
   provenance,
   pairHighlighted,
+  justInserted = false,
   onHoverSource,
 }: {
   step: DraftStep;
@@ -662,6 +782,7 @@ export function StepRow({
   drag: { props: Omit<HTMLAttributes<HTMLDivElement>, 'className'>; state: DragRowState };
   provenance?: StepProvenance | null;
   pairHighlighted?: boolean;
+  justInserted?: boolean;
   onHoverSource?: (sourceId: string | null) => void;
 }) {
   const actions = useActions();
@@ -672,7 +793,7 @@ export function StepRow({
   return (
     <div
       {...drag.props}
-      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${editing ? ' ws-step-editing' : ''}${step.kind === 'agent' ? ' ws-step-agent' : ''}${step.disabled ? ' ws-step-disabled' : ''}${hasRail ? ' ws-step-prov-rail' : ''}${pairHighlighted ? ' ws-step-pair-highlight' : ''}${step.error ? ' ws-step-invalid' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
+      className={`ws-step${focused || editing ? ' ws-field-focused' : ''}${editing ? ' ws-step-editing' : ''}${step.kind === 'agent' ? ' ws-step-agent' : ''}${step.disabled ? ' ws-step-disabled' : ''}${hasRail ? ' ws-step-prov-rail' : ''}${pairHighlighted ? ' ws-step-pair-highlight' : ''}${justInserted ? ' ws-step-just-inserted' : ''}${step.error ? ' ws-step-invalid' : ''}${drag.state.dragging ? ' ws-field-dragging' : ''}${lineClass(drag.state)}${step.kind === 'await-user' ? ' ws-step-await' : ''}`}
       data-ws="step"
       data-kind={step.kind}
       data-index={at.index}
@@ -716,6 +837,10 @@ export function StepRow({
               </span>
             </Tooltip>
           )
+        ) : step.kind === 'wait' ? (
+          <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
+            <WaitSummary step={step} />
+          </span>
         ) : (
           <Tooltip content={targetSummary(step)}>
             <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
@@ -923,6 +1048,39 @@ function FlowName({ flow, index, renaming, onDone }: { flow: DraftFlow; index: n
   );
 }
 
+/** Inline dismissible card for an auto-detected transient loading indicator (Y1-Y2). */
+function LoadingSuggestionCard({ suggestion, onAccept, onDismiss }: { suggestion: LoadingSuggestion; onAccept: () => void; onDismiss: () => void }) {
+  const duration = `${(suggestion.durationMs / 1000).toFixed(1)}s`;
+  return (
+    <div className="ws-loading-sug" data-ws="flow-loading-suggestion">
+      <div className="ws-row">
+        <Icon name="hourglass-medium" size={14} className="ws-loading-sug-icon" />
+        <span className="ws-loading-sug-title">Loading state detected</span>
+        <span className="ws-loading-sug-dur" data-ws="flow-loading-duration">
+          {duration}
+        </span>
+        <span className="ws-spacer" />
+        <button type="button" className="ws-icon-btn" aria-label="Dismiss suggestion" onClick={onDismiss} data-ws="flow-loading-dismiss-x">
+          <Icon name="x" size={11} />
+        </button>
+      </div>
+      <div className="ws-row ws-loading-sug-target">
+        <SelectorChip candidate={suggestion.selectors[0]!} level="page" />
+        <span className="ws-wait-mode">disappeared</span>
+      </div>
+      <div className="ws-row">
+        <button type="button" className="ws-btn ws-btn-outline ws-btn-sm" onClick={onAccept} data-ws="flow-loading-accept">
+          <Icon name="plus" size={11} />
+          Add wait (disappears)
+        </button>
+        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" onClick={onDismiss} data-ws="flow-loading-dismiss">
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** One flow: its header (active dot, name, kind or trigger, step count, replay, menu) and, expanded, its steps. */
 function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index: number }) {
   const snap = useSnapshot();
@@ -933,6 +1091,20 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
   const [renaming, setRenaming] = useState(false);
   const [trigger, setTrigger] = useState(false);
   const [hoveredSourceId, setHoveredSourceId] = useState<string | null>(null);
+  const [justInserted, setJustInserted] = useState<number | null>(null);
+  useEffect(() => {
+    if (justInserted === null) return;
+    const t = setTimeout(() => setJustInserted(null), 1800);
+    return () => clearTimeout(t);
+  }, [justInserted]);
+  const loadingSug = host?.loadingSuggestion?.flow === index ? host.loadingSuggestion : null;
+  const acceptLoading = () => {
+    if (!loadingSug) return;
+    const insertAt = loadingSug.afterStepIndex !== null ? Math.min(loadingSug.afterStepIndex + 1, flow.steps.length) : 0;
+    setJustInserted(insertAt);
+    void actions.send({ kind: 'draft.acceptLoadingSuggestion' });
+  };
+  const dismissLoading = () => void actions.send({ kind: 'draft.dismissLoadingSuggestion' });
   const disabledCount = flow.steps.filter((s) => s.disabled).length;
   const activeCount = flow.steps.length - disabledCount;
   const drag = useDragList({
@@ -1031,25 +1203,29 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
       {open && (
         <div className="ws-col ws-flow-steps" {...drag.containerProps}>
           {(trigger || picking || triggerEdit || Boolean(flow.trigger)) && <TriggerEditor flow={flow} index={index} picking={picking} />}
+          {loadingSug && loadingSug.afterStepIndex === null && <LoadingSuggestionCard suggestion={loadingSug} onAccept={acceptLoading} onDismiss={dismissLoading} />}
           {flow.steps.map((step, i) => {
             const at = { flow: index, index: i };
             const provenance = stepProvenance(flow.steps, i);
             const pairHighlighted = hoveredSourceId !== null && (step.id === hoveredSourceId || step.generatedBy === hoveredSourceId);
             return (
-              <StepRow
-                key={i}
-                step={step}
-                at={at}
-                vars={draft.vars}
-                focused={ui.focusedStep?.flow === index && ui.focusedStep.index === i}
-                editing={ui.editingStep?.flow === index && ui.editingStep.index === i}
-                repicking={edit !== null && edit.phase !== 'typing' && sameRef(edit.ref, { kind: 'step', flow: index, index: i })}
-                onFocus={() => actions.setUi({ focusedStep: at, focusedField: null, focusedTab: null, focusedBlock: null })}
-                drag={drag.row(i)}
-                provenance={provenance}
-                pairHighlighted={pairHighlighted}
-                onHoverSource={setHoveredSourceId}
-              />
+              <Fragment key={i}>
+                <StepRow
+                  step={step}
+                  at={at}
+                  vars={draft.vars}
+                  focused={ui.focusedStep?.flow === index && ui.focusedStep.index === i}
+                  editing={ui.editingStep?.flow === index && ui.editingStep.index === i}
+                  repicking={edit !== null && edit.phase !== 'typing' && sameRef(edit.ref, { kind: 'step', flow: index, index: i })}
+                  onFocus={() => actions.setUi({ focusedStep: at, focusedField: null, focusedTab: null, focusedBlock: null })}
+                  drag={drag.row(i)}
+                  provenance={provenance}
+                  pairHighlighted={pairHighlighted}
+                  justInserted={justInserted === i}
+                  onHoverSource={setHoveredSourceId}
+                />
+                {loadingSug && loadingSug.afterStepIndex === i && <LoadingSuggestionCard suggestion={loadingSug} onAccept={acceptLoading} onDismiss={dismissLoading} />}
+              </Fragment>
             );
           })}
           <div className="ws-col ws-flow-footer">

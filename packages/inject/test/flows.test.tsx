@@ -378,6 +378,66 @@ describe('flows section', () => {
     expect(p.q('step-optional')).not.toBeNull();
   });
 
+  it('renders single-line collapsed summaries for all 5 wait modes and edits modes via wait-for Dropdown', () => {
+    const p = renderPanel(
+      baseState(
+        withFlows([
+          setup([
+            step('wait', { target: undefined, value: '1000', count: null }),
+            step('wait', { until: 'appears' }),
+            step('wait', { until: 'disappears' }),
+            step('wait', { target: undefined, until: 'networkidle', count: null }),
+            step('wait', { target: undefined, until: 'response', value: '/api/search', count: null }),
+          ]),
+        ]),
+      ),
+    );
+    const summaries = p.qa('step-wait-summary').map((el) => el.textContent);
+    expect(summaries[0]).toBe('1000ms');
+    expect(summaries[1]).toContain('appears');
+    expect(summaries[2]).toContain('disappears');
+    expect(summaries[3]).toContain('networkidle');
+    expect(summaries[4]).toContain('response');
+    expect(summaries[4]).toContain('/api/search');
+
+    // Open delay wait and switch to networkidle via Dropdown
+    fireEvent.click(p.qa('step-edit-toggle')[0]!);
+    fireEvent.click(p.q('step-wait-mode')!);
+    const netOption = Array.from(document.querySelectorAll<HTMLElement>('[data-ws="step-wait-mode-option"]')).find((el) => el.dataset.value === 'networkidle')!;
+    fireEvent.click(netOption);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { until: 'networkidle' } });
+
+    // Open response wait and enter invalid regex
+    fireEvent.click(p.qa('step-edit-toggle')[4]!);
+    const pattern = p.q('step-wait-pattern') as HTMLInputElement;
+    fireEvent.change(pattern, { target: { value: '[unclosed' } });
+    expect(p.q('step-wait-pattern-error')).not.toBeNull();
+    fireEvent.change(pattern, { target: { value: '/api/v2' } });
+    expect(p.q('step-wait-pattern-error')).toBeNull();
+    fireEvent.blur(pattern);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 4, patch: { value: '/api/v2' } });
+  });
+
+  it('renders inline loading-state SuggestionCard anchored after the triggering step with Accept and Dismiss', () => {
+    const sug = {
+      flow: 0,
+      afterStepIndex: 0,
+      selectors: [{ strategy: 'css' as const, value: '.search-spinner', stability: 'medium' as const }],
+      fingerprint: { tag: 'div', textSample: '', attrs: { class: 'search-spinner' }, ancestors: ['body'], bbox: { x: 0, y: 0, w: 24, h: 24 } },
+      durationMs: 320,
+    };
+    const p = renderPanel({ ...baseState(withFlows([setup([step('click'), step('press', { value: 'Enter' })])])), loadingSuggestion: sug });
+    const card = p.q('flow-loading-suggestion')!;
+    expect(card).not.toBeNull();
+    expect(p.q('flow-loading-duration')!.textContent).toBe('0.3s');
+    expect(card.textContent).toContain('.search-spinner');
+    expect(card.textContent).toContain('disappeared');
+    fireEvent.click(p.q('flow-loading-accept')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.acceptLoadingSuggestion' });
+    fireEvent.click(p.q('flow-loading-dismiss')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.dismissLoadingSuggestion' });
+  });
+
   it('replays and removes a step, and replays a flow', () => {
     const p = renderPanel(baseState(withFlows([setup([step('click'), step('click')])])));
     fireEvent.click(p.qa('step-replay')[1]!);

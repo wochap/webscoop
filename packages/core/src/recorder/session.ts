@@ -440,6 +440,7 @@ export class RecorderController {
       openedUrl: '',
       repick: repickContext ? repickContext.index : null,
       targetEdit: null,
+      loadingSuggestion: null,
       popups: 0,
       pickTrigger: null,
       panelMode: 'owner',
@@ -1474,6 +1475,64 @@ export class RecorderController {
         this.emitter.emit('recorder.stepAdded', { flow: flow.name, index: flow.steps.length - 1, kind: 'agent', target: null });
         return;
       }
+      case 'recorder.loadingDetected': {
+        const flow = this.draft.activeFlow ?? (this.draft.flows.length > 0 ? 0 : null);
+        if (flow === null) return;
+        const steps = this.draft.flows[flow]?.steps ?? [];
+        const afterStepIndex =
+          msg.afterStepIndex !== undefined
+            ? msg.afterStepIndex !== null && msg.afterStepIndex < steps.length
+              ? msg.afterStepIndex
+              : null
+            : steps.length > 0
+              ? steps.length - 1
+              : null;
+        this.current = {
+          ...this.current,
+          loadingSuggestion: {
+            flow,
+            afterStepIndex,
+            selectors: orderForSave(rank(dedupe(msg.selectors)), 0),
+            fingerprint: msg.fingerprint,
+            durationMs: msg.durationMs,
+          },
+        };
+        return;
+      }
+      case 'draft.acceptLoadingSuggestion': {
+        const sug = this.current.loadingSuggestion;
+        if (!sug) return;
+        const flow = this.draft.flows[sug.flow];
+        if (!flow) {
+          this.current = { ...this.current, loadingSuggestion: null };
+          return;
+        }
+        const insertAt = sug.afterStepIndex !== null ? Math.min(sug.afterStepIndex + 1, flow.steps.length) : 0;
+        this.apply({
+          type: 'addStep',
+          flow: sug.flow,
+          insertAt,
+          step: {
+            kind: 'wait',
+            until: 'disappears',
+            target: { selectors: sug.selectors, fingerprint: sug.fingerprint },
+            window: this.ownerIsPopup() ? 'popup' : 'same',
+            count: null,
+          },
+        });
+        this.current = { ...this.current, loadingSuggestion: null };
+        const primary = sug.selectors[0];
+        this.emitter.emit('recorder.stepAdded', {
+          flow: flow.name,
+          index: insertAt,
+          kind: 'wait',
+          target: primary ? `${primary.strategy}=${primary.value}` : null,
+        });
+        return;
+      }
+      case 'draft.dismissLoadingSuggestion':
+        this.current = { ...this.current, loadingSuggestion: null };
+        return;
       case 'draft.setUrl':
         this.setUrl(msg.url);
         return;

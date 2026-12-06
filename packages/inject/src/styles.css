@@ -1150,6 +1150,65 @@ button.ws-pill { border: 0; cursor: pointer; }
   color: var(--ws-neutral-300);
   font: 500 10px/1 var(--ws-mono);
 }
+
+/* Extended wait step summaries (X1-X3) */
+.ws-wait-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--ws-r-sm);
+  border: 1px solid var(--ws-neutral-800);
+  background: color-mix(in srgb, var(--ws-surface) 55%, var(--ws-bg));
+  font: 500 11px/1 var(--ws-mono);
+  color: var(--ws-neutral-200);
+  white-space: nowrap;
+}
+.ws-wait-mode {
+  flex: none;
+  font: 400 10.5px/1 var(--ws-mono);
+  color: var(--ws-text-muted);
+}
+.ws-wait-pattern {
+  padding: 2px 6px;
+  border-radius: var(--ws-r-sm);
+  border: 1px solid var(--ws-neutral-800);
+  background: color-mix(in srgb, var(--ws-surface) 55%, var(--ws-bg));
+  font: 400 11px/1.2 var(--ws-mono);
+  color: var(--ws-accent-200);
+}
+.ws-wait-note { padding-left: 64px; }
+
+/* Auto-detected loading-state suggestion card (Y1-Y2) */
+.ws-loading-sug {
+  margin: 2px 4px 4px 20px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ws-accent-800);
+  background: color-mix(in srgb, var(--ws-accent) 7%, var(--ws-bg));
+}
+.ws-loading-sug-icon { flex: none; color: var(--ws-accent-300); }
+.ws-loading-sug-title { font: 500 12px/1.2 var(--ws-sans); color: var(--ws-text); }
+.ws-loading-sug-dur {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: var(--ws-r-sm);
+  background: var(--ws-accent-900);
+  color: var(--ws-accent-300);
+  font: 500 10px/1 var(--ws-mono);
+}
+.ws-loading-sug-target {
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ws-surface) 60%, var(--ws-bg));
+}
+.ws-step-just-inserted {
+  background: color-mix(in srgb, var(--ws-accent) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--ws-accent);
+}
 .ws-step-kind-label { flex: 1; text-align: left; }
 .ws-step-kind-caret { flex: none; color: var(--ws-neutral-600); }
 .ws-trigger-chip { gap: 3px; color: var(--ws-warn); min-width: 0; }

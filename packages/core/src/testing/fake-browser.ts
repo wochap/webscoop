@@ -48,6 +48,8 @@ export interface FakePage {
   status?: number;
   /** Simulated load time; a `goto` or `settle` whose timeout is shorter fails with `TimeoutError`. */
   delayMs?: number;
+  /** Simulated time before `waitForNetworkIdle` settles; a shorter timeout fails with `TimeoutError`. */
+  networkIdleDelayMs?: number;
   /**
    * Renders the page with a given item count, for pages that grow. Each click
    * on an element without `href` takes the next `more` step, each
@@ -549,6 +551,55 @@ export class FakeSession implements Session {
     this.steps = { more: 0, scroll: 0 };
     this.enter(url, page);
     return this.info(url, page);
+  }
+
+  async isVisible(ref: ElementRef): Promise<boolean> {
+    this.assertOpen();
+    let cur: DomNode | null = (ref as FakeRef).node;
+    while (cur) {
+      const { attrs, bbox } = cur.el;
+      if ('hidden' in attrs) return false;
+      const style = attrs.style ?? '';
+      if (/\bdisplay\s*:\s*none\b/i.test(style)) return false;
+      if (/\bvisibility\s*:\s*hidden\b/i.test(style)) return false;
+      if (/\bopacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)/i.test(style)) return false;
+      if (bbox && bbox.w === 0 && bbox.h === 0) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
+  async waitForNetworkIdle(timeoutMs: number): Promise<void> {
+    this.assertOpen();
+    const delay = this.browser.pages.get(this.currentUrl)?.networkIdleDelayMs ?? 0;
+    if (delay > timeoutMs) {
+      throw new TimeoutError(`waiting for networkidle timed out after ${timeoutMs} ms`);
+    }
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+
+  async waitForResponse(pattern: string, timeoutMs: number): Promise<void> {
+    this.assertOpen();
+    const re = new RegExp(pattern);
+    return new Promise<void>((resolve, reject) => {
+      const urls = new Map<string, string>();
+      const timer = setTimeout(() => {
+        unsub();
+        reject(new TimeoutError(`waiting for response matching ${pattern} timed out after ${timeoutMs} ms`));
+      }, timeoutMs);
+      const unsub = this.onRequest((event) => {
+        if (event.type === 'request') {
+          urls.set(event.id, event.url);
+        } else if (!event.failed) {
+          const url = urls.get(event.id);
+          if (url && re.test(url)) {
+            clearTimeout(timer);
+            unsub();
+            resolve();
+          }
+        }
+      });
+    });
   }
 
   async url(): Promise<string> {

@@ -175,6 +175,12 @@ export interface Session {
   onRequest(listener: (event: RequestEvent) => void): () => void;
   /** Wait for text to appear, a URL pattern to match, or a duration. */
   wait?(opts: { text?: string; url?: string; ms?: number; timeoutMs?: number }): Promise<void>;
+  /** Whether an element is connected and visually shown (not display:none, visibility:hidden, opacity:0, or zero box). */
+  isVisible?(ref: ElementRef): Promise<boolean>;
+  /** Wait until the page reaches network idle, bounded by `timeoutMs`. Throws `TimeoutError` on timeout. */
+  waitForNetworkIdle?(timeoutMs: number): Promise<void>;
+  /** Wait until an HTTP response whose URL matches `new RegExp(pattern)` arrives within `timeoutMs`. Throws `TimeoutError` on timeout. */
+  waitForResponse?(pattern: string, timeoutMs: number): Promise<void>;
   /** Intercept network requests matching pattern and abort them. */
   route?(pattern: string, action: 'abort'): Promise<void>;
   /** Remove route interceptors for pattern, or all if omitted. */

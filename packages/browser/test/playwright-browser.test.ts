@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { annotate, descendantsOf, refForNode, TimeoutError, xpathFor, type RequestEvent, type SelectorCandidate, type SerializedElement, type Session } from '@webscoop/core';
+import { annotate, descendantsOf, loadRecipe, refForNode, runFlow, RunWindows, TimeoutError, xpathFor, type RequestEvent, type SelectorCandidate, type SerializedElement, type Session } from '@webscoop/core';
 import { FakeBrowser } from '@webscoop/core/testing';
 import { dataset, startPlayground, type Playground } from '@webscoop/playground';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -676,6 +676,87 @@ describe.skipIf(!hasDisplay)('PlaywrightSession requests (integration)', () => {
       await b.close();
     } finally {
       await shared.close();
+      await rm(profileDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+describe.skipIf(!hasDisplay)('PlaywrightSession wait primitives (integration)', () => {
+  let server: Server;
+  let base: string;
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      if (req.url?.startsWith('/api/search')) {
+        setTimeout(() => {
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ ok: true }));
+        }, 200);
+        return;
+      }
+      res.setHeader('content-type', 'text/html');
+      res.end(`<!doctype html><html><body>
+        <button id="search">Search</button>
+        <div class="search-spinner" style="display:none">Loading...</div>
+        <div class="ghost" style="opacity:0">Invisible</div>
+        <div class="results" style="display:none">Done</div>
+        <script>
+          document.getElementById('search').addEventListener('click', () => {
+            const sp = document.querySelector('.search-spinner');
+            const out = document.querySelector('.results');
+            sp.style.display = 'block';
+            out.style.display = 'none';
+            fetch('/api/search?q=test').then(() => {
+              sp.style.display = 'none';
+              out.style.display = 'block';
+            });
+          });
+        </script>
+      </body></html>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  it('checks visibility (including opacity: 0), waits for disappearing spinner via runFlow, and supports waitForResponse and waitForNetworkIdle', async () => {
+    const profileDir = await mkdtemp(join(tmpdir(), 'webscoop-browser-'));
+    const session = await new PlaywrightBrowser({ executablePath: process.env.WEBSCOOP_CHROMIUM || undefined }).open(profileDir);
+    try {
+      await session.goto(`${base}/`, { timeoutMs: 10_000 });
+      expect(await session.isVisible!((await session.resolve(c('css', '.search-spinner')))[0]!)).toBe(false);
+      expect(await session.isVisible!((await session.resolve(c('css', '.ghost')))[0]!)).toBe(false);
+      expect(await session.isVisible!((await session.resolve(c('id', 'search')))[0]!)).toBe(true);
+
+      const recipe = loadRecipe({
+        schemaVersion: 2,
+        name: 'spinner-test',
+        url: `${base}/`,
+        flows: [
+          {
+            name: 'search',
+            steps: [
+              { kind: 'click', target: { selectors: [c('id', 'search')] } },
+              { kind: 'wait', until: 'disappears', target: { selectors: [c('css', '.search-spinner')] }, timeoutMs: 5_000 },
+              { kind: 'wait', until: 'appears', target: { selectors: [c('css', '.results')] }, timeoutMs: 5_000 },
+            ],
+          },
+        ],
+        sequence: [{ flow: 'search' }],
+      });
+      const result = await runFlow(recipe, recipe.flows[0]!, session, {
+        page: 1,
+        windows: new RunWindows(session),
+        timeoutMs: 10_000,
+        cache: new Map(),
+      });
+      expect(result.steps.map((s) => s.outcome)).toEqual(['ok', 'ok', 'ok']);
+
+      const waitResp = session.waitForResponse!('/api/search\\?q=', 5_000);
+      await session.click((await session.resolve(c('id', 'search')))[0]!);
+      await waitResp;
+      await session.waitForNetworkIdle!(5_000);
+    } finally {
+      await session.close();
       await rm(profileDir, { recursive: true, force: true });
     }
   }, 30_000);

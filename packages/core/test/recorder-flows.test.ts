@@ -118,6 +118,31 @@ describe('draft reducer flows and steps', () => {
     expect(steps(d3)[0]!.count).toBeNull();
     expect(steps(d3)[0]!.value).toBe('1000');
     expect(steps(d3)[0]!.error).toBeUndefined();
+
+    // wait mode transitions: delay -> networkidle -> response -> disappears -> delay, and wait(networkidle) -> agent
+    let d4 = reduceDraft(withFields(), { type: 'addStep', step: { kind: 'wait', value: '1000' } });
+    d4 = reduceDraft(d4, { type: 'updateStep', flow: 0, index: 0, patch: { until: 'networkidle' } });
+    expect(steps(d4)[0]).toMatchObject({ kind: 'wait', until: 'networkidle' });
+    expect(steps(d4)[0]!.value).toBeUndefined();
+    expect(steps(d4)[0]!.error).toBeUndefined();
+
+    d4 = reduceDraft(d4, { type: 'updateStep', flow: 0, index: 0, patch: { until: 'response', value: '/api/search' } });
+    expect(steps(d4)[0]).toMatchObject({ kind: 'wait', until: 'response', value: '/api/search' });
+    expect(steps(d4)[0]!.error).toBeUndefined();
+
+    d4 = reduceDraft(d4, { type: 'updateStep', flow: 0, index: 0, patch: { until: 'disappears' } });
+    expect(steps(d4)[0]!.until).toBe('disappears');
+    expect(steps(d4)[0]!.value).toBeUndefined();
+
+    d4 = reduceDraft(d4, { type: 'updateStep', flow: 0, index: 0, patch: { until: null } });
+    expect(steps(d4)[0]!.until).toBeUndefined();
+    expect(steps(d4)[0]!.value).toBe('1000');
+    expect(steps(d4)[0]!.error).toBeUndefined();
+
+    // Changing kind away from wait(networkidle) strips networkidle
+    let d5 = reduceDraft(withFields(), { type: 'addStep', step: { kind: 'wait', until: 'networkidle' } });
+    d5 = reduceDraft(d5, { type: 'updateStep', flow: 0, index: 0, patch: { kind: 'agent' } });
+    expect(steps(d5)[0]!.until).toBeUndefined();
   });
 
   it('round-trips flows through draftToRecipe, loadRecipe, and draftFromRecipe', () => {
@@ -693,5 +718,43 @@ describe('agent steps in the recorder', () => {
     expect(added[3]).toMatchObject({ kind: 'agent', goal: '' });
     expect(added[5]).toMatchObject({ kind: 'fill', value: '' });
     expect(added[6]!.error).toBeUndefined();
+  });
+
+  it('surfaces a loading-state suggestion on recorder.loadingDetected, inserts wait (disappears) on accept, and clears on dismiss', async () => {
+    const t = await harness(tier0Snapshot(), withFields());
+    await t.send({ kind: 'draft.addStep', step: { kind: 'click' }, selection: null });
+    await t.send({ kind: 'draft.addStep', step: { kind: 'press', value: 'Enter' }, selection: null });
+    const fp = { tag: 'div', textSample: '', attrs: { class: 'search-spinner' }, ancestors: ['body'], bbox: { x: 0, y: 0, w: 24, h: 24 } };
+    await t.send({
+      kind: 'recorder.loadingDetected',
+      selectors: [{ strategy: 'css', value: '.search-spinner', stability: 'medium' }],
+      fingerprint: fp,
+      durationMs: 300,
+      afterStepIndex: 0,
+    });
+    expect(t.controller.state.loadingSuggestion).toMatchObject({ flow: 0, afterStepIndex: 0, durationMs: 300 });
+
+    // Accept inserts wait (disappears) at index 1 (right after step 0) and clears suggestion
+    await t.send({ kind: 'draft.acceptLoadingSuggestion' });
+    expect(t.controller.state.loadingSuggestion).toBeNull();
+    expect(steps(t.controller.draft).map((s) => s.kind)).toEqual(['click', 'wait', 'press']);
+    expect(steps(t.controller.draft)[1]).toMatchObject({
+      kind: 'wait',
+      until: 'disappears',
+      target: { selectors: [expect.objectContaining({ value: '.search-spinner' })] },
+    });
+
+    // Dismiss clears suggestion without adding a step
+    await t.send({
+      kind: 'recorder.loadingDetected',
+      selectors: [{ strategy: 'css', value: '.search-spinner', stability: 'medium' }],
+      fingerprint: fp,
+      durationMs: 250,
+      afterStepIndex: null,
+    });
+    expect(t.controller.state.loadingSuggestion).not.toBeNull();
+    await t.send({ kind: 'draft.dismissLoadingSuggestion' });
+    expect(t.controller.state.loadingSuggestion).toBeNull();
+    expect(steps(t.controller.draft)).toHaveLength(3);
   });
 });

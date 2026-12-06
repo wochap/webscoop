@@ -300,8 +300,54 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
       const session = window!;
 
       // A numeric wait needs no target.
-      if (step.kind === 'wait' && !step.target) {
+      if (step.kind === 'wait' && !step.target && !step.until) {
         await sleep(Number(step.value ?? 0));
+        finish({ ...base, outcome: 'ok', heal: null, candidate: null });
+        continue;
+      }
+
+      if (step.kind === 'wait' && step.until === 'networkidle') {
+        if (!session.waitForNetworkIdle) fail('cannot wait for networkidle on this session', { heal: null, candidate: null });
+        try {
+          await session.waitForNetworkIdle!(stepTimeout);
+        } catch (error) {
+          fail(error instanceof Error ? error.message : `did not reach networkidle within ${stepTimeout} ms`, { heal: null, candidate: null });
+        }
+        finish({ ...base, outcome: 'ok', heal: null, candidate: null });
+        continue;
+      }
+
+      if (step.kind === 'wait' && step.until === 'response') {
+        if (!session.waitForResponse) fail('cannot wait for response on this session', { heal: null, candidate: null });
+        try {
+          await session.waitForResponse!(step.value ?? '', stepTimeout);
+        } catch (error) {
+          fail(error instanceof Error ? error.message : `saw no response matching ${step.value} within ${stepTimeout} ms`, { heal: null, candidate: null });
+        }
+        finish({ ...base, outcome: 'ok', heal: null, candidate: null });
+        continue;
+      }
+
+      if (step.kind === 'wait' && step.until === 'disappears' && step.target) {
+        const frameTarget = stepFrameTarget(flow.name, step, index);
+        const rawSelectors = step.target.selectors;
+        const selectors = isParameterizedTarget(rawSelectors) ? interpolateSelectors(rawSelectors, recipe.vars, ctx.vars) : rawSelectors;
+        const isStillVisible = async (): Promise<boolean> => {
+          let within: ElementRef | undefined;
+          if (frameTarget) {
+            const frame = await resolveFrame(session, recipe, frameTarget, { ladder: ctx.ladder ?? [candidatesResolver], promote: false, timeoutMs: Math.min(stepTimeout, ctx.pollMs ?? WAIT_POLL_MS) });
+            if (!frame.root) return false;
+            within = frame.root;
+          }
+          const hit = await resolveFirst(session, selectors, within);
+          if (!hit) return false;
+          if (!session.isVisible) return true;
+          for (const ref of hit.refs) {
+            if (await session.isVisible(ref)) return true;
+          }
+          return false;
+        };
+        await pollUntil(async () => !(await isStillVisible()), stepTimeout, ctx.pollMs ?? WAIT_POLL_MS, sleep, () => fail(`target did not disappear within ${stepTimeout} ms`, { heal: null, candidate: null }));
         finish({ ...base, outcome: 'ok', heal: null, candidate: null });
         continue;
       }
@@ -555,17 +601,26 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
       for (;;) {
         const hit = await resolveFirst(session, toTry, within);
         if (hit) {
-          if (hit.index > 0 && healingEnabled) {
-            const promoted = [rawSelectors[hit.index]!, ...rawSelectors.filter((_, i) => i !== hit.index)];
-            ctx.onHealed?.({
-              target: stepTarget,
-              outcome: { kind: 'candidate', index: hit.index },
-              oldPrimary: rawSelectors[0]!,
-              newPrimary: rawSelectors[hit.index]!,
-              selectors: promoted,
-            });
+          let visibleRef: ElementRef | null = null;
+          for (const ref of hit.refs) {
+            if (!session.isVisible || (await session.isVisible(ref))) {
+              visibleRef = ref;
+              break;
+            }
           }
-          return { ref: hit.refs[0]!, heal: { kind: 'candidate', index: hit.index }, candidate: rawSelectors[hit.index]!, notes: [], ...frameReport };
+          if (visibleRef) {
+            if (hit.index > 0 && healingEnabled) {
+              const promoted = [rawSelectors[hit.index]!, ...rawSelectors.filter((_, i) => i !== hit.index)];
+              ctx.onHealed?.({
+                target: stepTarget,
+                outcome: { kind: 'candidate', index: hit.index },
+                oldPrimary: rawSelectors[0]!,
+                newPrimary: rawSelectors[hit.index]!,
+                selectors: promoted,
+              });
+            }
+            return { ref: visibleRef, heal: { kind: 'candidate', index: hit.index }, candidate: rawSelectors[hit.index]!, notes: [], ...frameReport };
+          }
         }
         if (Date.now() >= deadline) break;
         await sleep(Math.min(ctx.pollMs ?? WAIT_POLL_MS, Math.max(0, deadline - Date.now())));
@@ -599,12 +654,24 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
     const selectors = cached?.selectors ?? step.target!.selectors;
     for (;;) {
       const hit = await resolveFirst(session, selectors, within);
-      if (hit) return { ref: hit.refs[0]!, heal: { kind: 'candidate', index: hit.index }, candidate: hit.candidate, notes: [], ...frameReport };
+      if (hit) {
+        let visibleRef: ElementRef | null = null;
+        for (const ref of hit.refs) {
+          if (!session.isVisible || (await session.isVisible(ref))) {
+            visibleRef = ref;
+            break;
+          }
+        }
+        if (visibleRef) return { ref: visibleRef, heal: { kind: 'candidate', index: hit.index }, candidate: hit.candidate, notes: [], ...frameReport };
+      }
       if (Date.now() >= deadline) break;
       await sleep(Math.min(ctx.pollMs ?? WAIT_POLL_MS, Math.max(0, deadline - Date.now())));
     }
   }
   const result = await resolveStepTarget(session, recipe, flow, step, index, { ladder: ctx.ladder ?? [candidatesResolver], promote: ctx.promote ?? false, ...(within ? { within } : {}) });
+  if (step.kind === 'wait' && result.ref && session.isVisible && !(await session.isVisible(result.ref))) {
+    return { ref: null, heal: { kind: 'unresolved' }, candidate: null, notes: [...result.notes, 'element matched but remained hidden'], ...frameReport };
+  }
   if (result.promotion) ctx.onHealed?.(result.promotion);
   if (result.ref) ctx.cache.set(key, { selectors: result.selectors, ...(frameSelectors ? { frame: frameSelectors } : {}) });
   return {

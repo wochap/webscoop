@@ -706,6 +706,15 @@ export const LevelPickSchema = z.object({
   containing: z.nullable(PathSchema),
 });
 
+export const LoadingSuggestionSchema = z.object({
+  flow: index(),
+  /** Triggering step index in `flow`, or null when detected on initial page load before any step. */
+  afterStepIndex: z.nullable(index()),
+  selectors: z.array(CandidateSchema).check(z.minLength(1)),
+  fingerprint: ProtocolFingerprintSchema,
+  durationMs: count(),
+});
+
 export const RecorderStateSchema = z.object({
   url: z.string(),
   draft: DraftSchema,
@@ -717,6 +726,8 @@ export const RecorderStateSchema = z.object({
   repick: z.nullable(index()),
   /** A step, trigger, or pagination target being edited. */
   targetEdit: z._default(z.nullable(TargetEditSchema), null),
+  /** Auto-detected transient loading indicator offered as a one-click `wait (disappears)` step. */
+  loadingSuggestion: z._default(z.nullable(LoadingSuggestionSchema), null),
   /** How many popups of the session are open. */
   popups: z._default(count(), 0),
   /** Flow whose trigger waits for a pick in the trigger editor. */
@@ -992,6 +1003,17 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('draft.addDownloadStep', {}),
   /** Add an `agent` step with an empty goal to a flow (the active one when absent), creating a flow when there is none. */
   msg('draft.addAgentStep', { flow: z.optional(index()) }),
+  /** Report a transient loading indicator (spinner/skeleton) observed by the page script. */
+  msg('recorder.loadingDetected', {
+    selectors: z.array(CandidateSchema).check(z.minLength(1)),
+    fingerprint: ProtocolFingerprintSchema,
+    durationMs: count(),
+    afterStepIndex: z.optional(z.nullable(index())),
+  }),
+  /** Accept the current loading-state suggestion, inserting a `wait` (`until: "disappears"`) step at its anchor position. */
+  msg('draft.acceptLoadingSuggestion', {}),
+  /** Dismiss the current loading-state suggestion without modifying the flow. */
+  msg('draft.dismissLoadingSuggestion', {}),
   /** Replace the URL template; an invalid template is refused into `urlError`. */
   msg('draft.setUrl', { url: z.string() }),
   /** Add a variable that nothing uses yet; a bad or taken name is refused into `varError`. */
@@ -1104,6 +1126,7 @@ export type RecorderState = z.infer<typeof RecorderStateSchema>;
 export type RepickContext = z.infer<typeof RepickContextSchema>;
 export type TargetRef = z.infer<typeof TargetRefSchema>;
 export type TargetEdit = z.infer<typeof TargetEditSchema>;
+export type LoadingSuggestion = z.infer<typeof LoadingSuggestionSchema>;
 export type GuardContextView = z.infer<typeof GuardContextSchema>;
 export type FieldPatch = z.infer<typeof FieldPatchSchema>;
 export type PaginationPatch = z.infer<typeof PaginationPatchSchema>;
