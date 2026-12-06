@@ -11,9 +11,9 @@ A step SHALL be one of:
 - `click`: resolve the target and click it.
 - `fill`: resolve the target and set its value according to the element, as defined in "Fill by element kind". The value MAY reference template variables as `{name}`, substituted with the run's variable values.
 - `press`: press the named key (`Enter`, `Escape`, `Tab`, or a single character) on the target when given, else on the focused element.
-- `wait`: wait for the given milliseconds, or until the target resolves, bounded by the navigation timeout.
+- `wait`: wait for the given milliseconds, or until the target resolves, bounded by the step timeout or navigation timeout.
 - `await-user`: wait for the user until the target appears or disappears, as defined by the flows capability.
-- `download`: with a target, resolve and click it, then wait for the download the click starts; without a target, wait for a download already in progress in the step's window or one that starts there within the navigation timeout. The file SHALL be saved as defined in "Download step".
+- `download`: with a target, resolve and click it, then wait for the download the click starts; without a target, wait for a download already in progress in the step's window or one that starts there within the step timeout or navigation timeout. The file SHALL be saved as defined in "Download step".
 - `agent`: hand a goal to a language model that acts on the step's window through the agent-step capability. It SHALL have `goal`, a non-empty string that MAY reference template variables. It MAY have:
   - `llm`, the name of an LLM entry;
   - `maxTurns`, a positive integer, default 20;
@@ -23,11 +23,12 @@ A step SHALL be one of:
   - `value`, the file name to save a download as, as for `download`;
   - `submit`, one of `ask` (the default), `allow`, or `stop`, as defined by the agent-step capability's "Submit confirmation".
 
-`click`, `fill`, and `await-user` SHALL require a target; `download` MAY have one; `agent` SHALL have one exactly when its `until` is `appears` or `disappears`. `fill` and `press` SHALL require a value. `wait` SHALL have a target or a numeric value. `await-user` SHALL have `until`, either `appears` or `disappears`, and MAY have `timeoutMs`. `download` MAY have a `value`, the file name to save as, which MAY reference template variables. `goal`, `llm`, `maxTurns`, `scope`, and `submit` SHALL be rejected on any kind but `agent`, naming the step. `scope` SHALL accept only `page` or `site`; `submit` SHALL accept only `ask`, `allow`, or `stop`. A variable used in `goal` SHALL be declared like one used in a step value.
+`click`, `fill`, and `await-user` SHALL require a target; `download` MAY have one; `agent` SHALL have one exactly when its `until` is `appears` or `disappears`. `fill` and `press` SHALL require a value. `wait` SHALL have a target or a numeric value. `await-user` SHALL have `until`, either `appears` or `disappears`. `download` MAY have a `value`, the file name to save as, which MAY reference template variables. `goal`, `llm`, `maxTurns`, `scope`, and `submit` SHALL be rejected on any kind but `agent`, naming the step. `scope` SHALL accept only `page` or `site`; `submit` SHALL accept only `ask`, `allow`, or `stop`. A variable used in `goal` SHALL be declared like one used in a step value.
 
 Every step MAY have:
 - `window`: `same` (default) or `popup`, as defined by the flows capability
 - `optional`: a boolean, default false
+- `timeoutMs`: a positive integer in milliseconds overriding the run's timeout (or guard budget for `await-user`) for this step
 - `label`: a string
 
 #### Scenario: Type with a variable
@@ -77,6 +78,22 @@ Every step MAY have:
 #### Scenario: Goal on a click
 - **WHEN** a `click` step declares `goal`
 - **THEN** validation fails naming the step and `goal`
+
+#### Scenario: Per-step timeout validates on non-await-user steps
+- **WHEN** a `wait`, `click`, `fill`, `press`, `download`, or `agent` step sets `timeoutMs: 5000`
+- **THEN** recipe validation succeeds and preserves `timeoutMs`
+
+#### Scenario: Invalid per-step timeout is rejected
+- **WHEN** a step sets `timeoutMs: 0` or `timeoutMs: -100`
+- **THEN** recipe validation fails naming the step's `timeoutMs` field
+
+#### Scenario: Replay honors per-step timeout
+- **WHEN** a `wait` step with a target sets `timeoutMs: 1500` and the run's navigation timeout is `30000` and the target never resolves
+- **THEN** the step times out after approximately `1500` milliseconds rather than `30000`
+
+#### Scenario: Optional await-user skips on timeout
+- **WHEN** an `await-user` step sets `optional: true` and `timeoutMs: 500` and the condition is not satisfied before the timeout expires
+- **THEN** the step is skipped and reported as `step.skipped`, and the flow continues without failing the run
 
 ### Requirement: Target resolution and healing
 A step's target SHALL be resolved in the step's window through the healing ladder like a field target: the stored candidates, then the fuzzy fingerprint match, then the model rung, then failure. A healed step target SHALL be promoted and written back with the recipe, addressed by its flow name and step index. Within one run, a step that resolved SHALL reuse its resolved selector on its next runs, and re-heal only when that selector stops resolving.

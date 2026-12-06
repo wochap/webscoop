@@ -548,13 +548,15 @@ Each flow in the Flows section SHALL list its steps in order, showing for each:
 - its kind, target summary, and value;
 - a window badge when `window` is `popup`;
 - a frame badge when the target has a frame;
-- an optional marker.
+- a compact timeout badge when `timeoutMs` is set (e.g. `5s`);
+- an optional marker when `optional` is true.
 
 An `agent` step SHALL show its goal cut to one line instead of a target summary. Selecting a step SHALL open its edit state, where the user can:
 - edit the value, including inserting a `{var}` chip, or turn a literal value into a variable with "make variable"
-- toggle `window` between `same` and `popup`, and `optional`
-- edit the target with the target editor defined in "Target editor for steps, triggers, and the paginate target", and edit its frame
-- for `await-user`, edit `until`, the label, and a timeout override, shown as "guard budget" by default
+- toggle `window` between `same` and `popup`, and toggle `optional` (available on every step kind, including `await-user`)
+- edit an optional per-step `timeout` override (shown as "run timeout" by default, or "guard budget" for `await-user`, and hidden only on fixed-ms `wait` delays)
+- edit the target with the target editor defined in "Target editor for steps, triggers, and the paginate target" for every non-`agent` step (even when no target is set yet), and edit its frame
+- for `await-user`, edit `until` and the label
 - for `agent`, edit:
   - the goal, a multi-line field that accepts `{var}` chips;
   - the LLM entry name;
@@ -564,9 +566,11 @@ An `agent` step SHALL show its goal cut to one line instead of a target summary.
   - the save-as value, only with `until` download;
   - the target, with the target editor, only with `until` appears or disappears.
 
-  Switching `until` away from appears and disappears SHALL drop the target from the step.
+Switching `until` away from appears and disappears on an `agent` step SHALL drop the target from the step.
 
-Each flow SHALL offer "Add agent step", which appends an `agent` step with an empty goal and opens its edit state. A step with an empty goal SHALL block saving with an inline error, and so SHALL an agent step with `until` appears or disappears and no target. The user SHALL be able to:
+Changing a step's `kind` SHALL sanitize the step by removing fields that do not belong to the new kind (`goal`, `llm`, `maxTurns`, `scope`, `submit` when leaving `agent`; incompatible `until` values; `target` when entering `agent` without `until: appears | disappears`; unused `value` on `click` and `await-user`, or non-numeric `value` on `wait`) and initializing sensible defaults for the new kind (`goal: ""` for `agent`; `until: "appears"` for `await-user`), while preserving shared fields (`window`, `optional`, `disabled`, `timeoutMs`, `label`).
+
+Each flow footer SHALL provide a compact split action bar pairing an "+ Add step" menu trigger (opening an upward popover listing all 7 step kinds: `click`, `fill`, `press`, `wait`, `download`, `await-user`, `agent` with icons and short hints) alongside a one-click "Agent" button. Choosing any kind SHALL append a new step of that kind with valid or ready-to-edit defaults and open its edit state. A step with an empty goal SHALL block saving with an inline error, and so SHALL an agent step with `until` appears or disappears and no target. The user SHALL be able to:
 - reorder steps within a flow with drag or Alt+Up and Alt+Down;
 - delete them;
 - replay one step on the live page.
@@ -596,6 +600,18 @@ Replaying an `agent` step SHALL run its loop on the live page as a run does and 
 #### Scenario: Empty goal blocks saving
 - **WHEN** the user adds an agent step and saves without a goal
 - **THEN** the panel shows an inline error on the step and the recipe is not written
+
+#### Scenario: Manually add any step kind from the flow footer
+- **WHEN** the user clicks "+ Add step" in a flow footer and chooses `wait`
+- **THEN** a new `wait` step is appended to the flow with default value `"1000"` and opens in edit mode without validation errors
+
+#### Scenario: Switching step kind clears incompatible fields
+- **WHEN** the user adds an `agent` step and changes its kind to `wait`
+- **THEN** `goal`, `llm`, `maxTurns`, `scope`, and `submit` are removed from the step and no "`sets goal, which only agent steps take`" validation error appears
+
+#### Scenario: Universal optional toggle and timeout override
+- **WHEN** the user expands any step (including `click`, `wait` with a target, or `await-user`)
+- **THEN** the editor shows both the `optional` toggle and the `timeout` row (defaulting to "run timeout" or "guard budget" with an "Override" action), and setting a custom timeout displays a compact timeout badge on the collapsed step row
 
 ### Requirement: Agent step field hints
 In the edit state of an `agent` step, every field line SHALL show a help hint next to its label. The fields are goal, entry, turns, until, target (when shown), value (when shown), window, optional, scope, and submit. A hint SHALL be a small `?` glyph. It SHALL be reachable with the keyboard, SHALL expose its text through the custom tooltip component (with no native `title` attribute), and SHALL use the same text as its accessible name. The texts SHALL say:
@@ -1572,18 +1588,19 @@ The note of a variable's kind and the note of where it is used SHALL be shown on
 
 ### Requirement: Target editor for steps, triggers, and the paginate target
 The target of a step, a reactive flow's trigger, and the paginate block's target SHALL be edited with one target editor. The editor SHALL show:
-- the target's chip (its primary candidate)
-- a line naming how many candidates the target has
-- the actions "Re-pick" and "Edit selector"
+- the target's chip (its primary candidate) when a target is set, or a dashed `none yet` placeholder when no target is set
+- a line naming how many candidates the target has (when set)
+- the actions "Pick" (when no target is set) or "Re-pick" (when a target is set), and "Edit selector"
+- for steps whose target is optional (`wait`, `press`, `download`) and currently set, a subtle "Clear" action that removes the target from the step
 
-**Edit selector.** "Edit selector" SHALL open the selector input below the target, prefilled with the primary candidate.
+**Edit selector.** "Edit selector" SHALL open the selector input below the target, prefilled with the primary candidate (or empty when no target is set).
 - While the user types, the panel SHALL show how many elements the text matches on the current page of the target's window, inside the target's frame when it has one.
 - With 0 matches, it SHALL warn that the selector matches nothing and still allow applying.
 - With several matches, it SHALL say that the first match is used, and outline that match on the page.
 - Invalid text SHALL show an inline error and disable applying.
 - Applying with Enter or "Use" SHALL make the typed selector the target's first candidate, rated for stability like any generated candidate, followed by the previous candidates in their order. Esc SHALL close the input without change.
 
-**Re-pick.** "Re-pick" SHALL put the target's window in picking mode, with the page strip "Picking target for <flow> · step <n>" (or "Picking trigger for <flow>", or "Picking pagination target"). The edited row SHALL show "re-picking…", and the Pick section SHALL show a header naming the target ("Target for <flow> · step <n>", "Trigger for <flow>", or "Pagination target") and a link back to it. After a pick, the Pick section SHALL show the selection details used for tables:
+**Re-pick / Pick.** "Pick" or "Re-pick" SHALL put the target's window in picking mode, with the page strip "Picking target for <flow> · step <n>" (or "Picking trigger for <flow>", or "Picking pagination target"). The edited row SHALL show "re-picking…", and the Pick section SHALL show a header naming the target ("Target for <flow> · step <n>", "Trigger for <flow>", or "Pagination target") and a link back to it. After a pick, the Pick section SHALL show the selection details used for tables:
 - the element card with tag, accessible name, and attributes rated stable or hashed
 - the breadcrumb with the walk to parent and child
 - the candidates generated for the element in page scope, verified against it and ranked, with match counts and stability, where a candidate whose first match is another element is marked "reads another element"
@@ -1628,6 +1645,14 @@ Changing a `fill` step's target SHALL keep its value, including a `{var}` refere
 #### Scenario: Enter in the typed selector applies the typed text
 - **WHEN** the re-pick details are shown and the user types a selector and presses Enter in its input
 - **THEN** the typed selector is applied, as with its "Use" button, and "Use for step" is not triggered
+
+#### Scenario: Set target on a targetless wait step by typing or picking
+- **WHEN** a `wait` step has no target and is opened in edit mode
+- **THEN** the target row renders the target editor with `none yet`, "Pick", and "Edit selector" buttons, allowing the user to type a selector directly without picking first
+
+#### Scenario: Clear target on an optional-target step
+- **WHEN** a `wait`, `press`, or `download` step has a target set and the user clicks "Clear"
+- **THEN** the target is removed from the step and the target editor returns to the `none yet` state
 
 ### Requirement: Drag feedback in panel lists
 
@@ -1951,3 +1976,14 @@ The recorder step target editor SHALL display a `{var}` badge when a target sele
 #### Scenario: Secret variable is blocked in step target editor
 - **WHEN** the user types `{api_key}` (declared `secret: true`) into a step target selector
 - **THEN** the editor shows a red validation error and disables applying the selector
+
+### Requirement: Outside-click dismissal for all panel pop-up menus
+Every floating pop-up menu in the recorder panel—including the flow "…" menu, the flow switcher ("into <flow>"), the table "…" menu, the tab-bar overflow menu, the capture "…" menu, the "+ Add step" menu, and all `Dropdown` choice menus—SHALL close when the user clicks or taps outside the menu and its trigger, whether inside the panel's shadow root or on the host page, and SHALL close on `Escape`.
+
+#### Scenario: Clicking outside a flow menu closes it
+- **WHEN** the user opens a flow's "…" menu and clicks elsewhere in the panel or on the page
+- **THEN** the flow menu closes immediately
+
+#### Scenario: Clicking outside the flow switcher closes it
+- **WHEN** the user opens the flow switcher via "into <flow>" or Alt+F and clicks elsewhere in the panel or on the page
+- **THEN** the flow switcher closes immediately
