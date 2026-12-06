@@ -2041,3 +2041,18 @@ The recorder SHALL NOT auto-insert `wait` steps without user confirmation.
 #### Scenario: Dismissing a loading-state suggestion leaves the flow unchanged
 - **WHEN** the user clicks "Dismiss" on a loading-state suggestion card
 - **THEN** the card is removed and no step is added to the flow
+
+### Requirement: Optional scroll container target in pagination settings
+When the paginate block's `kind` is `scroll`, the recorder panel's pagination settings SHALL display the `TargetEditor` for the optional scroll container target with Pick and Edit selector actions when empty (indicating window scroll fallback) and Re-pick, Edit selector, and Clear actions when set. Clearing the target SHALL remove `target` from the paginate block so pagination falls back to scrolling the window.
+
+#### Scenario: Empty scroll target shows Pick and Edit selector
+- **WHEN** the paginate block has `kind: 'scroll'` and no `target`
+- **THEN** the target row renders the empty `TargetEditor` state with Pick and Edit selector controls and indicates that scrolling falls back to the window
+
+#### Scenario: Picking or editing sets the scroll container target
+- **WHEN** the user picks an element or saves a selector in the `scroll` pagination target editor
+- **THEN** the paginate block stores that target and displays it with Re-pick, Edit selector, and Clear controls
+
+#### Scenario: Clearing the scroll container target reverts to window scroll
+- **WHEN** the user clicks Clear on a filled `scroll` pagination target
+- **THEN** `pagination.target` is cleared to null/omitted and the target row returns to the empty state

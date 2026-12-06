@@ -11,7 +11,7 @@ The runner SHALL advance pages according to the paginate block's `kind`:
 - `url`: the page number is the template variable named by `param.name`, starting at `param.start` and incremented by `param.step` for each page. The runner fills the variable itself and navigates to the resulting URL. When the URL template has no such variable, the runner SHALL set it as a query parameter instead. A user-supplied value for that variable SHALL be used as the start instead.
 - `next`: after running the page's `do` blocks, the runner resolves `target`, clicks it, waits for the page to settle, and runs `do` again.
 - `more`: after running `do`, the runner resolves `target`, clicks it, and waits for the driving table's item count to grow or the target to disappear. It then runs `do` again, with every item table extracting only the items beyond its previous count.
-- `scroll`: after running `do`, the runner scrolls to the bottom of the document and waits for the driving table's item count to grow. It then runs `do` again on the items beyond the previous count. When the count does not grow within the wait, the run stops.
+- `scroll`: after running `do`, when `target` is set, the runner resolves and scrolls that element to its bottom (stopping with `target-missing` if unresolved); otherwise it scrolls the document window to its bottom; then it waits for the driving table's item count to grow and runs `do` again on the items beyond the previous count. When the count does not grow within the wait, the run stops.
 
 #### Scenario: url kind fills the page variable
 - **WHEN** the recipe url is `/catalog?paginate=url&page={n}`, and the paginate block has param `n` start 1 step 1 and limit 3
@@ -24,6 +24,18 @@ The runner SHALL advance pages according to the paginate block's `kind`:
 #### Scenario: more kind extracts growth only
 - **WHEN** the first page shows 8 items and clicking the target adds 8 more
 - **THEN** page 2 contains exactly the 8 new items with `_page` 2 and `_index` 0 to 7
+
+#### Scenario: scroll kind without target scrolls the window
+- **WHEN** the paginate kind is `scroll` and no `target` is configured
+- **THEN** the runner scrolls the document window to the bottom and extracts newly loaded items
+
+#### Scenario: scroll kind with target scrolls the target container
+- **WHEN** the paginate kind is `scroll` and `target` matches a scrollable container element whose scroll event appends new items
+- **THEN** the runner scrolls that container element to its bottom (`scrollTop = scrollHeight`) and extracts newly loaded items
+
+#### Scenario: scroll kind stops when configured target is missing
+- **WHEN** the paginate kind is `scroll`, a `target` is configured, and the target cannot be resolved on the page
+- **THEN** the run stops with stop reason `target-missing` without falling back to window scrolling
 
 #### Scenario: scroll kind stops when nothing loads
 - **WHEN** scrolling to the bottom does not increase the item count within the wait
