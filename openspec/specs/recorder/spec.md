@@ -1987,3 +1987,57 @@ Every floating pop-up menu in the recorder panel—including the flow "…" menu
 #### Scenario: Clicking outside the flow switcher closes it
 - **WHEN** the user opens the flow switcher via "into <flow>" or Alt+F and clicks elsewhere in the panel or on the page
 - **THEN** the flow switcher closes immediately
+
+### Requirement: Wait step mode editing and collapsed summaries
+In the recorder panel, a `wait` step SHALL expose its five modes through a "wait for" `Dropdown` inside `StepEditor` offering:
+- `Delay (ms)` (fixed ms)
+- `Element appears` (visible)
+- `Element disappears` (detached or hidden)
+- `Network idle` (no requests)
+- `Response URL` (regex)
+
+Switching the "wait for" mode SHALL update the step's `until`, `target`, and `value` cleanly so the step remains valid or ready to configure:
+- `Delay (ms)` shows the numeric `duration` (ms) input and hides the `timeout` row;
+- `Element appears` and `Element disappears` show `TargetEditor` (pick, edit selector, clear) plus `window`, `timeout`, and `optional`;
+- `Network idle` shows a short explanatory note plus `window`, `timeout`, and `optional`;
+- `Response URL` shows a monospace `pattern` regex input (with live regex validation error if invalid) plus `window`, `timeout`, and `optional`.
+
+Collapsed `wait` step rows SHALL display a concise single-line summary for every mode:
+- Delay: `<ms>ms` (e.g. `1000ms`)
+- Element appears: `appears · <target chip or summary>`
+- Element disappears: `disappears · <target chip or summary>`
+- Network idle: `networkidle` badge
+- Response URL: `response · <pattern>`
+
+#### Scenario: Switch a wait step between modes in StepEditor
+- **WHEN** the user opens a `wait` step in edit mode and switches "wait for" from `Delay (ms)` to `Network idle`
+- **THEN** `until` becomes `"networkidle"`, the ms `value` is cleared, the `duration` input is hidden, and the `timeout` and `optional` controls appear
+
+#### Scenario: Collapsed wait rows show distinct summaries per mode
+- **WHEN** a flow contains `wait` steps for delay, appears, disappears, networkidle, and response
+- **THEN** each collapsed row displays its mode and concise summary (`1000ms`, `appears · <target>`, `disappears · <target>`, `networkidle`, `response · <pattern>`) on one line
+
+### Requirement: Automatic loading-state detection and suggestion
+While the recorder is attached to a page (during Browse recording and after initial page load), the injected page script SHALL observe transient loading indicators—including elements with loading ARIA semantics (`role="progressbar"`, `role="status"`, `aria-busy="true"`), loading class/id/test-id tokens (`spinner`, `loading`, `loader`, `skeleton`, `shimmer`, `busy`, `progress`), or loading state attribute toggles—that appear (or become visible/active) and subsequently disappear (or hide/deactivate).
+
+When a candidate loading element appears, the observer SHALL immediately generate and snapshot its selector candidates and fingerprint before it vanishes, and track its visible duration. Multiple simultaneous instances matching the same primary selector (such as skeleton list rows) SHALL be grouped into a single suggestion.
+
+Once a transient loading state disappears, the recorder SHALL display a non-intrusive, dismissible inline suggestion card inside the active flow—anchored immediately after the step that triggered it, or at the top of the flow if detected on initial page load—showing:
+- the heading "Loading state detected" and the observed duration (e.g. `0.3s`);
+- the captured primary `SelectorChip` and status (`disappeared`);
+- a primary "+ Add wait (disappears)" action that inserts a `wait` step (`until: "disappears"`, with the captured target) directly at that anchor position and dismisses the card;
+- a "Dismiss" (`×`) action that removes the suggestion without modifying the flow.
+
+The recorder SHALL NOT auto-insert `wait` steps without user confirmation.
+
+#### Scenario: Fleeting spinner after a recorded click triggers a suggestion
+- **WHEN** the user is in Browse mode, clicks a "Search" button (recording step #2), and a `.search-spinner` element mounts for 300ms and then unmounts
+- **THEN** the recorder captures `.search-spinner`'s selectors before it unmounts and displays a dismissible "Loading state detected (0.3s)" suggestion card directly below step #2
+
+#### Scenario: Accepting a loading-state suggestion inserts a wait disappears step
+- **WHEN** the user clicks "+ Add wait (disappears)" on the suggestion card below step #2
+- **THEN** a `wait` step with `until: "disappears"` and the captured target is inserted at index 2 (directly beneath step #2), the suggestion card closes, and the inserted step is highlighted
+
+#### Scenario: Dismissing a loading-state suggestion leaves the flow unchanged
+- **WHEN** the user clicks "Dismiss" on a loading-state suggestion card
+- **THEN** the card is removed and no step is added to the flow

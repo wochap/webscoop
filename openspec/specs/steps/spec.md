@@ -218,3 +218,35 @@ Before resolving a step's `target`, the runner SHALL substitute every `{name}` p
 #### Scenario: Raw variable is substituted verbatim into selector
 - **WHEN** a variable `expr` is declared `raw: true` with value `[data-id="7"]` and a `css` candidate is `a{expr}`
 - **THEN** the runner evaluates `a[data-id="7"]` without escaping
+
+### Requirement: Wait step conditions
+A `wait` step SHALL support five modes, bounded by the step's `timeoutMs` when set else the run's navigation timeout:
+- **Delay (ms)**: no `until` and no `target`, with `value` a non-negative integer string in milliseconds. The runner SHALL sleep for `Number(value)` milliseconds.
+- **Element appears** (`until: "appears"`, or `until` omitted when `target` is set): requires `target` and rejects `value`. The runner SHALL poll until the target resolves to a visible element in the step's window (and frame, if set).
+- **Element disappears** (`until: "disappears"`): requires `target` and rejects `value`. The runner SHALL poll until no element matching the target is present and visible in the step's window (and frame, if set); an element that is detached or CSS-hidden (`display: none`, `visibility: hidden`, `opacity: 0`, or zero layout box) SHALL count as disappeared.
+- **Network idle** (`until: "networkidle"`): rejects `target` and `value`. The runner SHALL wait for the step's window to reach Playwright `networkidle` within the step's timeout.
+- **Response URL** (`until: "response"`): rejects `target` and requires `value` to be a valid regular expression string. The runner SHALL wait for an HTTP response in the step's window whose URL matches `new RegExp(value)` within the step's timeout.
+
+Validation SHALL reject invalid `until` values on `wait` (accepting only `appears`, `disappears`, `networkidle`, or `response`), SHALL reject `networkidle` and `response` on non-`wait` steps, SHALL reject invalid regex patterns in `value` for `until: "response"`, and SHALL reject mismatched `target`/`value` combinations, naming the flow and step index.
+
+When a `wait` step's condition is not satisfied within its timeout, an `optional: true` step SHALL be skipped and reported as `step.skipped`, and a required step SHALL fail the run with reason `missing-required` naming the step.
+
+#### Scenario: Wait until spinner disappears
+- **WHEN** a `wait` step has `until: "disappears"` targeting `css=.search-spinner`, and `.search-spinner` is initially visible then hidden via `display: none` after 400ms
+- **THEN** the step completes once `.search-spinner` becomes hidden
+
+#### Scenario: Wait until networkidle
+- **WHEN** a `wait` step has `until: "networkidle"` and `timeoutMs: 8000`, and an XHR search request completes after 3.5 seconds
+- **THEN** the step waits until the network is idle and completes without being capped by `settle()`'s 2-second idle limit
+
+#### Scenario: Wait until response URL matches regex
+- **WHEN** a `wait` step has `until: "response"` and `value: "/api/search\\?q="`
+- **THEN** the step completes once a response whose URL matches `/api/search\?q=` arrives, even if unrelated background requests remain active
+
+#### Scenario: Invalid regex on wait response fails validation
+- **WHEN** a `wait` step has `until: "response"` and `value: "[unclosed"`
+- **THEN** recipe validation fails naming the flow, step index, and invalid regex
+
+#### Scenario: Optional wait skips on timeout
+- **WHEN** a `wait` step has `until: "networkidle"`, `timeoutMs: 1000`, and `optional: true`, and network requests do not become idle within 1000ms
+- **THEN** the runner skips the step, emits `step.skipped`, and continues executing the flow
