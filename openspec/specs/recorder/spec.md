@@ -2075,3 +2075,25 @@ Triggering a Full test run in the recorder SHALL run the validated draft through
 #### Scenario: Full test run runs with selector healing disabled
 - **WHEN** a required selector in the draft is broken and the user triggers Full test run
 - **THEN** the run fails loudly with the selector error instead of silently healing or rewriting selectors
+
+### Requirement: Paginate per-page timeout control
+The recorder panel's pagination settings SHALL include a `timeout` row for all pagination kinds (`url`, `next`, `more`, `scroll`) that sets or clears `paginate.timeoutMs`. When a custom `timeoutMs` is set, the paginate block header row SHALL display a compact timeout pill (e.g., `5s`) so the override is visible while collapsed; when unset, no pill SHALL render.
+
+#### Scenario: Paginate settings show default timeout and allow overriding
+- **WHEN** the user expands pagination settings for a `scroll` paginate block with no custom `timeoutMs`
+- **THEN** the `timeout` row shows `run timeout · 30s` with an `Override` button, and clicking `Override` and committing `5` saves `timeoutMs: 5000` on the draft
+
+#### Scenario: Paginate block header shows pill only when timeout is overridden
+- **WHEN** a paginate block has `timeoutMs: 5000`
+- **THEN** the paginate block header row renders a `5s` timeout pill; clicking `Reset` clears `timeoutMs` and removes the pill
+
+### Requirement: Inline default duration on timeout controls
+The shared `timeout` row used by Flow step editors and pagination settings SHALL display the inherited default duration inline when unset: `run timeout · 30s` for pagination and standard flow steps, and `guard budget · 10m` for `await-user` steps, next to an `Override` button. When overridden, it SHALL show a numeric seconds input with an `s` unit and a `Reset` button that restores the default.
+
+#### Scenario: Standard flow step shows 30s default timeout inline
+- **WHEN** the user expands a `wait` (non-delay) or `click` step with no custom `timeoutMs`
+- **THEN** the `timeout` row displays `run timeout · 30s` next to `Override`
+
+#### Scenario: Await-user step shows 10m guard budget inline
+- **WHEN** the user expands an `await-user` step with no custom `timeoutMs`
+- **THEN** the `timeout` row displays `guard budget · 10m` next to `Override`

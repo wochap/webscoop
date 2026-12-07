@@ -133,3 +133,22 @@ Pagination SHALL be declared by the sequence's `paginate` block, as defined by t
 #### Scenario: Explicit driving table
 - **WHEN** a paginate block extracts `products` and `questions` and sets `table` to `questions`
 - **THEN** `more` pagination counts `questions` containers to detect growth
+
+### Requirement: Per-page timeout
+When the paginate block sets `timeoutMs`, the runner SHALL use that timeout for per-page advancement across all pagination kinds (`url` next-page navigation, `next` target click and settle, `more` click and growth wait, and `scroll` scroll and growth wait). When `timeoutMs` is omitted, per-page advancement SHALL inherit the run's navigation timeout. Initial page 1 navigation SHALL always use the run's navigation timeout regardless of `paginate.timeoutMs`.
+
+#### Scenario: Scroll pagination stops after custom timeoutMs when no new items load
+- **WHEN** a `scroll` paginate block sets `timeoutMs` to `150` while the run navigation timeout is `30000`, and scrolling yields no new items
+- **THEN** the runner stops with reason `no-growth` after approximately `150` ms rather than waiting `30000` ms
+
+#### Scenario: More, next, and url pagination honor paginate timeoutMs
+- **WHEN** a `more`, `next`, or `url` paginate block sets `timeoutMs` to `5000`
+- **THEN** advancing from page 1 to page 2 uses `5000` ms as the page-advance timeout
+
+#### Scenario: Unset paginate timeoutMs inherits run navigation timeout
+- **WHEN** a paginate block omits `timeoutMs` and the run navigation timeout is `10000`
+- **THEN** per-page advancement uses `10000` ms
+
+#### Scenario: Initial page 1 navigation keeps run timeout
+- **WHEN** a paginate block sets `timeoutMs` to `100` while the run navigation timeout is `5000`, and page 1 takes `300` ms to load
+- **THEN** page 1 loads without timing out under the `5000` ms run timeout

@@ -432,3 +432,18 @@ When validating a recipe with access to stored recipes, any direct self-referenc
 #### Scenario: Missing target recipe is rejected
 - **WHEN** a `type: "recipe"` field references `nonexistent-detail`
 - **THEN** validation fails naming the field and `nonexistent-detail`
+
+### Requirement: Paginate block per-page timeout
+A `paginate` block MAY declare an optional positive integer `timeoutMs` (in milliseconds) bounding per-page advancement. When omitted, the recipe SHALL save without a `timeoutMs` key on the `paginate` block and the runner SHALL inherit its navigation timeout. Non-positive or non-integer `timeoutMs` values SHALL fail validation naming the field path.
+
+#### Scenario: Paginate block with timeoutMs validates and round-trips
+- **WHEN** a recipe declares a `paginate` block with `"timeoutMs": 5000`
+- **THEN** validation succeeds and saving the recipe preserves `"timeoutMs": 5000`
+
+#### Scenario: Paginate block without timeoutMs omits the key on save
+- **WHEN** a recipe declares a `paginate` block without `timeoutMs`
+- **THEN** validation succeeds and saving the recipe omits `timeoutMs` from the `paginate` block
+
+#### Scenario: Invalid paginate timeoutMs is rejected
+- **WHEN** a recipe declares a `paginate` block with `"timeoutMs": 0` or `"timeoutMs": -500`
+- **THEN** validation fails with an error naming `timeoutMs`
