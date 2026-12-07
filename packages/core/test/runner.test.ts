@@ -370,4 +370,54 @@ describe('Runner with tables', () => {
     expect(out.rows).toEqual([{ _page: 1, _index: 0, heading: 'Electronics' }]);
     expect(out.report.item).toBeNull();
   });
+
+  it('unsubscribes onDownload and onRequest when borrowing an existingSession', async () => {
+    const page = {
+      dom: mixedPage(cards(2), []),
+      requests: [{ url: 'http://127.0.0.1:4777/api/items', method: 'GET', resourceType: 'fetch', status: 200, body: '{"ok":true}', contentType: 'application/json' }],
+    };
+    const browser = new FakeBrowser({ [PAGE]: page });
+    const existingSession = await browser.open('/p');
+    let activeDownloadListeners = 0;
+    let activeRequestListeners = 0;
+    const origDownload = existingSession.onDownload.bind(existingSession);
+    const origRequest = existingSession.onRequest.bind(existingSession);
+    existingSession.onDownload = (listener) => {
+      activeDownloadListeners++;
+      const off = origDownload(listener);
+      return () => {
+        activeDownloadListeners--;
+        off();
+      };
+    };
+    existingSession.onRequest = (listener) => {
+      activeRequestListeners++;
+      const off = origRequest(listener);
+      return () => {
+        activeRequestListeners--;
+        off();
+      };
+    };
+
+    const r = loadRecipe(
+      tablesRecipe({
+        tables: [tablesRecipe().tables![0]!],
+        captures: [{ name: 'api', match: '/api/items', count: 1, optional: false }],
+      }),
+    );
+
+    const first = await runRecipe({ recipe: r, browser, profileDir: '/p', existingSession });
+    expect(first.ok).toBe(true);
+    expect(first.report.captures).toEqual([expect.objectContaining({ name: 'api', rows: 1 })]);
+    expect(existingSession.isClosed()).toBe(false);
+    expect(activeDownloadListeners).toBe(0);
+    expect(activeRequestListeners).toBe(0);
+
+    const second = await runRecipe({ recipe: r, browser, profileDir: '/p', existingSession });
+    expect(second.ok).toBe(true);
+    expect(second.report.captures).toEqual([expect.objectContaining({ name: 'api', rows: 1 })]);
+    expect(existingSession.isClosed()).toBe(false);
+    expect(activeDownloadListeners).toBe(0);
+    expect(activeRequestListeners).toBe(0);
+  });
 });

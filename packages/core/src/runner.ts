@@ -325,6 +325,8 @@ export class Runner {
     let detailSession: Session | undefined;
     let windows: RunWindows | undefined;
     let closing: Promise<void> | undefined;
+    let offDownload: (() => void) | undefined;
+    let offRequest: (() => void) | undefined;
     /** The guard the run is paused on, from its raise until it clears. */
     let pausedOn: GuardMatch | null = null;
     const offRaised = this.emitter.on('guard.raised', (e) => (pausedOn = { kind: e.kind, reason: e.reason }));
@@ -393,9 +395,9 @@ export class Runner {
       }
       const live = session;
       windows = new RunWindows(live);
-      live.onDownload((d) => untaken.set(d.id, downloadReport(d, currentPage, null)));
+      offDownload = live.onDownload((d) => untaken.set(d.id, downloadReport(d, currentPage, null)));
       // Listen before the recipe URL opens, so requests of the first load count.
-      if (captures.size > 0) live.onRequest((event) => captures.handle(event));
+      if (captures.size > 0) offRequest = live.onRequest((event) => captures.handle(event));
       const pid = !this.opts.existingSession && lifecycle?.browserPid ? await lifecycle.browserPid().catch(() => undefined) : undefined;
       if (!this.opts.existingSession) this.emitter.emit('browser.started', pid !== undefined ? { pid } : {});
       if (signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
@@ -675,6 +677,8 @@ export class Runner {
         report,
       };
     } finally {
+      offDownload?.();
+      offRequest?.();
       offPage();
       offRaised();
       offCleared();

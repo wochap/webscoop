@@ -204,6 +204,19 @@ function LogEntryView({ entry, kind, running }: { entry: RunLogEntry; kind: RunP
       </div>
     );
   }
+  if (entry.kind === 'page') {
+    const parts = [`page ${entry.page}`];
+    if (entry.paginationKind && entry.paginationKind !== 'none') parts.push(entry.paginationKind);
+    if (entry.rows !== undefined) parts.push(`${entry.rows} row${entry.rows === 1 ? '' : 's'}`);
+    return (
+      <div className="ws-log-row" data-ws="results-log-entry-page">
+        <span className="ws-log-kind">page</span>
+        <span className="ws-log-mono ws-ellipsis">{parts.join(' · ')}</span>
+        <EntryStatusPill status={entry.status} />
+        {entry.durationMs !== undefined && <span className="ws-log-dur">{formatSeconds(entry.durationMs)}</span>}
+      </div>
+    );
+  }
   if (entry.kind === 'flow-step') {
     return (
       <div className="ws-log-row" data-ws="results-log-entry-flow">

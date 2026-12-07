@@ -215,4 +215,177 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
     const readyReply = await readyDuringGoto;
     expect(readyReply.kind).toBe('draft.state');
   });
+
+  it('executes scroll pagination up to configured limit and streams page progress entries', async () => {
+    const draw = (count: number) =>
+      h(
+        'html',
+        {},
+        h(
+          'body',
+          {},
+          h(
+            'ul',
+            { class: 'feed' },
+            ...Array.from({ length: count }, (_, i) => h('li', { class: 'card' }, h('h2', { class: 'title' }, `Item ${i + 1}`))),
+          ),
+        ),
+      );
+    const pagedRec = loadRecipe(
+      recipe({
+        name: 'scroll-test',
+        url: START,
+        vars: [],
+        item: { selectors: [{ strategy: 'css', value: 'li.card', stability: 'medium' }] },
+        fields: [{ name: 'title', type: 'text', scope: 'item', optional: false, key: true, selectors: [{ strategy: 'css', value: '.title', stability: 'medium' }] }],
+        sequence: [{ paginate: { kind: 'scroll', limit: 2, stopRules: [], delayMs: 0, do: [{ extract: 'items' }] } }],
+      }),
+    );
+    const t = await harness(draw(3), draftFromRecipe(pagedRec), START, { render: draw, scroll: [6, 9] });
+    const reply = (await t.send({ kind: 'test.run', mode: 'full' })) as HostMessage;
+    expect(reply.kind).toBe('test.results');
+    if (reply.kind === 'test.results') {
+      expect(reply.results.tables[0]?.rowCount).toBe(6);
+      expect(reply.results.tables[0]?.rows.map((r) => r.title)).toEqual(['Item 1', 'Item 2', 'Item 3', 'Item 4', 'Item 5', 'Item 6']);
+      const pageEntries = (reply.state.runProgress?.entries ?? []).filter((e) => e.kind === 'page');
+      expect(pageEntries).toMatchObject([{ kind: 'page', page: 2, paginationKind: 'scroll', rows: 3, status: 'ok' }]);
+    }
+  });
+
+  it('preserves exact sequence ordering (extract -> flow -> extract) and hovers hover:true fields', async () => {
+    const page: FakePage = {
+      dom: h(
+        'html',
+        {},
+        h(
+          'body',
+          {},
+          h('h1', { id: 'banner' }, 'Before Click'),
+          h('button', { id: 'next-tab' }, 'Open Details'),
+        ),
+      ),
+      on: {
+        click: (el) => {
+          if (el?.attrs.id === 'next-tab') {
+            return h(
+              'html',
+              {},
+              h(
+                'body',
+                {},
+                h('h1', { id: 'banner' }, 'After Click'),
+                h('span', { id: 'tip' }, 'Hover Me'),
+              ),
+            );
+          }
+          return undefined;
+        },
+      },
+      hover: (el) => {
+        if (el.attrs.id === 'tip') el.children = [{ type: 'text', text: 'Revealed Tip' }];
+      },
+    };
+    const rec = loadRecipe({
+      schemaVersion: 2,
+      name: 'order-hover',
+      url: START,
+      vars: [],
+      flows: [
+        {
+          name: 'open-details',
+          steps: [{ kind: 'click', target: { selectors: [{ strategy: 'css', value: '#next-tab', stability: 'medium' }] }, optional: false, window: 'same', disabled: false }],
+        },
+      ],
+      tables: [
+        {
+          name: 'header',
+          fields: [{ name: 'banner', type: 'text', scope: 'page', optional: false, key: false, selectors: [{ strategy: 'css', value: '#banner', stability: 'medium' }] }],
+        },
+        {
+          name: 'details',
+          fields: [{ name: 'tip', type: 'text', scope: 'page', optional: false, key: false, hover: true, selectors: [{ strategy: 'css', value: '#tip', stability: 'medium' }] }],
+        },
+      ],
+      sequence: [{ extract: 'header' }, { flow: 'open-details' }, { extract: 'details' }],
+    });
+    const t = await harness(page.dom, draftFromRecipe(rec), START, { on: page.on, hover: page.hover });
+    const reply = (await t.send({ kind: 'test.run', mode: 'full' })) as HostMessage;
+    expect(reply.kind).toBe('test.results');
+    if (reply.kind === 'test.results') {
+      expect(reply.results.tables[0]?.rows).toMatchObject([{ banner: 'Before Click' }]);
+      expect(reply.results.tables[1]?.rows).toMatchObject([{ tip: 'Revealed Tip' }]);
+    }
+  });
+
+  it('fails loudly without healing when a required selector is broken', async () => {
+    const dom = h('html', {}, h('body', {}, h('h2', { class: 'title' }, 'Actual Title')));
+    const rec = loadRecipe({
+      schemaVersion: 2,
+      name: 'no-heal',
+      url: START,
+      vars: [],
+      tables: [
+        {
+          name: 'page',
+          fields: [
+            {
+              name: 'title',
+              type: 'text',
+              scope: 'page',
+              optional: false,
+              key: false,
+              selectors: [{ strategy: 'css', value: '.broken-selector', stability: 'medium' }],
+              fingerprint: { tag: 'h2', attrs: { class: 'title' }, textSample: 'Actual Title', ancestors: ['body', 'html'], bbox: { x: 0, y: 0, w: 100, h: 20 } },
+            },
+          ],
+        },
+      ],
+      sequence: [{ extract: 'page' }],
+    });
+    const t = await harness(dom, draftFromRecipe(rec), START);
+    const reply = (await t.send({ kind: 'test.run', mode: 'full' })) as HostMessage;
+    expect(reply.kind).toBe('test.results');
+    if (reply.kind === 'test.results') {
+      expect(reply.results.error).toBeTruthy();
+      expect(reply.state.runProgress?.status).toBe('failed');
+    }
+    expect(t.session.isClosed()).toBe(false);
+  });
+
+  it('aborts an active Full test run cleanly on run.stop without closing the session', async () => {
+    const mock = new MockLlm({
+      responses: [{ reply: JSON.stringify({ action: 'done', reason: 'ok' }) }],
+    });
+    let started = false;
+    let release!: () => void;
+    const llm = {
+      available: true,
+      contextTokens: mock.contextTokens,
+      maxOutputTokens: mock.maxOutputTokens,
+      estimateTokens: (s: string) => mock.estimateTokens(s),
+      complete: async (req: Parameters<MockLlm['complete']>[0]) => {
+        started = true;
+        await new Promise<void>((r) => {
+          release = r;
+        });
+        return mock.complete(req);
+      },
+    };
+    const rec = makeAgentRecipe();
+    const page = livePages()[START]!;
+    const t = await harness(page.dom, draftFromRecipe(rec), START, { on: page.on }, {}, { llmFor: () => llm });
+
+    const runPromise = t.send({ kind: 'test.run', mode: 'full' });
+    while (!started) await new Promise((r) => setTimeout(r, 5));
+    await t.send({ kind: 'run.stop' });
+    release();
+
+    const reply = (await runPromise) as HostMessage;
+    expect(reply.kind).toBe('test.results');
+    if (reply.kind === 'test.results') {
+      expect(reply.state.runProgress?.status).toBe('stopped');
+      expect(reply.state.runProgress?.summary).toContain('Stopped by user');
+    }
+    expect(t.session.isClosed()).toBe(false);
+  });
 });

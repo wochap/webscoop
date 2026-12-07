@@ -43,6 +43,7 @@ describe('Unified bottom drawer (Sections P1–P4)', () => {
       entries: [
         { kind: 'navigate', url: 'https://portal.test/reports', status: 'ok', durationMs: 300 },
         { kind: 'flow-step', flow: 'setup', index: 0, stepKind: 'click', summary: 'click #nav', status: 'ok', durationMs: 120 },
+        { kind: 'page', page: 2, paginationKind: 'scroll', rows: 14, status: 'ok', durationMs: 420 },
         {
           kind: 'agent-step',
           flow: 'setup',
@@ -60,6 +61,8 @@ describe('Unified bottom drawer (Sections P1–P4)', () => {
     expect(drawer.textContent).toContain('Running');
     expect(drawer.textContent).toContain('Step 2/3 · Turn 1/10');
     expect(drawer.querySelector('[data-ws="results-log-entry-navigate"]')).not.toBeNull();
+    expect(drawer.querySelector('[data-ws="results-log-entry-page"]')).not.toBeNull();
+    expect(drawer.querySelector('[data-ws="results-log-entry-page"]')!.textContent).toContain('page 2 · scroll · 14 rows');
     expect(drawer.querySelector('[data-ws="results-log-entry-flow"]')).not.toBeNull();
     expect(drawer.querySelector('[data-ws="results-log-entry-agent"]')).not.toBeNull();
     expect(drawer.querySelector('[data-ws="results-log-thinking"]')).not.toBeNull();

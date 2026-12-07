@@ -193,7 +193,16 @@ describe('protocol', () => {
     },
     { kind: 'save.result', ok: false, errors: [{ path: '$.fields', message: 'a recipe needs at least one field' }], state: sampleState },
     { kind: 'recipe.deleted', name: 'shop' },
-    { kind: 'run.progress', progress: { id: '1', kind: 'full', status: 'running', startedAt: 1, entries: [] } },
+    {
+      kind: 'run.progress',
+      progress: {
+        id: '1',
+        kind: 'full',
+        status: 'running',
+        startedAt: 1,
+        entries: [{ kind: 'page', page: 2, paginationKind: 'scroll', rows: 12, status: 'ok', durationMs: 320 }],
+      },
+    },
     { kind: 'session.error', message: 'boom' },
     { kind: 'step.replayResult', index: 0, ok: true, message: 'replayed step 1 (click)', state: sampleState },
     { kind: 'session.detach' },

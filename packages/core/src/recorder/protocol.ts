@@ -10,6 +10,7 @@ import {
   FIELD_TYPES,
   GUARD_KINDS,
   PAGINATE_KINDS,
+  PAGINATION_KINDS,
   STABILITIES,
   STEP_KINDS,
   STEP_UNTILS,
@@ -581,6 +582,15 @@ export const RunLogEntrySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('navigate'),
     url: z.string(),
+    status: z.enum(['running', 'ok', 'failed', 'stopped']),
+    durationMs: z.optional(z.number()),
+    error: z.optional(z.string()),
+  }),
+  z.object({
+    kind: z.literal('page'),
+    page: z.int(),
+    paginationKind: z.optional(z.enum(PAGINATION_KINDS)),
+    rows: z.optional(z.int()),
     status: z.enum(['running', 'ok', 'failed', 'stopped']),
     durationMs: z.optional(z.number()),
     error: z.optional(z.string()),
