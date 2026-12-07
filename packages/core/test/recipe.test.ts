@@ -500,6 +500,25 @@ describe('paginate block', () => {
     });
     expect(errors.map((e) => e.path).sort()).toEqual(['$.sequence[0]', '$.sequence[1].paginate.do[1]']);
   });
+
+  it('round-trips paginate timeoutMs when set and omits it on save when unset', () => {
+    const withTimeout = loadRecipe(base({ sequence: [{ paginate: { kind: 'scroll', timeoutMs: 5000, do: [{ extract: 'items' }] } }] }));
+    expect(paginationOf(withTimeout).timeoutMs).toBe(5000);
+    const savedWith = JSON.parse(saveRecipe(withTimeout)) as { sequence: Array<{ paginate: Record<string, unknown> }> };
+    expect(savedWith.sequence[0]!.paginate.timeoutMs).toBe(5000);
+
+    const withoutTimeout = loadRecipe(base({ sequence: [{ paginate: { kind: 'scroll', do: [{ extract: 'items' }] } }] }));
+    expect(paginationOf(withoutTimeout).timeoutMs).toBeUndefined();
+    const savedWithout = JSON.parse(saveRecipe(withoutTimeout)) as { sequence: Array<{ paginate: Record<string, unknown> }> };
+    expect('timeoutMs' in savedWithout.sequence[0]!.paginate).toBe(false);
+  });
+
+  it('rejects non-positive or non-integer paginate timeoutMs', () => {
+    for (const bad of [0, -500, 1.5]) {
+      const errors = errorsOf(base({ sequence: [{ paginate: { kind: 'scroll', timeoutMs: bad, do: [{ extract: 'items' }] } }] }));
+      expect(errors.some((e) => e.path === '$.sequence[0].paginate.timeoutMs')).toBe(true);
+    }
+  });
 });
 
 describe('flows', () => {

@@ -483,6 +483,9 @@ function sequenceErrors(input: Record<string, unknown>): ValidationError[] {
       if (settings.kind === 'url' && settings.param === undefined) {
         errors.push({ path: jsonPath([...at, 'paginate', 'param']), message: 'the paginate block of kind url needs a param' });
       }
+      if (settings.timeoutMs !== undefined && (typeof settings.timeoutMs !== 'number' || !Number.isInteger(settings.timeoutMs) || settings.timeoutMs <= 0)) {
+        errors.push({ path: jsonPath([...at, 'paginate', 'timeoutMs']), message: 'paginate timeoutMs must be a positive integer' });
+      }
       const inner = Array.isArray(settings.do) ? settings.do : [];
       inner.forEach((child, i) => visit(child, [...at, 'paginate', 'do', i], true));
       if (typeof settings.table === 'string') {

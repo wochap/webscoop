@@ -336,7 +336,7 @@ describe('flows section', () => {
     const p = renderPanel(baseState(withFlows([setup([step('await-user', { until: 'disappears' })])])));
     expect(p.q('step-until')!.textContent).toContain('until disappears');
     fireEvent.click(p.q('step-edit-toggle')!);
-    expect(p.q('step-timeout-budget')!.textContent).toBe('guard budget');
+    expect(p.q('step-timeout-budget')!.textContent).toBe('guard budget · 10m');
     const label = p.q('step-label') as HTMLInputElement;
     fireEvent.change(label, { target: { value: 'Log in to the portal' } });
     fireEvent.blur(label);
@@ -376,6 +376,11 @@ describe('flows section', () => {
     expect(p.q('step-timeout-budget')).toBeNull();
     expect(p.q('step-timeout')).toBeNull();
     expect(p.q('step-optional')).not.toBeNull();
+
+    // standard step without timeoutMs shows inline default duration `run timeout · 30s`
+    const std = renderPanel(baseState(withFlows([setup([step('wait', { until: 'disappears' })])])));
+    fireEvent.click(std.q('step-edit-toggle')!);
+    expect(std.q('step-timeout-budget')!.textContent).toBe('run timeout · 30s');
   });
 
   it('renders single-line collapsed summaries for all 5 wait modes and edits modes via wait-for Dropdown', () => {

@@ -370,6 +370,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
         limit: p?.limit ?? 1,
         stopRules: p?.stopRules ?? [],
         delayMs: p?.delayMs ?? 0,
+        ...(p?.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
         ...(p?.table ? { table: p.table } : {}),
         do: b.paginate.do,
       },
@@ -569,6 +570,7 @@ export function draftFromRecipe(
         limit: p.limit,
         stopRules: p.stopRules,
         delayMs: p.delayMs,
+        ...(p.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
         ...(p.table ? { table: p.table } : {}),
       }
     : null;
@@ -1226,14 +1228,15 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
     }
     case 'updatePagination': {
       if (!draft.pagination) return draft;
-      const { table: driving, target: targetPatch, ...patch } = action.patch;
-      const { table: _t, target: existingTarget, ...settings } = draft.pagination;
+      const { table: driving, target: targetPatch, timeoutMs: timeoutPatch, ...patch } = action.patch;
+      const { table: _t, target: existingTarget, timeoutMs: existingTimeout, ...settings } = draft.pagination;
       next = {
         ...draft,
         pagination: {
           ...settings,
           ...patch,
           ...(targetPatch === null ? {} : existingTarget ? { target: existingTarget } : {}),
+          ...(timeoutPatch === null ? {} : timeoutPatch !== undefined ? { timeoutMs: timeoutPatch } : existingTimeout !== undefined ? { timeoutMs: existingTimeout } : {}),
           ...(driving === null ? {} : driving !== undefined ? { table: driving } : draft.pagination.table ? { table: draft.pagination.table } : {}),
         },
       };

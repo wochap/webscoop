@@ -147,6 +147,31 @@ describe('sequence drag', () => {
     fireEvent.drop(rows[3]!, { clientY: 135 });
     expect(p.sent).toHaveLength(before);
   });
+
+  it('shows inline default timeout for all pagination kinds, overrides and resets timeoutMs, and renders header pill only when set', () => {
+    for (const kind of ['url', 'next', 'more', 'scroll'] as const) {
+      const p = renderPanel(open(draft({ pagination: { ...pagination, kind } })), { paginateOpen: true });
+      expect(p.q('paginate-timeout-budget')!.textContent).toBe('run timeout · 30s');
+      expect(p.q('paginate-timeout-badge')).toBeNull();
+      p.unmount();
+    }
+
+    const p = renderPanel(open(draft({ pagination: { ...pagination, kind: 'scroll', target: undefined } })), { paginateOpen: true });
+    fireEvent.click(p.q('paginate-timeout-override')!);
+    const input = p.q('paginate-timeout') as HTMLInputElement;
+    expect(input.value).toBe('5');
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.blur(input);
+    expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { timeoutMs: 8000 } });
+    p.unmount();
+
+    // When timeoutMs is set, collapsed/expanded paginate header renders the mono timeout pill, and Reset clears it.
+    const withTimeout = renderPanel(open(draft({ pagination: { ...pagination, kind: 'scroll', target: undefined, timeoutMs: 5000 } })), { paginateOpen: true });
+    expect(withTimeout.q('paginate-timeout-badge')!.textContent).toBe('5s');
+    expect((withTimeout.q('paginate-timeout') as HTMLInputElement).value).toBe('5');
+    fireEvent.click(withTimeout.q('paginate-timeout-clear')!);
+    expect(withTimeout.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { timeoutMs: null } });
+  });
 });
 
 describe('automation only', () => {

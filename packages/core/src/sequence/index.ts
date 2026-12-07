@@ -176,12 +176,13 @@ export class SequenceRun {
   private pager(): PagerContext {
     const { host } = this;
     const live = host.windows.main;
+    const timeoutMs = this.paginating?.timeoutMs ?? host.timeoutMs;
     return {
       session: live,
       recipe: host.recipe,
-      timeoutMs: host.timeoutMs,
+      timeoutMs,
       target: async () => {
-        const { recipe, healing, timeoutMs } = host;
+        const { recipe, healing } = host;
         if (this.targetSelectors) return (await resolvePaginationTarget(live, recipe, { timeoutMs, reuse: this.targetSelectors })).ref;
         // First use: the healing ladder, like a field; later pages reuse what it settled on.
         const result = await resolvePaginationTarget(live, recipe, {

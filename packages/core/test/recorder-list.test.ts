@@ -309,6 +309,22 @@ function newDraft(): Draft {
     await t.send({ kind: 'target.edit.apply', ref: { kind: 'pagination' }, by: 'selector', selector: 'css=#feed' });
     expect(t.controller.draft.pagination!.target!.selectors[0]).toMatchObject({ strategy: 'css', value: '#feed', count: 1 });
   });
+
+  it('sets, round-trips, and clears paginate.timeoutMs through draft and recipe', async () => {
+    const dom = h('html', {}, h('body', {}, h('div', { id: 'feed' }, h('p', {}, 'item')), h('a', { class: 'next', href: '/catalog?page=2' }, 'Next')));
+    const url = 'http://127.0.0.1:4777/catalog?page=1';
+    const t = await harness(dom, emptyDraft({ name: 'paged', url, vars: [] }), url);
+    await t.pick(byClass(t.page, 'next'));
+    await t.send({ kind: 'draft.markPagination' });
+    await t.send({ kind: 'paginate.update', patch: { kind: 'scroll', timeoutMs: 5000 } });
+    expect(t.controller.draft.pagination!.timeoutMs).toBe(5000);
+    // Preserves timeoutMs across unrelated pagination updates.
+    await t.send({ kind: 'paginate.update', patch: { limit: 'all' } });
+    expect(t.controller.draft.pagination!.timeoutMs).toBe(5000);
+    // Clearing timeoutMs with null removes it from draft.
+    await t.send({ kind: 'paginate.update', patch: { timeoutMs: null } });
+    expect(t.controller.draft.pagination!.timeoutMs).toBeUndefined();
+  });
 });
 
 describe('RecorderController proposal fields', () => {

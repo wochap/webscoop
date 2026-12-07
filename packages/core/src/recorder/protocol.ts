@@ -322,6 +322,8 @@ export const DraftPaginationSchema = z.object({
   limit: LimitSchema,
   stopRules: StopRulesSchema,
   delayMs: z.int().check(z.nonnegative()),
+  /** Per-page advancement timeout in ms; absent inherits the run's navigation timeout. */
+  timeoutMs: z.optional(z.int().check(z.positive())),
   /** The driving table's name; absent means the first item table extracted in `do`. */
   table: z.optional(z.string()),
 });
@@ -857,6 +859,8 @@ export const PaginationPatchSchema = z.object({
   limit: z.optional(LimitSchema),
   stopRules: z.optional(StopRulesSchema),
   delayMs: z.optional(z.int().check(z.nonnegative())),
+  /** Per-page advancement timeout in ms; null goes back to the run timeout. */
+  timeoutMs: z.optional(z.nullable(z.int().check(z.positive()))),
   /** The driving table's name; null goes back to the default. */
   table: z.optional(z.nullable(z.string())),
   /** Passing null clears the pagination target (used for optional scroll container targets). */

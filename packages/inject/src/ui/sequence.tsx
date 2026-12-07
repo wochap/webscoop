@@ -9,6 +9,7 @@ import { Icon } from './icons';
 import { Toggle } from './items';
 import { Section } from './section';
 import { TargetEditor } from './target-editor';
+import { TimeoutLine, formatTimeout } from './timeout-line';
 import { Tooltip } from './tooltip';
 
 const STOP_LABELS: Record<(typeof STOP_RULES)[number], string> = {
@@ -135,6 +136,14 @@ function PaginateSettings({ draft, pagination }: { draft: Draft; pagination: Dra
           })}
         </div>
       </div>
+      <TimeoutLine
+        value={pagination.timeoutMs}
+        defaultLabel="run timeout"
+        defaultDuration="30s"
+        defaultOverride="5"
+        onChange={(timeoutMs) => update({ timeoutMs })}
+        testIdPrefix="paginate-timeout"
+      />
       <div className="ws-edit-line">
         <span className="ws-edit-label">drives</span>
         <Dropdown
@@ -253,6 +262,14 @@ function BlockRow({
           </Tooltip>
         )}
         <span className="ws-spacer" />
+        {kind === 'paginate' && draft.pagination?.timeoutMs !== undefined && (
+          <Tooltip content={`Per-page timeout: ${formatTimeout(draft.pagination.timeoutMs)}`}>
+            <span className="ws-timeout-badge" data-ws="paginate-timeout-badge">
+              <Icon name="timer" size={10} />
+              {formatTimeout(draft.pagination.timeoutMs)}
+            </span>
+          </Tooltip>
+        )}
         {kind === 'paginate' && (
           <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={open ? 'Hide pagination settings' : 'Show pagination settings'} aria-expanded={open} onClick={() => actions.setUi({ paginateOpen: !open })} data-ws="paginate-toggle">
             <Icon name={open ? 'caret-down' : 'pencil-simple'} size={11} />

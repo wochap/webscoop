@@ -347,6 +347,65 @@ describe('more and scroll strategies', () => {
     expect(r.report).toMatchObject({ pageCount: 1, stopReason: 'target-missing' });
     expect(browser.actions.filter((a) => a.kind === 'scroll')).toEqual([]);
   });
+
+  it('uses paginate.timeoutMs for scroll no-growth instead of waiting the full run timeout', async () => {
+    const draw = (count: number) => listPage(products(1, count));
+    const browser = new FakeBrowser({ [BASE]: { dom: draw(8), render: draw, scroll: [16] } });
+    const recipe = pagedRecipe({ kind: 'scroll', limit: 'all', timeoutMs: 40 }, { url: BASE, vars: [] });
+    const started = Date.now();
+    const r = await run(recipe, browser, { timeoutMs: 30_000 }).result;
+    const elapsed = Date.now() - started;
+    expect(r.ok).toBe(true);
+    expect(titles(r.rows)).toEqual(range(1, 16));
+    expect(r.report).toMatchObject({ pageCount: 2, stopReason: 'no-growth' });
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  it('uses paginate.timeoutMs for url, next, and more per-page advancement and inherits run timeout when unset', async () => {
+    // url: page 2 delay exceeds paginate.timeoutMs (50) while within run timeoutMs (5000) -> times out on page 2.
+    const urlBrowser = new FakeBrowser({
+      [`${BASE}?page=1`]: { dom: listPage(slice(1)) },
+      [`${BASE}?page=2`]: { dom: listPage(slice(2)), delayMs: 200 },
+    });
+    const urlWithTimeout = await run(pagedRecipe({ ...URL_PAGINATION, limit: 2, timeoutMs: 50 }), urlBrowser, { timeoutMs: 5000 }).result;
+    expect(urlWithTimeout.ok).toBe(false);
+    if (!urlWithTimeout.ok) expect(urlWithTimeout.reason).toBe('timeout');
+
+    // url: without paginate.timeoutMs, inherits run timeoutMs (5000) and succeeds.
+    const urlDefault = await run(pagedRecipe({ ...URL_PAGINATION, limit: 2 }), urlBrowser, { timeoutMs: 5000 }).result;
+    expect(urlDefault.ok).toBe(true);
+    expect(urlDefault.report.pageCount).toBe(2);
+
+    // next: page 2 settle delay exceeds paginate.timeoutMs (50) -> times out on page 2.
+    const nextBrowser = new FakeBrowser({
+      [`${BASE}?p=1`]: { dom: listPage(slice(1), h('nav', {}, h('a', { href: `${BASE}?p=2` }, 'Next'))) },
+      [`${BASE}?p=2`]: { dom: listPage(slice(2)), delayMs: 200 },
+    });
+    const nextRecipe = pagedRecipe({ kind: 'next', target: { selectors: [role('link|Next')] }, limit: 2, timeoutMs: 50 }, { url: `${BASE}?p=1`, vars: [] });
+    const nextRes = await run(nextRecipe, nextBrowser, { timeoutMs: 5000 }).result;
+    expect(nextRes.ok).toBe(false);
+    if (!nextRes.ok) expect(nextRes.reason).toBe('timeout');
+
+    // more: stops promptly with no-growth under paginate.timeoutMs (40) even when run timeoutMs is 30_000.
+    const draw = (count: number) => listPage(products(1, count), h('div', {}, h('button', { class: 'load-more', type: 'button' }, 'Load more')));
+    const moreBrowser = new FakeBrowser({ [BASE]: { dom: draw(8), render: draw, more: [16] } });
+    const moreRecipe = pagedRecipe({ kind: 'more', target: { selectors: [role('button|Load more')] }, limit: 'all', timeoutMs: 40 }, { url: BASE, vars: [] });
+    const started = Date.now();
+    const moreRes = await run(moreRecipe, moreBrowser, { timeoutMs: 30_000 }).result;
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(moreRes.ok).toBe(true);
+    expect(moreRes.report).toMatchObject({ pageCount: 2, stopReason: 'no-growth' });
+  });
+
+  it('keeps initial page 1 navigation on the run timeout even when paginate.timeoutMs is shorter', async () => {
+    const draw = (count: number) => listPage(products(1, count));
+    const browser = new FakeBrowser({ [BASE]: { dom: draw(8), render: draw, scroll: [16], delayMs: 150 } });
+    const recipe = pagedRecipe({ kind: 'scroll', limit: 'all', timeoutMs: 40 }, { url: BASE, vars: [] });
+    const r = await run(recipe, browser, { timeoutMs: 5000 }).result;
+    expect(r.ok).toBe(true);
+    expect(titles(r.rows)).toEqual(range(1, 16));
+    expect(r.report).toMatchObject({ pageCount: 2, stopReason: 'no-growth' });
+  });
 });
 
 describe('extractPage across pages', () => {

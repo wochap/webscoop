@@ -14,6 +14,7 @@ import { Textarea } from './textarea';
 import { Tooltip } from './tooltip';
 import { Kbd } from './shell';
 import { TargetEditor, sameRef } from './target-editor';
+import { TimeoutLine, formatTimeout } from './timeout-line';
 import { useClickOutside } from './use-click-outside';
 
 type StepKind = DraftStep['kind'];
@@ -153,13 +154,6 @@ export function stepProvenance(steps: readonly DraftStep[], index: number): Step
     sourceIndex < index &&
     steps.slice(sourceIndex + 1, index + 1).every((s) => s.generatedBy === sourceId);
   return { kind: 'linked', sourceId, sourceIndex, ...(source.goal ? { sourceGoal: source.goal } : {}), contiguous };
-}
-
-/** Compact human-readable duration for collapsed step timeout badges (e.g. `3s`, `1.5s`, `500ms`). */
-function formatTimeout(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  const s = ms / 1000;
-  return `${Number.isInteger(s) ? s : Number(s.toFixed(1))}s`;
 }
 
 /** The value line under a step row: the value, the await-user condition, and badges. */
@@ -356,49 +350,6 @@ function EditLine({ label, hint, danger = false, stack = false, children }: { la
       </span>
       <div className={stack ? 'ws-col' : 'ws-row ws-wrap'}>{children}</div>
     </div>
-  );
-}
-
-/** A timeout in seconds, or the run timeout / guard budget when absent. */
-function TimeoutLine({ step, update }: { step: DraftStep; update: (patch: StepPatch) => void }) {
-  const isAwaitUser = step.kind === 'await-user';
-  const defaultLabel = isAwaitUser ? 'guard budget' : 'run timeout';
-  const defaultOverride = isAwaitUser ? '300' : '5';
-  const [text, setText] = useState(step.timeoutMs !== undefined ? String(step.timeoutMs / 1000) : '');
-  useEffect(() => setText(step.timeoutMs !== undefined ? String(step.timeoutMs / 1000) : ''), [step.timeoutMs]);
-  if (step.timeoutMs === undefined && text === '') {
-    return (
-      <EditLine label="timeout">
-        <span className="ws-meta" data-ws="step-timeout-budget">
-          {defaultLabel}
-        </span>
-        <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm ws-timeout-override-btn" onClick={() => setText(defaultOverride)} data-ws="step-timeout-override">
-          Override
-        </button>
-      </EditLine>
-    );
-  }
-  const commit = () => {
-    const seconds = Number(text);
-    if (text.trim() === '') update({ timeoutMs: null });
-    else if (Number.isFinite(seconds) && seconds > 0) update({ timeoutMs: Math.round(seconds * 1000) });
-  };
-  return (
-    <EditLine label="timeout">
-      <input className="ws-input ws-input-sm ws-mono-sm ws-timeout-input" inputMode="numeric" aria-label="Timeout in seconds" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} data-ws="step-timeout" />
-      <span className="ws-meta">s</span>
-      <button
-        type="button"
-        className="ws-btn ws-btn-ghost ws-btn-sm"
-        onClick={() => {
-          setText('');
-          update({ timeoutMs: null });
-        }}
-        data-ws="step-timeout-clear"
-      >
-        Reset
-      </button>
-    </EditLine>
   );
 }
 
@@ -726,7 +677,16 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           <FrameBadge frame={step.target.frame} />
         </EditLine>
       )}
-      {waitMode !== 'delay' && <TimeoutLine step={step} update={update} />}
+      {waitMode !== 'delay' && (
+        <TimeoutLine
+          value={step.timeoutMs}
+          defaultLabel={step.kind === 'await-user' ? 'guard budget' : 'run timeout'}
+          defaultDuration={step.kind === 'await-user' ? '10m' : '30s'}
+          defaultOverride={step.kind === 'await-user' ? '300' : '5'}
+          onChange={(timeoutMs) => update({ timeoutMs })}
+          testIdPrefix="step-timeout"
+        />
+      )}
       {step.kind === 'await-user' && !step.optional && (
         <span className="ws-meta ws-tone-warn-text">
           {step.timeoutMs === undefined ? "Shares the run's guard budget. If it runs out, the run fails with reason paused." : 'Waits at most this long. Then the run fails with reason paused.'}

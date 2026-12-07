@@ -192,6 +192,8 @@ export const PaginationSchema = z.object({
   limit: z.union([z.number().int().positive(), z.literal('all')]).default(1),
   stopRules: z.array(oneOf('stop rule', STOP_RULES)).default([]),
   delayMs: z.number().int().nonnegative().default(0),
+  /** Per-page advancement timeout in ms; inherits the run's navigation timeout when absent. */
+  timeoutMs: z.number().int().positive().optional(),
 });
 
 export const GuardSchema = z.object({
@@ -256,6 +258,8 @@ export const PaginateSchema = z.object({
   limit: z.union([z.number().int().positive(), z.literal('all')]).default(1),
   stopRules: z.array(oneOf('stop rule', STOP_RULES)).default([]),
   delayMs: z.number().int().nonnegative().default(0),
+  /** Per-page advancement timeout in ms; inherits the run's navigation timeout when absent. */
+  timeoutMs: z.number().int().positive().optional(),
   /** The driving table; default: the first table with an item block extracted in `do`. */
   table: z.string().optional(),
   do: z.array(InnerBlockSchema).min(1, 'a paginate block needs at least one block in do'),

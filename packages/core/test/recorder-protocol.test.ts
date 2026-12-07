@@ -354,4 +354,10 @@ describe('FakeInteractiveSession', () => {
     expect(() => DraftSchema.parse({ ...sampleState.draft, captures: [{ name: 'videos', match: 'm3u8', count: 0, optional: false }] })).toThrow();
     expect(parsePageMessage({ kind: 'capture.add', capture: { name: 'videos', match: 'x' } })).toEqual({ kind: 'capture.add', capture: { name: 'videos', match: 'x' } });
   });
+
+  it('parses paginate.update with timeoutMs and null to clear', () => {
+    expect(parsePageMessage({ kind: 'paginate.update', patch: { timeoutMs: 5000 } })).toEqual({ kind: 'paginate.update', patch: { timeoutMs: 5000 } });
+    expect(parsePageMessage({ kind: 'paginate.update', patch: { timeoutMs: null } })).toEqual({ kind: 'paginate.update', patch: { timeoutMs: null } });
+    expect(() => parsePageMessage({ kind: 'paginate.update', patch: { timeoutMs: 0 } })).toThrow();
+  });
 });

@@ -1134,7 +1134,11 @@ button.ws-pill { border: 0; cursor: pointer; }
 .ws-add-step-item-accent .ws-step-kind-icon { color: var(--ws-accent-300); }
 .ws-add-step-item-accent:hover { background: color-mix(in srgb, var(--ws-accent) 12%, transparent); }
 
-/* Universal per-step timeout badge and editor controls (X4) */
+/* Universal per-step & paginate timeout badge and editor controls (X4, Z1-Z3) */
+.ws-timeout-row { white-space: nowrap; gap: 6px; }
+.ws-timeout-default { display: inline-flex; align-items: center; white-space: nowrap; }
+.ws-timeout-sep { color: var(--ws-neutral-600); white-space: pre; }
+.ws-timeout-duration { color: var(--ws-neutral-400); }
 .ws-timeout-override-btn { color: var(--ws-accent-300); }
 .ws-timeout-input { width: 72px; flex: none; }
 .ws-timeout-badge {
