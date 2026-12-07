@@ -1902,15 +1902,19 @@ When the recorder session is editing an existing saved recipe or a draft that ha
 - **THEN** the host removes the saved recipe file, clears any cooldown entry for that recipe, logs the deletion, and ends the recording session cleanly
 
 ### Requirement: Live log drawer and stop control for agent replay and full test run
-Replaying an `agent` step or running a Full test run SHALL open the bottom drawer in live-log view, stream each step and agent turn (`turn`, `action`, `target`, `reason`, `result`, `submit`) as it executes, display running status with turn progress and elapsed time, and provide a **Stop** control in both the drawer header and footer that aborts the active run cleanly.
+Replaying an `agent` step or running a Full test run SHALL open the bottom drawer in live-log view, stream each navigation, page transition (`page`), flow step, and agent turn (`turn`, `action`, `target`, `reason`, `result`, `submit`) as it executes, display running status with progress and elapsed time, and provide a **Stop** control in both the drawer header and footer that aborts the active run cleanly.
 
 #### Scenario: Replaying an agent step streams live turns
 - **WHEN** the user clicks Play on an `agent` step
 - **THEN** the bottom drawer opens immediately showing running status, turn progress, and each completed turn as it arrives, followed by a completion or error summary banner when finished
 
+#### Scenario: Full test run streams page transitions in the live log
+- **WHEN** a Full test run advances across multiple pages via pagination
+- **THEN** the live log drawer appends a `page` entry for each page transition showing the page number, pagination kind, row count, and status
+
 #### Scenario: Stopping an active agent replay or full test run
 - **WHEN** the user clicks Stop while an agent replay or Full test run is in progress
-- **THEN** the host aborts the in-flight execution, stops further turns or steps, and the drawer displays a stopped outcome banner
+- **THEN** the host aborts the in-flight execution, stops further turns, steps, or pages, and the drawer displays a stopped outcome banner
 
 ### Requirement: Custom portal tooltip replacing native title attributes
 The recorder panel SHALL render tooltips using a reusable custom tooltip component mounted in a shadow-root portal with automatic top/bottom flipping and viewport clamping, and SHALL NOT use native HTML `title` attributes on recorder UI elements.
@@ -2056,3 +2060,18 @@ When the paginate block's `kind` is `scroll`, the recorder panel's pagination se
 #### Scenario: Clearing the scroll container target reverts to window scroll
 - **WHEN** the user clicks Clear on a filled `scroll` pagination target
 - **THEN** `pagination.target` is cleared to null/omitted and the target row returns to the empty state
+
+### Requirement: Full test run executes the full recipe via the runner
+Triggering a Full test run in the recorder SHALL run the validated draft through the recipe runner against the recorder's headed session with selector healing disabled, honoring sequence order, pagination up to the configured `limit`, hover fields, reactive flows and guards, deduplication, captures, and sub-recipes. Quick extract SHALL remain a single-page DOM extraction without navigation or pagination.
+
+#### Scenario: Full test run executes pagination up to configured limit
+- **WHEN** the draft has a `paginate` block (`scroll`, `more`, `next`, or `url`) with `limit: 2` and the user triggers Full test run
+- **THEN** the recorder executes both pages in the headed browser tab, deduplicates rows across pages, and reports combined multi-page rows in `TestResults`
+
+#### Scenario: Full test run preserves sequence order and hover fields
+- **WHEN** the draft sequence extracts a table, runs a flow, and extracts a second table (or includes a `hover: true` field) and the user triggers Full test run
+- **THEN** blocks run in exact sequence order and hover fields hover their elements before reading
+
+#### Scenario: Full test run runs with selector healing disabled
+- **WHEN** a required selector in the draft is broken and the user triggers Full test run
+- **THEN** the run fails loudly with the selector error instead of silently healing or rewriting selectors

@@ -284,3 +284,10 @@ For each saved file the runner SHALL emit `download.saved` with the absolute pat
 #### Scenario: Download still running at the end
 - **WHEN** the last step starts a large download and the sequence ends
 - **THEN** the run waits for the file to finish before closing its tab
+
+### Requirement: Borrowed session listener cleanup
+When `runRecipe` executes against a caller-supplied `existingSession`, it SHALL unsubscribe every session listener it registers (`onDownload`, `onRequest`) before returning, whether the run succeeds, fails, or is aborted, while leaving the borrowed session open.
+
+#### Scenario: Repeated runs on a borrowed session do not accumulate listeners
+- **WHEN** `runRecipe` is called twice sequentially with the same `existingSession` on a recipe with network captures
+- **THEN** listeners from the first run are unsubscribed before the second run starts, the session remains open, and the second run processes each network request exactly once
