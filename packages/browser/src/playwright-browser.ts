@@ -521,6 +521,45 @@ export class PlaywrightSession implements InteractiveSession {
     return new PwRef(inner.locator(':root'), `${description} >> frame`, inner);
   }
 
+  /**
+   * Temporarily make injected `webscoop-*` UI hosts (e.g. `<webscoop-drawer>`)
+   * transparent to pointer events when one covers the click target, so recorder
+   * overlays never cause false-positive occlusion or intercept Playwright clicks.
+   */
+  private async withOwnUiPassThrough<T>(locator: Locator, fn: () => Promise<T>): Promise<T> {
+    const suspended = await locator.first().evaluate((target: HTMLElement) => {
+      const doc = target.ownerDocument;
+      const rect = target.getBoundingClientRect();
+      const topEl = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      if (!topEl || !topEl.tagName.toLowerCase().startsWith('webscoop-')) return false;
+      for (const el of Array.from(doc.querySelectorAll('webscoop-drawer, webscoop-root, webscoop-overlay, webscoop-visuals'))) {
+        const html = el as HTMLElement;
+        html.dataset.wsPrevPe = html.style.getPropertyValue('pointer-events');
+        html.dataset.wsPrevPePrio = html.style.getPropertyPriority('pointer-events');
+        html.style.setProperty('pointer-events', 'none', 'important');
+      }
+      return true;
+    }).catch(() => false);
+    try {
+      return await fn();
+    } finally {
+      if (suspended) {
+        await this.page.evaluate(() => {
+          for (const el of Array.from(document.querySelectorAll('webscoop-drawer, webscoop-root, webscoop-overlay, webscoop-visuals'))) {
+            const html = el as HTMLElement;
+            if (!('wsPrevPe' in html.dataset)) continue;
+            const prev = html.dataset.wsPrevPe ?? '';
+            const prio = html.dataset.wsPrevPePrio ?? '';
+            delete html.dataset.wsPrevPe;
+            delete html.dataset.wsPrevPePrio;
+            if (prev) html.style.setProperty('pointer-events', prev, prio);
+            else html.style.removeProperty('pointer-events');
+          }
+        }).catch(() => undefined);
+      }
+    }
+  }
+
   async click(ref: ElementRef): Promise<void> {
     const { locator } = ref as PwRef;
     this.navigationsBefore = this.navigations;
@@ -528,26 +567,28 @@ export class PlaywrightSession implements InteractiveSession {
     if (this.humanizer) return this.humanizer.click(locator);
     await locator.scrollIntoViewIfNeeded();
 
-    const occlusion = await locator.first().evaluate((target: HTMLElement) => {
-      const rect = target.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const topEl = document.elementFromPoint(cx, cy);
-      if (topEl && !target.contains(topEl) && !topEl.contains(target)) {
-        const style = window.getComputedStyle(topEl);
-        if (style.pointerEvents !== 'none') {
-          const id = topEl.id ? `#${topEl.id}` : '';
-          return { covered: true, selector: `<${topEl.tagName.toLowerCase()}${id}>` };
+    await this.withOwnUiPassThrough(locator, async () => {
+      const occlusion = await locator.first().evaluate((target: HTMLElement) => {
+        const rect = target.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const topEl = target.ownerDocument.elementFromPoint(cx, cy);
+        if (topEl && !target.contains(topEl) && !topEl.contains(target)) {
+          const style = window.getComputedStyle(topEl);
+          if (style.pointerEvents !== 'none') {
+            const id = topEl.id ? `#${topEl.id}` : '';
+            return { covered: true, selector: `<${topEl.tagName.toLowerCase()}${id}>` };
+          }
         }
+        return { covered: false, selector: '' };
+      }).catch(() => ({ covered: false, selector: '' }));
+
+      if (occlusion.covered) {
+        throw new Error(`click failed: target covered by ${occlusion.selector}`);
       }
-      return { covered: false, selector: '' };
-    }).catch(() => ({ covered: false, selector: '' }));
 
-    if (occlusion.covered) {
-      throw new Error(`click failed: target covered by ${occlusion.selector}`);
-    }
-
-    await locator.click();
+      await locator.click();
+    });
   }
 
   async hover(ref: ElementRef): Promise<void> {

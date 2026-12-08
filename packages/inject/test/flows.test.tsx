@@ -384,10 +384,13 @@ describe('flows section', () => {
     expect(p.q('step-timeout')).toBeNull();
     expect(p.q('step-optional')).not.toBeNull();
 
-    // standard step without timeoutMs shows inline default duration `run timeout · 30s`
+    // standard step without timeoutMs shows inline default duration `run timeout · 30s`,
+    // and clicking Override immediately commits the default 5s override without needing input blur
     const std = renderPanel(baseState(withFlows([setup([step('wait', { until: 'disappears' })])])));
     fireEvent.click(std.q('step-edit-toggle')!);
     expect(std.q('step-timeout-budget')!.textContent).toBe('run timeout · 30s');
+    fireEvent.click(std.q('step-timeout-override')!);
+    expect(std.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { timeoutMs: 5000 } });
   });
 
   it('renders single-line collapsed summaries for all 5 wait modes and edits modes via wait-for Dropdown', () => {

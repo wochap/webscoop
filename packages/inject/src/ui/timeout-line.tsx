@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** Compact human-readable duration for timeout badges (e.g. `3s`, `1.5s`, `500ms`). */
 export function formatTimeout(ms: number): string {
@@ -32,7 +32,17 @@ export function TimeoutLine({
   testIdPrefix = 'step-timeout',
 }: TimeoutLineProps) {
   const [text, setText] = useState(value !== undefined ? String(value / 1000) : '');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const focusAfterOverride = useRef(false);
+
   useEffect(() => setText(value !== undefined ? String(value / 1000) : ''), [value]);
+
+  useEffect(() => {
+    if (!focusAfterOverride.current) return;
+    focusAfterOverride.current = false;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [text]);
 
   if (value === undefined && text === '') {
     return (
@@ -47,7 +57,12 @@ export function TimeoutLine({
           <button
             type="button"
             className="ws-btn ws-btn-ghost ws-btn-sm ws-timeout-override-btn"
-            onClick={() => setText(defaultOverride)}
+            onClick={() => {
+              focusAfterOverride.current = true;
+              setText(defaultOverride);
+              const seconds = Number(defaultOverride);
+              if (Number.isFinite(seconds) && seconds > 0) onChange(Math.round(seconds * 1000));
+            }}
             data-ws={`${testIdPrefix}-override`}
           >
             Override
@@ -59,8 +74,12 @@ export function TimeoutLine({
 
   const commit = () => {
     const seconds = Number(text);
-    if (text.trim() === '') onChange(null);
-    else if (Number.isFinite(seconds) && seconds > 0) onChange(Math.round(seconds * 1000));
+    if (text.trim() === '') {
+      if (value !== undefined) onChange(null);
+    } else if (Number.isFinite(seconds) && seconds > 0) {
+      const ms = Math.round(seconds * 1000);
+      if (ms !== value) onChange(ms);
+    }
   };
 
   return (
@@ -68,6 +87,7 @@ export function TimeoutLine({
       <span className="ws-edit-label">timeout</span>
       <div className="ws-row ws-timeout-row">
         <input
+          ref={inputRef}
           className="ws-input ws-input-sm ws-mono-sm ws-timeout-input"
           inputMode="numeric"
           aria-label="Timeout in seconds"

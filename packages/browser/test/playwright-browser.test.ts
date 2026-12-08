@@ -791,6 +791,30 @@ describe.skipIf(!hasDisplay)('PlaywrightSession wait primitives (integration)', 
       await session.click((await session.resolve(c('id', 'search')))[0]!);
       await waitResp;
       await session.waitForNetworkIdle!(5_000);
+
+      // Click passes through an overlapping <webscoop-drawer> host, restores pointer-events,
+      // and still rejects a real page overlay covering the target.
+      const page = (session as unknown as { page: import('playwright').Page }).page;
+      await page.evaluate(() => {
+        const drawer = document.createElement('webscoop-drawer');
+        const shadow = drawer.attachShadow({ mode: 'closed' });
+        const panel = document.createElement('div');
+        panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.5)';
+        shadow.appendChild(panel);
+        document.documentElement.appendChild(drawer);
+      });
+      const waitThroughDrawer = session.waitForResponse!('/api/search\\?q=', 5_000);
+      await session.click((await session.resolve(c('id', 'search')))[0]!);
+      await waitThroughDrawer;
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('webscoop-drawer')!).pointerEvents)).not.toBe('none');
+
+      await page.evaluate(() => {
+        const blocker = document.createElement('div');
+        blocker.id = 'blocker';
+        blocker.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.2)';
+        document.body.appendChild(blocker);
+      });
+      await expect(session.click((await session.resolve(c('id', 'search')))[0]!)).rejects.toThrow(/click failed: target covered by <div#blocker>/);
     } finally {
       await session.close();
       await rm(profileDir, { recursive: true, force: true });

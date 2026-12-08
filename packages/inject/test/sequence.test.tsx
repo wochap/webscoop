@@ -158,6 +158,7 @@ describe('sequence drag', () => {
 
     const p = renderPanel(open(draft({ pagination: { ...pagination, kind: 'scroll', target: undefined } })), { paginateOpen: true });
     fireEvent.click(p.q('paginate-timeout-override')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { timeoutMs: 5000 } });
     const input = p.q('paginate-timeout') as HTMLInputElement;
     expect(input.value).toBe('5');
     fireEvent.change(input, { target: { value: '8' } });
