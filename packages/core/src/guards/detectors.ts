@@ -136,12 +136,16 @@ export const loginDetector: GuardDetector = {
   },
 };
 
+/** Tags that never render a visible challenge (preloaded SDK scripts, stylesheets, metadata). */
+const NON_VISUAL_TAGS = new Set(['script', 'style', 'link', 'meta', 'noscript', 'template']);
+
 export const captchaDetector: GuardDetector = {
   kind: 'captcha',
   phase: 'load',
   async matches(ctx) {
     let marker: string | undefined;
     walk(await ctx.snapshot(), (el) => {
+      if (NON_VISUAL_TAGS.has(el.tag) || hidden(el)) return false;
       const haystack = [el.attrs.src, el.attrs.id, el.attrs.class].filter(Boolean).join(' ').toLowerCase();
       marker = CAPTCHA_MARKERS.find((m) => haystack.includes(m));
       return marker !== undefined;

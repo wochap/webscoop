@@ -129,6 +129,23 @@ describe('guard detectors', () => {
     }
   });
 
+  it('ignores preloaded challenge scripts and hidden zero-size challenge containers', async () => {
+    const dom = h(
+      'html',
+      {},
+      h('head', {}, h('script', { src: 'https://g.alicdn.com/AWSC/baxia/2.5.0/baxiaCommon.js' })),
+      h(
+        'body',
+        {},
+        { type: 'element', tag: 'div', attrs: { class: 'baxia-dialog' }, children: [], bbox: { x: 0, y: 0, w: 0, h: 0 } },
+        h('div', { class: 'J_MIDDLEWARE_FRAME_WIDGET', hidden: '' }),
+        h('p', {}, 'Normal homepage content'),
+      ),
+    );
+    const { session, info } = await sessionOn(PAGE, { dom, status: 200 });
+    expect(await captchaDetector.matches(guardContext({ session, recipe: shop, info, intendedUrl: PAGE }))).toBeNull();
+  });
+
   it('raises captcha on an HTTP 200 human-verification page when no items resolve, and ignores it when items resolve', async () => {
     const wall = h(
       'html',
