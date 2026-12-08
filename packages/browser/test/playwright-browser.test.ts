@@ -301,6 +301,30 @@ describe.skipIf(!hasDisplay).each(drivers)('PlaywrightBrowser (integration, %s)'
     expect((await texts(c('role', 'heading')))[1]).toBe(dataset[8]!.title);
   });
 
+  it('settles after an in-page hash link click even when background requests never go idle', async () => {
+    const server: Server = createServer((req, res) => {
+      if (req.url === '/hang') return; // never answers
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(
+        '<!doctype html><title>busy</title><a href="#nav-specification">Specifications</a><section id="nav-specification">Specs</section><script>fetch("/hang")</script>',
+      );
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      await session.goto(url, { timeoutMs: 10_000 });
+      const [link] = await session.resolve(c('role', 'link|Specifications'));
+      await session.click(link!);
+      const started = Date.now();
+      const info = await session.settle({ timeoutMs: 5_000, previousUrl: url });
+      expect(Date.now() - started).toBeLessThan(4_000);
+      expect(info.url).toBe(`${url}#nav-specification`);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  });
+
   it('grows the list on a load-more click and on scrolling to the bottom', async () => {
     await session.goto(`${playground.url}/catalog?paginate=more&tier=1`, { timeoutMs: 10_000 });
     const cards = () => session.resolve(c('role', 'article'));

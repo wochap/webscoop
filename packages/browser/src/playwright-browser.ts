@@ -746,7 +746,8 @@ export class PlaywrightSession implements InteractiveSession {
       }
       if (navigated()) {
         await this.page.waitForLoadState('load', { timeout: left() });
-        await this.page.waitForLoadState('networkidle', { timeout: left() });
+        // `load` is ready; idle is only a short grace, since some pages never stop requesting.
+        await this.page.waitForLoadState('networkidle', { timeout: Math.min(SETTLE_IDLE_MS, left()) }).catch(() => {});
         await this.humanizer?.dwell();
       } else {
         // Same document: wait for requests the action started, but never long.
