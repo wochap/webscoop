@@ -124,6 +124,7 @@ _webscoop() {
           _arguments \
             $proxy_opts $pdf_opts $humanize_opts $timeout_opts $job_opts \
             '(-h --help)'{-h,--help}'[show help]' \
+            '--url[open this URL instead of the recipe URL template]:url:_urls' \
             '*--var[set a URL template variable]:name=value:' \
             '*--var-file[set a variable from a file]:name=path:' \
             '*--var-command[set a variable from a command output]:name=cmd:' \
@@ -156,6 +157,7 @@ _webscoop() {
           _arguments \
             $proxy_opts $pdf_opts $humanize_opts $timeout_opts $job_opts \
             '(-h --help)'{-h,--help}'[show help]' \
+            '--url[open this URL instead of the recipe URL template]:url:_urls' \
             '*--var[set a URL template variable]:name=value:' \
             '*--var-file[set a variable from a file]:name=path:' \
             '*--var-command[set a variable from a command output]:name=cmd:' \
