@@ -3035,6 +3035,360 @@
     <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Reuses the exact <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">⏱ 5s</span> mono pill from <span style="font-family:'JetBrains Mono',monospace;color:var(--color-accent-300)">X1</span> on collapsed paginate headers so custom page timeouts are visible at a glance.</div>
   </div>
 </div>
+
+<!-- ========================================================================= -->
+<!-- SECTION AA · PRESS STEP REDESIGN (KEYCAPS, RECORDER & QUICK-PICKS)        -->
+<!-- ========================================================================= -->
+<div style="display:flex;flex-direction:column;gap:6px;max-width:960px">
+  <span style="font:500 18px/1.2 var(--font-heading);letter-spacing:-.01em;white-space:nowrap;color:var(--color-text)">AA · <span style="font-family:'JetBrains Mono',monospace">press</span> step redesign (keycaps, recorder &amp; quick-picks)</span>
+  <div style="font-size:13px;line-height:1.5;color:var(--color-neutral-400);text-wrap:pretty">Renames <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">value</span> → <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">key</span> with a concise <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">?</span> syntax helptip, displays single keys and combos as <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">JetBrains Mono</span> keycaps in both collapsed rows and the expanded editor, and adds inline <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-200)">Record</span> capture, manual text editing, and quick-pick chips.</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start">
+
+  <!-- AA1: Collapsed press step rows -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">AA1</span> · Collapsed <span style="font-family:'JetBrains Mono',monospace">press</span> rows · keycaps + target / focused element</div>
+    <div data-screen-label="AA1 Collapsed press rows" style="width:400px;padding:8px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;align-items:center;gap:6px;padding:4px 6px 2px">
+        <span style="font-size:11px;color:var(--color-neutral-500);font-weight:500">checkout-flow</span>
+        <span style="font-size:10.5px;color:var(--color-neutral-600)">· collapsed press rows</span>
+      </div>
+
+      <!-- 1. Single key [Enter] on selector chip -->
+      <div class="ws-step-row" style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">1</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">Enter</span>
+          <div style="flex:1;min-width:0"><dc-import name="SelectorChip" strategy="role" value="textbox|Search" level="page" stab="stable" hint-size="110px,20px"></dc-import></div>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+      </div>
+
+      <!-- 2. Combo [Ctrl] + [/] on focused element -->
+      <div class="ws-step-row" style="display:flex;flex-direction:column;gap:4px;padding:5px 4px 6px 2px;border-radius:6px" style-hover="background:var(--color-neutral-900)">
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:3px">
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">Ctrl</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">+</span>
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">/</span>
+          </span>
+          <span style="flex:1;min-width:0;padding-left:4px;font-size:11px;font-style:italic;color:var(--color-neutral-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">focused element</span>
+          <button aria-label="Replay step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-play" style="font-size:12px"></i></button>
+          <button aria-label="Edit step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer" style-hover="background:var(--color-neutral-800);color:var(--color-neutral-200)"><i class="ph ph-pencil-simple" style="font-size:12px"></i></button>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Collapsed <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">press</span> rows render the configured key or combo as compact keycaps inline alongside the target selector chip (or muted <span style="color:var(--color-neutral-300)">focused element</span> when no target is set).</div>
+  </div>
+
+  <!-- AA2: Expanded press step — Populated (keycaps view) -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">AA2</span> · Expanded <span style="font-family:'JetBrains Mono',monospace">press</span> · populated keycaps + Record</div>
+    <div data-screen-label="AA2 Expanded press populated" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <!-- Header row -->
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:3px">
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">Ctrl</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">+</span>
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">p</span>
+          </span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+          <button aria-label="Delete step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-x" style="font-size:12px"></i></button>
+        </div>
+
+        <!-- Editor grid -->
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+          <!-- key ? label -->
+          <div style="display:flex;align-items:center;gap:4px;padding-top:6px;color:var(--color-neutral-500);font-size:11.5px;line-height:1">
+            <span>key</span>
+            <span class="ws-helptip" data-open="false">
+              <button type="button" class="ws-helptip-btn" aria-label="Key and combo syntax">?</button>
+              <span role="tooltip" class="ws-helptip-bubble" style="max-width:264px">
+                Press a key or combo using <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">+</span>.<br>
+                Named keys: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Enter</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Escape</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Tab</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Space</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Backspace</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">ArrowUp</span>/<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Down</span>/<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Left</span>/<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Right</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">F1</span>–<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">F12</span>.<br>
+                Combos: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Control+p</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Control+/</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Shift+Tab</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">ControlOrMeta+k</span>.
+              </span>
+            </span>
+          </div>
+
+          <!-- Keycaps input + quick-pick chips -->
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <div style="height:28px;box-sizing:border-box;display:flex;align-items:stretch;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));overflow:hidden;min-width:0">
+              <div title="Click to edit key string manually" style="flex:1;min-width:0;display:flex;align-items:center;gap:4px;padding:0 8px;cursor:text">
+                <span style="display:inline-flex;align-items:center;justify-content:center;height:20px;min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-text);white-space:nowrap">Ctrl</span>
+                <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">+</span>
+                <span style="display:inline-flex;align-items:center;justify-content:center;height:20px;min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-text);white-space:nowrap">p</span>
+              </div>
+              <button title="Record key or combo" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-accent-200)"><i class="ph ph-record" style="font-size:12px;color:var(--color-accent-300)"></i><span>Record</span></button>
+            </div>
+            <!-- Quick-pick chips row -->
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+              <span style="font-size:10px;color:var(--color-neutral-500)">Quick:</span>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer" style-hover="border-color:var(--color-accent-700);color:var(--color-accent-200)">Enter</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer" style-hover="border-color:var(--color-accent-700);color:var(--color-accent-200)">Esc</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer" style-hover="border-color:var(--color-accent-700);color:var(--color-accent-200)">Tab</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer" style-hover="border-color:var(--color-accent-700);color:var(--color-accent-200)">Space</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer" style-hover="border-color:var(--color-accent-700);color:var(--color-accent-200)">↓</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer" style-hover="border-color:var(--color-accent-700);color:var(--color-accent-200)">↑</button>
+            </div>
+          </div>
+
+          <!-- target (optional empty) -->
+          <span style="padding-top:3px;color:var(--color-neutral-500)">target</span>
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <div style="display:flex;align-items:center;gap:6px;min-height:20px">
+              <span style="display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg));font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">none yet</span>
+              <span style="font-size:10.5px;color:var(--color-neutral-600)">optional · uses focus</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">
+              <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-100)"><i class="ph ph-crosshair-simple" style="font-size:12px;flex:none"></i>Pick</button>
+              <button style="display:inline-flex;align-items:center;justify-content:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-neutral-100)"><i class="ph ph-brackets-angle" style="font-size:12px;flex:none"></i>Edit selector</button>
+            </div>
+          </div>
+
+          <!-- timeout -->
+          <span style="padding-top:2px;color:var(--color-neutral-500)">timeout</span>
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap">
+            <span style="font-size:11.5px;color:var(--color-neutral-300)">run timeout</span>
+            <span style="color:var(--color-neutral-600)">·</span>
+            <span style="font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">30s</span>
+            <button style="display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-accent-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900)">Override</button>
+          </div>
+
+          <!-- optional -->
+          <span style="padding-top:1px;color:var(--color-neutral-500)">optional</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-neutral-800)"><span style="position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--color-neutral-500)"></span></span>
+            <span style="font-size:11px;color:var(--color-neutral-400)">skip if target is missing</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Clicking the keycaps area switches to manual text editing; clicking <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Record</span> enters live key capture. Quick-pick chips set common keys in one click.</div>
+  </div>
+
+  <!-- AA3: Expanded press step — Recording ("listening") state -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">AA3</span> · Expanded <span style="font-family:'JetBrains Mono',monospace">press</span> · recording ("listening") state</div>
+    <div data-screen-label="AA3 Expanded press recording" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <!-- Header row -->
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--color-accent-300)"><span class="ws-pulse" style="width:5px;height:5px;border-radius:50%;background:var(--color-accent-300)"></span>recording…</span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+          <button aria-label="Delete step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-x" style="font-size:12px"></i></button>
+        </div>
+
+        <!-- Editor grid -->
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+          <div style="display:flex;align-items:center;gap:4px;padding-top:6px;color:var(--color-neutral-500);font-size:11.5px;line-height:1">
+            <span>key</span>
+            <span class="ws-helptip" data-open="false">
+              <button type="button" class="ws-helptip-btn" aria-label="Key and combo syntax">?</button>
+              <span role="tooltip" class="ws-helptip-bubble" style="max-width:264px">Press a key or combo using +.</span>
+            </span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <!-- Listening input box -->
+            <div style="height:28px;box-sizing:border-box;display:flex;align-items:stretch;border-radius:5px;border:1px solid var(--color-accent);background:color-mix(in srgb,var(--color-accent) 9%,var(--color-bg));box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 18%,transparent);overflow:hidden;min-width:0">
+              <div style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0 8px">
+                <span class="ws-pulse" style="flex:none;width:6px;height:6px;border-radius:50%;background:var(--color-accent-300);box-shadow:0 0 6px var(--color-accent-300)"></span>
+                <span style="font-size:11.5px;color:var(--color-accent-200);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Press a key or combo…</span>
+              </div>
+              <button title="Stop recording" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border:0;border-left:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200);font:500 11px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-accent-800)"><i class="ph-fill ph-stop" style="font-size:10px"></i><span>Cancel</span></button>
+            </div>
+            <div style="font-size:10.5px;color:var(--color-neutral-400)">Click Cancel or outside to stop · <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Escape</span> can be recorded</div>
+            <!-- Quick-pick chips row -->
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+              <span style="font-size:10px;color:var(--color-neutral-500)">Quick:</span>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Enter</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Esc</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Tab</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Space</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">↓</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">↑</button>
+            </div>
+          </div>
+
+          <span style="padding-top:3px;color:var(--color-neutral-500)">target</span>
+          <div style="display:flex;align-items:center;gap:6px;min-height:20px">
+            <span style="display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg));font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">none yet</span>
+            <span style="font-size:10.5px;color:var(--color-neutral-600)">optional · uses focus</span>
+          </div>
+
+          <span style="padding-top:2px;color:var(--color-neutral-500)">timeout</span>
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap">
+            <span style="font-size:11.5px;color:var(--color-neutral-300)">run timeout</span>
+            <span style="color:var(--color-neutral-600)">·</span>
+            <span style="font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-400)">30s</span>
+            <button style="display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 6px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--color-accent-300);font:500 11.5px/1 var(--font-body);white-space:nowrap;cursor:pointer">Override</button>
+          </div>
+
+          <span style="padding-top:1px;color:var(--color-neutral-500)">optional</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="flex:none;position:relative;width:22px;height:12px;border-radius:6px;background:var(--color-neutral-800)"><span style="position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:var(--color-neutral-500)"></span></span>
+            <span style="font-size:11px;color:var(--color-neutral-400)">skip if target is missing</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Capture mode intercepts keydowns while active and cancels only via <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Cancel</span> or clicking outside, allowing <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Escape</span> itself to be recorded.</div>
+  </div>
+
+  <!-- AA4: Expanded press step — Manual text-editing state -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">AA4</span> · Expanded <span style="font-family:'JetBrains Mono',monospace">press</span> · manual text-editing state</div>
+    <div data-screen-label="AA4 Expanded press manual edit" style="width:400px;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text)">
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg))">
+        <!-- Header row -->
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:3px">
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">Ctrl</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">+</span>
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">/</span>
+          </span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+          <button aria-label="Delete step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-x" style="font-size:12px"></i></button>
+        </div>
+
+        <!-- Editor grid -->
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px">
+          <div style="display:flex;align-items:center;gap:4px;padding-top:6px;color:var(--color-neutral-500);font-size:11.5px;line-height:1">
+            <span>key</span>
+            <span class="ws-helptip" data-open="false">
+              <button type="button" class="ws-helptip-btn" aria-label="Key and combo syntax">?</button>
+              <span role="tooltip" class="ws-helptip-bubble" style="max-width:264px">Press a key or combo using +.</span>
+            </span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <!-- Focused raw text input -->
+            <div style="height:28px;box-sizing:border-box;display:flex;align-items:stretch;border-radius:5px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));box-shadow:0 0 0 2px color-mix(in srgb,var(--color-accent) 14%,transparent);overflow:hidden;min-width:0">
+              <div style="flex:1;min-width:0;display:flex;align-items:center;padding:0 8px;font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-text)">
+                <span>Control+/</span>
+                <span style="flex:none;width:1px;height:14px;background:var(--color-accent-300);margin-left:1px"></span>
+              </div>
+              <button title="Record key or combo" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);white-space:nowrap;cursor:pointer" style-hover="background:var(--color-neutral-900);color:var(--color-accent-200)"><i class="ph ph-record" style="font-size:12px;color:var(--color-accent-300)"></i><span>Record</span></button>
+            </div>
+            <!-- Quick-pick chips row -->
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+              <span style="font-size:10px;color:var(--color-neutral-500)">Quick:</span>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Enter</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Esc</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Tab</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Space</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">↓</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">↑</button>
+            </div>
+          </div>
+
+          <span style="padding-top:3px;color:var(--color-neutral-500)">target</span>
+          <div style="display:flex;align-items:center;gap:6px;min-height:20px">
+            <span style="display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg));font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">none yet</span>
+            <span style="font-size:10.5px;color:var(--color-neutral-600)">optional · uses focus</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty manual placeholder preview -->
+      <div style="display:flex;flex-direction:column;gap:5px;padding:8px;border-radius:6px;border:1px solid var(--color-neutral-900);background:color-mix(in srgb,var(--color-surface) 20%,var(--color-bg))">
+        <span style="font-size:10.5px;color:var(--color-neutral-400)">Empty manual input placeholder</span>
+        <div style="height:28px;box-sizing:border-box;display:flex;align-items:stretch;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));overflow:hidden">
+          <div style="flex:1;min-width:0;display:flex;align-items:center;padding:0 8px;font:400 12px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Enter, Escape, Control+/</div>
+          <button title="Record key or combo" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);white-space:nowrap;cursor:pointer"><i class="ph ph-record" style="font-size:12px;color:var(--color-accent-300)"></i><span>Record</span></button>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Manual edit mode exposes the raw Playwright key string (<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Control+/</span>) for typing browser/OS-reserved shortcuts like <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Control+w</span> or <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Control+t</span>. Blurring returns to the formatted keycaps view.</div>
+  </div>
+
+  <!-- AA5: Expanded press step — ? tooltip open -->
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:400px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">AA5</span> · Expanded <span style="font-family:'JetBrains Mono',monospace">press</span> · <span style="font-family:'JetBrains Mono',monospace">?</span> tooltip open</div>
+    <div data-screen-label="AA5 Expanded press helptip open" style="width:400px;padding:10px;padding-top:96px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:var(--color-bg);border:1px solid var(--color-neutral-900);border-radius:6px;font:400 12.5px/1.4 var(--font-body);color:var(--color-text);overflow:visible">
+      <div style="display:flex;flex-direction:column;gap:8px;padding:6px 6px 8px 2px;border-radius:6px;border:1px solid var(--color-accent-700);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg));overflow:visible">
+        <!-- Header row -->
+        <div style="display:flex;align-items:center;gap:4px;min-width:0">
+          <i class="ph ph-dots-six-vertical" style="font-size:12px;flex:none;color:var(--color-neutral-700)"></i>
+          <span style="flex:none;width:12px;font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-600);text-align:right">2</span>
+          <div style="flex:none;width:66px;height:22px;box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:5px;border:1px solid var(--color-neutral-800);font-size:11.5px;color:var(--color-neutral-200);white-space:nowrap;overflow:hidden"><i class="ph ph-keyboard" style="font-size:12px;flex:none;color:var(--color-neutral-400)"></i><span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap">press</span><i class="ph ph-caret-down" style="font-size:8px;flex:none;color:var(--color-neutral-600)"></i></div>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:3px">
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">Ctrl</span>
+            <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">+</span>
+            <span style="display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200);white-space:nowrap">p</span>
+          </span>
+          <span style="flex:1"></span>
+          <button aria-label="Collapse" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-caret-up" style="font-size:12px"></i></button>
+          <button aria-label="Delete step" style="flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-500);cursor:pointer"><i class="ph ph-x" style="font-size:12px"></i></button>
+        </div>
+
+        <!-- Editor grid -->
+        <div style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 8px;align-items:start;padding-left:24px;font-size:11.5px;overflow:visible">
+          <!-- key ? label with open tooltip -->
+          <div style="display:flex;align-items:center;gap:4px;padding-top:6px;color:var(--color-neutral-500);font-size:11.5px;line-height:1">
+            <span>key</span>
+            <span class="ws-helptip" data-open="true">
+              <button type="button" class="ws-helptip-btn" aria-label="Key and combo syntax">?</button>
+              <span role="tooltip" class="ws-helptip-bubble" style="max-width:264px">
+                Press a key or combo using <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">+</span>.<br>
+                Named keys: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Enter</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Escape</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Tab</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Space</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Backspace</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">ArrowUp</span>/<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Down</span>/<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Left</span>/<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Right</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">F1</span>–<span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">F12</span>.<br>
+                Combos: <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Control+p</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Control+/</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">Shift+Tab</span>, <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-100)">ControlOrMeta+k</span>.
+              </span>
+            </span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <div style="height:28px;box-sizing:border-box;display:flex;align-items:stretch;border-radius:5px;border:1px solid var(--color-neutral-800);background:color-mix(in srgb,var(--color-surface) 55%,var(--color-bg));overflow:hidden;min-width:0">
+              <div style="flex:1;min-width:0;display:flex;align-items:center;gap:4px;padding:0 8px">
+                <span style="display:inline-flex;align-items:center;justify-content:center;height:20px;min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-text);white-space:nowrap">Ctrl</span>
+                <span style="font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">+</span>
+                <span style="display:inline-flex;align-items:center;justify-content:center;height:20px;min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-text);white-space:nowrap">p</span>
+              </div>
+              <button title="Record key or combo" style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border:0;border-left:1px solid var(--color-neutral-800);background:transparent;color:var(--color-neutral-300);font:500 11px/1 var(--font-body);white-space:nowrap;cursor:pointer"><i class="ph ph-record" style="font-size:12px;color:var(--color-accent-300)"></i><span>Record</span></button>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+              <span style="font-size:10px;color:var(--color-neutral-500)">Quick:</span>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Enter</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Esc</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Tab</button>
+              <button style="height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">Space</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">↓</button>
+              <button style="height:18px;min-width:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;border:1px solid var(--color-neutral-700);border-bottom-width:2px;background:color-mix(in srgb,var(--color-surface) 75%,var(--color-bg));font:500 10px/1 'JetBrains Mono',monospace;color:var(--color-neutral-300);cursor:pointer">↑</button>
+            </div>
+          </div>
+
+          <span style="padding-top:3px;color:var(--color-neutral-500)">target</span>
+          <div style="display:flex;align-items:center;gap:6px;min-height:20px">
+            <span style="display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;border:1px dashed var(--color-neutral-700);background:color-mix(in srgb,var(--color-surface) 40%,var(--color-bg));font:400 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">none yet</span>
+            <span style="font-size:10.5px;color:var(--color-neutral-600)">optional · uses focus</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:400px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Uses the existing <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">ws-helptip</span> pattern anchored to the <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">key ?</span> label for quick reference on named keys and <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">+</span> combo syntax.</div>
+  </div>
+
+</div>
 </section>
 </x-dc>
 <script type="text/x-dc" data-dc-script>

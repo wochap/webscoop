@@ -13,6 +13,7 @@ import { SelectorChip } from './selector-chip';
 import { Textarea } from './textarea';
 import { Tooltip } from './tooltip';
 import { Kbd } from './shell';
+import { KeyCaps, PRESS_KEY_HINT, PressKeyField } from './press-key';
 import { TargetEditor, sameRef } from './target-editor';
 import { TimeoutLine, formatTimeout } from './timeout-line';
 import { useClickOutside } from './use-click-outside';
@@ -181,7 +182,7 @@ function StepMeta({
         {step.value ? ` · saved as ${step.value}` : ''}
       </span>,
     );
-  } else if (step.kind !== 'wait' && step.value !== undefined && step.value !== '') {
+  } else if (step.kind !== 'wait' && step.kind !== 'press' && step.value !== undefined && step.value !== '') {
     parts.push(
       <span key="value" className="ws-mono-sm ws-ellipsis" data-ws="step-value-text">
         {step.value}
@@ -335,14 +336,15 @@ export function Segmented<T extends string>({ options, value, onChange, label, t
 }
 
 /** One labelled line of an edit state. */
-function EditLine({ label, hint, danger = false, stack = false, children }: { label: string; hint?: string; danger?: boolean; stack?: boolean; children: ReactNode }) {
+function EditLine({ label, hint, hintLabel, danger = false, stack = false, children }: { label: string; hint?: ReactNode; hintLabel?: string; danger?: boolean; stack?: boolean; children: ReactNode }) {
+  const ariaHint = hintLabel ?? (typeof hint === 'string' ? hint : label);
   return (
     <div className="ws-edit-line">
       <span className={`ws-edit-label${danger ? ' ws-edit-label-danger' : ''}`}>
         <span>{label}</span>
         {hint && (
           <Tooltip content={hint} tone={danger ? 'danger' : 'default'}>
-            <button type="button" className="ws-hint ws-helptip-btn" tabIndex={0} aria-label={hint} data-ws={`step-hint-${label}`}>
+            <button type="button" className="ws-hint ws-helptip-btn" tabIndex={0} aria-label={ariaHint} data-ws={`step-hint-${label}`}>
               ?
             </button>
           </Tooltip>
@@ -538,7 +540,21 @@ function WaitSummary({ step }: { step: DraftStep }) {
 }
 
 /** The edit state of a step: target, value, window, frame, optional; label, until, and timeout for await-user. */
-function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; vars: VarValue[]; onDone: () => void }) {
+function StepEditor({
+  step,
+  at,
+  vars,
+  onDone,
+  recordingKey = false,
+  onRecordingKeyChange,
+}: {
+  step: DraftStep;
+  at: StepRef;
+  vars: VarValue[];
+  onDone: () => void;
+  recordingKey?: boolean;
+  onRecordingKeyChange?: (on: boolean) => void;
+}) {
   const actions = useActions();
   const update = (patch: StepPatch) => void actions.send({ kind: 'draft.updateStep', flow: at.flow, index: at.index, patch });
   const { host } = useSnapshot();
@@ -651,6 +667,17 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           </EditLine>
         </>
       )}
+      {step.kind === 'press' && (
+        <EditLine label="key" hint={PRESS_KEY_HINT} hintLabel="Key and combo syntax" stack>
+          <PressKeyField
+            value={step.value ?? ''}
+            error={Boolean(step.error)}
+            recording={recordingKey}
+            onRecordingChange={(on) => onRecordingKeyChange?.(on)}
+            onChange={(value) => update({ value })}
+          />
+        </EditLine>
+      )}
       {step.kind !== 'agent' && (step.kind !== 'wait' || waitMode === 'appears' || waitMode === 'disappears') && (
         <EditLine label={step.kind === 'await-user' ? 'element' : 'target'}>
           <TargetEditor
@@ -663,7 +690,7 @@ function StepEditor({ step, at, vars, onDone }: { step: DraftStep; at: StepRef; 
           />
         </EditLine>
       )}
-      {step.kind !== 'wait' && step.kind in VALUE_HINT && (step.kind !== 'agent' || step.until === 'download') && (
+      {step.kind !== 'wait' && step.kind !== 'press' && step.kind in VALUE_HINT && (step.kind !== 'agent' || step.until === 'download') && (
         <EditLine label="value" hint={step.kind === 'agent' ? AGENT_HINTS.value : undefined} stack>
           <ValueField step={step} at={at} vars={vars} />
         </EditLine>
@@ -746,6 +773,10 @@ export function StepRow({
   onHoverSource?: (sourceId: string | null) => void;
 }) {
   const actions = useActions();
+  const [recordingKey, setRecordingKey] = useState(false);
+  useEffect(() => {
+    if (!editing || step.kind !== 'press') setRecordingKey(false);
+  }, [editing, step.kind]);
   const update = (patch: StepPatch) => void actions.send({ kind: 'draft.updateStep', flow: at.flow, index: at.index, patch });
   const edit = (on: boolean) => actions.setUi({ editingStep: on ? at : null });
   const isDisabledSource = step.kind === 'agent' && step.disabled && Boolean(step.id);
@@ -801,6 +832,29 @@ export function StepRow({
           <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
             <WaitSummary step={step} />
           </span>
+        ) : step.kind === 'press' ? (
+          editing ? (
+            recordingKey ? (
+              <span className="ws-key-rec-badge ws-spacer" data-ws="press-recording-badge">
+                <span className="ws-pulse" />
+                recording…
+              </span>
+            ) : (
+              <>
+                <KeyCaps value={step.value ?? ''} size="sm" strike={step.disabled} />
+                <span className="ws-spacer" />
+              </>
+            )
+          ) : (
+            <>
+              <KeyCaps value={step.value ?? ''} size="sm" strike={step.disabled} />
+              <Tooltip content={targetSummary(step)}>
+                <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
+                  {step.target ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : <span className="ws-step-focus-label">focused element</span>}
+                </span>
+              </Tooltip>
+            </>
+          )
         ) : (
           <Tooltip content={targetSummary(step)}>
             <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
@@ -860,7 +914,11 @@ export function StepRow({
           <Icon name="x" size={11} />
         </button>
       </div>
-      {editing ? <StepEditor step={step} at={at} vars={vars} onDone={() => edit(false)} /> : <StepMeta step={step} provenance={provenance} onHoverSource={onHoverSource} />}
+      {editing ? (
+        <StepEditor step={step} at={at} vars={vars} onDone={() => edit(false)} recordingKey={recordingKey} onRecordingKeyChange={setRecordingKey} />
+      ) : (
+        <StepMeta step={step} provenance={provenance} onHoverSource={onHoverSource} />
+      )}
       {step.error && (
         <div className="ws-step-error-row" data-ws="step-error">
           <Icon name="warning-circle" size={12} />
