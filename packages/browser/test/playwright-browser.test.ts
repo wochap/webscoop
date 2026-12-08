@@ -844,4 +844,59 @@ describe.skipIf(!hasDisplay)('PlaywrightSession wait primitives (integration)', 
       await rm(profileDir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it('emulates focus and visibility on background tabs in SharedBrowser and on popups', async () => {
+    const profileDir = await mkdtemp(join(tmpdir(), 'webscoop-focus-'));
+    const shared = await SharedBrowser.launch({ executablePath: process.env.WEBSCOOP_CHROMIUM || undefined }, profileDir);
+    try {
+      const tab1 = await shared.newSession();
+      const tab2 = await shared.newSession();
+      try {
+        await tab1.goto(`${base}/`, { timeoutMs: 10_000 });
+        await tab2.goto(`${base}/`, { timeoutMs: 10_000 });
+        // Bring tab2 to front so tab1 is a non-active background tab.
+        await tab2.focus();
+        const page1 = (tab1 as unknown as { page: import('playwright').Page }).page;
+        const bgState = await page1.evaluate(() => ({
+          visibilityState: document.visibilityState,
+          hidden: document.hidden,
+          hasFocus: document.hasFocus(),
+        }));
+        expect(bgState).toEqual({ visibilityState: 'visible', hidden: false, hasFocus: true });
+
+        // Open a popup from tab1 and verify it also reports visible and focused.
+        let popupSession: Session | undefined;
+        const popupReady = new Promise<Session>((resolve) => {
+          tab1.onPopup((p) => {
+            popupSession = p;
+            resolve(p);
+          });
+        });
+        await page1.evaluate((url) => {
+          window.open(url, '_blank');
+        }, `${base}/`);
+        const popup = await popupReady;
+        await popup.settle({ timeoutMs: 10_000 });
+        // Focus tab2 so the popup is also in the background.
+        await tab2.focus();
+        const popupPage = (popup as unknown as { page: import('playwright').Page }).page;
+        await expect
+          .poll(() =>
+            popupPage.evaluate(() => ({
+              visibilityState: document.visibilityState,
+              hidden: document.hidden,
+              hasFocus: document.hasFocus(),
+            })),
+          )
+          .toEqual({ visibilityState: 'visible', hidden: false, hasFocus: true });
+        await popupSession?.close();
+      } finally {
+        await tab1.close();
+        await tab2.close();
+      }
+    } finally {
+      await shared.close();
+      await rm(profileDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

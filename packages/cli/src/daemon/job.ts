@@ -22,7 +22,7 @@ import { cooldownsPath, CooldownStore, type CooldownEntry } from '../cooldown';
 import { Redactor } from '../redact';
 import type { ResolvedVars } from '../vars';
 import { acquireProfileLock } from '../lock';
-import { writeMarker } from '../profiles';
+import { hostOf, writeMarker } from '../profiles';
 import type { ClientMessage, DaemonMessage } from './protocol';
 import type { ColdTabSource } from './cold-tab';
 import type { AttentionGate, ColdTrigger, Job, JobCooldown, LaunchedBrowser } from './scheduler';
@@ -112,6 +112,7 @@ async function launchShared(io: CliIo, prepared: Prepared, launch: OpenOptions):
 /** A `run` or `test` job in the daemon. */
 export class DaemonJob implements Job {
   readonly recipe: string;
+  readonly host?: string;
   readonly profile: string;
   readonly profileDir: string;
   readonly key: string;
@@ -142,6 +143,9 @@ export class DaemonJob implements Job {
     private readonly send: (m: DaemonMessage) => void,
   ) {
     this.recipe = prepared.recipe.name;
+    const overrideUrl = (submit.options as { url?: string }).url;
+    const host = overrideUrl ? hostOf(overrideUrl) : hostOf(prepared.recipe.url, prepared.vars, prepared.recipe.vars);
+    if (host) this.host = host;
     this.profile = prepared.profile.profile;
     this.profileDir = prepared.profileDir;
     this.key = launchKey(prepared, launchOptions);

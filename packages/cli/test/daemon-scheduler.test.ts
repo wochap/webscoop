@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { DaemonConcurrency } from '../src/config';
 import { CooldownStore } from '../src/cooldown';
 import type { SharedBrowserHandle } from '../src/context';
-import { AttentionGate, runWithTabLock, Scheduler, type ColdTrigger, type Job, type LaunchedBrowser } from '../src/daemon/scheduler';
+import { AttentionGate, matchHostRule, runWithTabLock, Scheduler, type ColdTrigger, type Job, type LaunchedBrowser } from '../src/daemon/scheduler';
 import { tempDir } from './helpers';
 
 /** A browser port that counts launches and closes. */
@@ -46,7 +46,16 @@ interface FakeJob extends Job {
 function fakeJob(
   port: ReturnType<typeof fakePort>,
   runId: string,
-  opts: { profile?: string; recipe?: string; key?: string; concurrency?: DaemonConcurrency; idleMs?: number; queueTimeoutMs?: number; launch?: (signal: AbortSignal) => Promise<LaunchedBrowser> } = {},
+  opts: {
+    profile?: string;
+    recipe?: string;
+    host?: string;
+    key?: string;
+    concurrency?: Omit<DaemonConcurrency, 'hosts'> & { hosts?: Record<string, number> };
+    idleMs?: number;
+    queueTimeoutMs?: number;
+    launch?: (signal: AbortSignal) => Promise<LaunchedBrowser>;
+  } = {},
 ): FakeJob {
   const events: string[] = [];
   const profile = opts.profile ?? 'default';
@@ -56,13 +65,17 @@ function fakeJob(
   const running = new Promise<void>((r) => (markRunning = r));
   const done = new Promise<{ code: number; message?: string }>((r) => (markDone = r));
   const key = opts.key ?? 'k';
+  const concurrency: DaemonConcurrency = opts.concurrency
+    ? { ...opts.concurrency, hosts: opts.concurrency.hosts ?? {} }
+    : { total: 1, recipes: {}, hosts: {} };
   return {
     runId,
     recipe: opts.recipe ?? `recipe-${runId}`,
+    ...(opts.host ? { host: opts.host } : {}),
     profile,
     profileDir: `/profiles/${profile}`,
     key,
-    concurrency: opts.concurrency ?? { total: 1, recipes: {} },
+    concurrency,
     idleMs: opts.idleMs ?? 0,
     ...(opts.queueTimeoutMs !== undefined ? { queueTimeoutMs: opts.queueTimeoutMs } : {}),
     launch: opts.launch ?? (async () => port.launch(`/profiles/${profile}`, key)),
@@ -189,6 +202,45 @@ describe('Scheduler', () => {
     jobs[0]!.end();
     jobs[2]!.end();
     await Promise.all(jobs.map((j) => j.done));
+  });
+
+  it('caps concurrent jobs across recipes and subdomains matching daemon.concurrency.hosts', async () => {
+    const port = fakePort();
+    const scheduler = new Scheduler();
+    const concurrency: DaemonConcurrency = { total: 4, perRecipe: 2, recipes: {}, hosts: { 'aliexpress.com': 1 } };
+    const aliSearch = fakeJob(port, 'ali-search', { recipe: 'aliexpress-search', host: 'es.aliexpress.com', concurrency });
+    const aliItem = fakeJob(port, 'ali-item', { recipe: 'aliexpress-item', host: 'www.aliexpress.com', concurrency });
+    const amazon = fakeJob(port, 'amz', { recipe: 'amazon-search', host: 'www.amazon.com', concurrency });
+    for (const job of [aliSearch, aliItem, amazon]) scheduler.submit(job);
+    await Promise.all([aliSearch.running, amazon.running]);
+    await tick();
+    expect(aliItem.events).toEqual(['queued 1']);
+    aliSearch.end();
+    await aliItem.running;
+    amazon.end();
+    aliItem.end();
+    await Promise.all([aliSearch.done, aliItem.done, amazon.done]);
+  });
+
+  it('matches the most specific host rule in daemon.concurrency.hosts', async () => {
+    expect(matchHostRule('es.aliexpress.com', { 'aliexpress.com': 1, 'es.aliexpress.com': 2 })).toEqual({ key: 'es.aliexpress.com', cap: 2 });
+    expect(matchHostRule('notaliexpress.com', { 'aliexpress.com': 1 })).toBeNull();
+
+    const port = fakePort();
+    const scheduler = new Scheduler();
+    const concurrency: DaemonConcurrency = { total: 4, recipes: {}, hosts: { 'aliexpress.com': 1, 'es.aliexpress.com': 2 } };
+    const a = fakeJob(port, 'a', { recipe: 'ali-a', host: 'es.aliexpress.com', concurrency });
+    const b = fakeJob(port, 'b', { recipe: 'ali-b', host: 'es.aliexpress.com', concurrency });
+    const c = fakeJob(port, 'c', { recipe: 'ali-c', host: 'es.aliexpress.com', concurrency });
+    for (const job of [a, b, c]) scheduler.submit(job);
+    await Promise.all([a.running, b.running]);
+    await tick();
+    expect(c.events).toEqual(['queued 2']);
+    a.end();
+    await c.running;
+    b.end();
+    c.end();
+    await Promise.all([a.done, b.done, c.done]);
   });
 
   it('holds later jobs behind a job with other launch settings until it relaunches', async () => {

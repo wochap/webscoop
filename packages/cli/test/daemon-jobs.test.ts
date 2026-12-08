@@ -84,6 +84,30 @@ describe('jobs in the daemon', () => {
     expect(ios.reduce((n, io) => n + io.browserCreated(), 0)).toBe(1);
   });
 
+  it('caps parallel runs by daemon.concurrency.hosts using --url when provided', async () => {
+    const dir = await shopHome({ daemon: { concurrency: { total: 4, hosts: { 'amazon.com': 1 } } } });
+    const daemon = sharedDaemon();
+    const browser = new FakeBrowser({
+      'https://www.amazon.com/dp/B001': shopCards(1, 'first'),
+      'https://www.amazon.com/dp/B002': shopCards(1, 'second'),
+    });
+    let peak = 0;
+    const open = browser.open.bind(browser);
+    browser.open = async (profileDir, opts) => {
+      const session = await open(profileDir, opts);
+      peak = Math.max(peak, browser.openSessions);
+      await new Promise((r) => setTimeout(r, 30));
+      return session;
+    };
+    const [io1, io2] = [client(dir, daemon, { browser }), client(dir, daemon, { browser })];
+    const codes = await Promise.all([
+      main(['run', 'shop', '--url', 'https://www.amazon.com/dp/B001'], io1),
+      main(['run', 'shop', '--url', 'https://www.amazon.com/dp/B002'], io2),
+    ]);
+    expect(codes).toEqual([0, 0]);
+    expect(peak).toBe(1);
+  });
+
   it('queues a second job by default, says so once, and fires run.queued', async () => {
     const dir = await shopHome();
     const log = join(dir, 'queued');

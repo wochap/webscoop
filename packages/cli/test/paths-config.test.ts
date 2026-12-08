@@ -50,7 +50,7 @@ describe('loadConfig', () => {
   it('returns defaults when the file is missing', async () => {
     const home = await tempDir();
     const config = await loadConfig(resolvePaths({ WEBSCOOP_HOME: home }, '/h'));
-    expect(config).toEqual({ llm: {}, llms: {}, browser: { driver: 'playwright' }, daemon: { concurrency: { total: 1, recipes: {} }, idleMs: 600_000 }, profiles: { rules: [] } });
+    expect(config).toEqual({ llm: {}, llms: {}, browser: { driver: 'playwright' }, daemon: { concurrency: { total: 1, recipes: {}, hosts: {} }, idleMs: 600_000 }, profiles: { rules: [] } });
   });
 
   it('defaults the cooldown settings', async () => {
@@ -134,6 +134,18 @@ describe('loadConfig', () => {
 
   it('rejects a number for daemon.concurrency, naming it', async () => {
     expect(await configError({ daemon: { concurrency: 3 } })).toContain('daemon.concurrency');
+  });
+
+  it('accepts daemon.concurrency.hosts and rejects non-positive or non-integer values', async () => {
+    const home = await tempDir();
+    await writeFile(
+      join(home, 'config.json'),
+      JSON.stringify({ daemon: { concurrency: { total: 10, perRecipe: 2, hosts: { 'aliexpress.com': 1, 'amazon.com': 1 } } } }),
+    );
+    const config = await loadConfig(resolvePaths({ WEBSCOOP_HOME: home }, '/h'));
+    expect(config.daemon.concurrency.hosts).toEqual({ 'aliexpress.com': 1, 'amazon.com': 1 });
+    expect(await configError({ daemon: { concurrency: { hosts: { 'amazon.com': 0 } } } })).toContain('hosts');
+    expect(await configError({ daemon: { concurrency: { hosts: { 'amazon.com': 1.5 } } } })).toContain('hosts');
   });
 
   it('accepts hooks as a command line or a list, and hookTimeoutMs', async () => {

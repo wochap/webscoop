@@ -151,7 +151,7 @@ export const ConfigSchema = z.object({
   /** The background daemon that runs `run` and `test` jobs. */
   daemon: z
     .object({
-      /** Jobs one browser runs at once, in total and per recipe. */
+      /** Jobs one browser runs at once, in total, per recipe, and per host. */
       concurrency: z
         .object({
           /** Jobs one browser runs at once. Default 1. */
@@ -160,14 +160,16 @@ export const ConfigSchema = z.object({
           perRecipe: z.number().int().positive().optional(),
           /** Recipe name to its own cap, replacing `perRecipe`. */
           recipes: z.record(z.string(), z.number().int().positive()).default({}),
+          /** Domain suffix (e.g. `aliexpress.com`) to its cap across matching hosts and subdomains. */
+          hosts: z.record(z.string().min(1), z.number().int().positive()).default({}),
         })
-        .default({ total: 1, recipes: {} }),
+        .default({ total: 1, recipes: {}, hosts: {} }),
       /** Milliseconds an idle browser stays open; 0 closes it after its last job. Default 600000. */
       idleMs: z.number().int().nonnegative().default(DEFAULT_IDLE_MS),
       /** Milliseconds an idle interactive or extension tab stays open before reaping. Default 1800000. */
       idleTabTimeoutMs: z.number().int().positive().optional(),
     })
-    .default({ concurrency: { total: 1, recipes: {} }, idleMs: DEFAULT_IDLE_MS }),
+    .default({ concurrency: { total: 1, recipes: {}, hosts: {} }, idleMs: DEFAULT_IDLE_MS }),
   /** False sends no desktop notification when a guard needs you; `--notify` or `--no-notify` overrides it. Default true. */
   notify: z.boolean().optional(),
   guards: z

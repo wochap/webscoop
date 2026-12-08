@@ -922,6 +922,7 @@ export class PlaywrightSession implements InteractiveSession {
   private popupSession(popup: Page): PlaywrightSession {
     const known = this.downloads.sessionOf(popup);
     if (known) return known as PlaywrightSession;
+    void emulateFocusAndVisibility(this.context, popup).catch(() => {});
     return new PlaywrightSession(this.context, popup, this.driver, this.humanizer ? new Humanizer(popup) : undefined, { close: () => popup.close().catch(() => {}) }, this.downloads);
   }
 
@@ -1085,6 +1086,7 @@ export class PlaywrightBrowser implements BrowserPort {
     try {
       context.setDefaultTimeout(this.options.actionTimeoutMs ?? 5000);
       const page = context.pages()[0] ?? (await context.newPage());
+      await emulateFocusAndVisibility(context, page);
       return new PlaywrightSession(context, page, driver, opts.humanize ? new Humanizer(page) : undefined, undefined, new DownloadSaver(opts.downloadDir));
     } catch (error) {
       await context.close().catch(() => {});
@@ -1165,6 +1167,7 @@ export class SharedBrowser {
     };
     track(page);
     try {
+      await emulateFocusAndVisibility(this.context, page);
       if (opts.bypassCSP) await bypassPageCSP(this.context, page);
     } catch (error) {
       await page.close().catch(() => {});
@@ -1197,4 +1200,44 @@ export class SharedBrowser {
 export async function bypassPageCSP(context: BrowserContext, page: Page): Promise<void> {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Page.setBypassCSP', { enabled: true });
+}
+
+const visibilityContexts = new WeakSet<BrowserContext>();
+
+/** Init script that keeps `document.visibilityState` visible and `document.hidden` false in background tabs. */
+const VISIBILITY_INIT_SCRIPT = `(() => {
+  const proto = Document.prototype;
+  const stateDesc = Object.getOwnPropertyDescriptor(proto, 'visibilityState');
+  const hiddenDesc = Object.getOwnPropertyDescriptor(proto, 'hidden');
+  if (stateDesc?.configurable !== false) {
+    Object.defineProperty(proto, 'visibilityState', {
+      configurable: true,
+      enumerable: true,
+      get() { return 'visible'; },
+    });
+  }
+  if (hiddenDesc?.configurable !== false) {
+    Object.defineProperty(proto, 'hidden', {
+      configurable: true,
+      enumerable: true,
+      get() { return false; },
+    });
+  }
+  document.addEventListener('visibilitychange', (event) => {
+    event.stopImmediatePropagation();
+  }, true);
+})();`;
+
+/**
+ * Emulate active focus (CDP) and visible document state (context init script)
+ * so background tabs and hidden/unfocused windows report as focused and visible.
+ */
+export async function emulateFocusAndVisibility(context: BrowserContext, page: Page): Promise<void> {
+  if (!visibilityContexts.has(context)) {
+    visibilityContexts.add(context);
+    await context.addInitScript(VISIBILITY_INIT_SCRIPT);
+  }
+  const cdp = await context.newCDPSession(page);
+  // Keep the CDP session attached for the page's lifetime; detaching resets focus emulation.
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 }

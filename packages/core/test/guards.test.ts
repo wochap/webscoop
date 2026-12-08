@@ -120,6 +120,36 @@ describe('guard detectors', () => {
     expect(await captchaDetector.matches(guardContext({ session, recipe: shop, info, intendedUrl: PAGE }))).toMatchObject({ kind: 'captcha' });
   });
 
+  it('raises captcha on Alibaba/AliExpress middleware overlays (J_MIDDLEWARE_FRAME_WIDGET, baxia)', async () => {
+    for (const cls of ['J_MIDDLEWARE_FRAME_WIDGET', 'baxia-dialog']) {
+      const dom = h('html', {}, h('body', {}, h('div', { class: cls }, 'Verify')));
+      const { session, info } = await sessionOn(PAGE, { dom, status: 200 });
+      const match = await captchaDetector.matches(guardContext({ session, recipe: shop, info, intendedUrl: PAGE }));
+      expect(match).toMatchObject({ kind: 'captcha' });
+    }
+  });
+
+  it('raises captcha on an HTTP 200 human-verification page when no items resolve, and ignores it when items resolve', async () => {
+    const wall = h(
+      'html',
+      {},
+      h(
+        'body',
+        {},
+        h('h4', {}, 'Check the box to continue.'),
+        h('label', {}, h('input', { type: 'checkbox' }), h('span', {}, 'I am human')),
+        h('button', {}, 'Continue shopping'),
+      ),
+    );
+    const blocked = await sessionOn(PAGE, { dom: wall, status: 200 });
+    expect(await captchaDetector.matches(guardContext({ session: blocked.session, recipe: shop, info: blocked.info, intendedUrl: PAGE }))).toMatchObject({ kind: 'captcha' });
+
+    const withItems = catalog(cards(2));
+    (withItems.children[1] as SerializedElement).children.push(h('p', {}, 'I am human'));
+    const ok = await sessionOn(PAGE, { dom: withItems, status: 200 });
+    expect(await captchaDetector.matches(guardContext({ session: ok.session, recipe: shop, info: ok.info, intendedUrl: PAGE }))).toBeNull();
+  });
+
   it('ignores a 403 page without challenge words', async () => {
     const dom = h('html', {}, h('body', {}, h('p', {}, 'Forbidden.')));
     const { session, info } = await sessionOn(PAGE, { dom, status: 403 });

@@ -8,10 +8,30 @@ import { tablesOf } from '../recipe/tables';
 export const LOGIN_URL_PATTERN = /(?:^|\/)(?:login|signin|sign-in|auth|sso)(?:\/|$)/i;
 
 /** Substrings of a frame's or element's `src`, `id`, or class that mark a bot challenge. */
-export const CAPTCHA_MARKERS = ['turnstile', 'recaptcha', 'hcaptcha', 'challenge', 'cf-chl', 'arkose'] as const;
+export const CAPTCHA_MARKERS = [
+  'turnstile',
+  'recaptcha',
+  'hcaptcha',
+  'challenge',
+  'cf-chl',
+  'arkose',
+  'baxia',
+  'punish',
+  'j_middleware_frame_widget',
+  'nc_1',
+  'sufei',
+] as const;
 
 /** Words in the visible text of a 403 or 429 page that mark it as a challenge. */
 export const CHALLENGE_WORDS = ['verify', 'robot', 'human', 'challenge'] as const;
+
+/** Phrases in visible page text that mark an HTTP 200 bot challenge when no recipe items resolve. */
+export const VISIBLE_CHALLENGE_PHRASES = [
+  'i am human',
+  'check the box to continue',
+  'verify you are human',
+  'enter the characters you see below',
+] as const;
 
 /** Visible text shorter than this, on a page where nothing resolved, points at an interstitial. */
 export const SHORT_PAGE_CHARS = 500;
@@ -132,6 +152,11 @@ export const captchaDetector: GuardDetector = {
       const text = (await ctx.text()).toLowerCase();
       const word = CHALLENGE_WORDS.find((w) => text.includes(w));
       if (word) return { kind: 'captcha', reason: `HTTP ${status} page asking to "${word}"` };
+    }
+    const text = (await ctx.text()).toLowerCase();
+    const phrase = VISIBLE_CHALLENGE_PHRASES.find((p) => text.includes(p));
+    if (phrase && !(await itemsPresent(ctx))) {
+      return { kind: 'captcha', reason: `the page asks "${phrase}" and shows no items` };
     }
     return null;
   },

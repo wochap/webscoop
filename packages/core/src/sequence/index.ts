@@ -19,6 +19,9 @@ import type { AgentSubmit, Block, Flow, InnerBlock, Paginate, Recipe, RecipeTabl
 import { drivingTable, isReactive, maxRetriesOf } from '../recipe/sequence';
 import { primaryTableIndex, tablesOf } from '../recipe/tables';
 
+/** Maximum failure-time guard recovery retries per flow or extraction on one page. */
+const MAX_FAILURE_GUARD_RETRIES = 2;
+
 /** What the interpreter needs from the runner that owns the run. */
 export interface SequenceHost {
   recipe: Recipe;
@@ -219,8 +222,19 @@ export class SequenceRun {
   private async calledFlow(name: string): Promise<void> {
     if (!this.host.flowsEnabled) return;
     const flow = this.flows.get(name)!;
-    await this.runFlow(flow, 'called', this.host.windows.main);
-    this.batch.flowsRun.push(name);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.runFlow(flow, 'called', this.host.windows.main);
+        this.batch.flowsRun.push(name);
+        return;
+      } catch (error) {
+        if (!(error instanceof RunFailure) || error.reason !== 'missing-required' || attempt >= MAX_FAILURE_GUARD_RETRIES) {
+          throw error;
+        }
+        const recovered = await this.guardOnFailure();
+        if (!recovered) throw error;
+      }
+    }
   }
 
   private async runFlow(flow: Flow, kind: FlowKind, origin: Session): Promise<void> {
@@ -340,11 +354,26 @@ export class SequenceRun {
         ...(fromIndex !== undefined ? { fromIndex } : {}),
       });
     let found = await run();
+    let loadRetries = 0;
     // Nothing resolved on a short or errored page: an interstitial, not a redesign.
     const laterPage = state.resolved !== undefined;
     const zeroCtx = (at: PageInfo, extraction: TableExtraction) =>
       guardContext({ session: live, recipe, info: at, intendedUrl: this.batch.url, extraction: { tables: [extraction], promotions: [], resolved: [] }, laterPage });
     for (;;) {
+      const fatalMissing =
+        found.name !== this.lead
+          ? found.missingRequired.filter((m) => m !== 'item' && m !== 'within')
+          : found.missingRequired;
+      const hasMissing =
+        !state.table.optional &&
+        state.resolved === undefined &&
+        (fatalMissing.length > 0 || (found.containerCount > 0 && found.rows.length === 0));
+      if (hasMissing && loadRetries < MAX_FAILURE_GUARD_RETRIES && (await this.guardOnFailure())) {
+        loadRetries++;
+        host.transition('extracting');
+        found = await run();
+        continue;
+      }
       const match = await detect(host.detectors, 'extract', zeroCtx(this.info, found));
       if (!match) break;
       await this.pauseGuard(match, async (settled) =>
@@ -553,6 +582,28 @@ export class SequenceRun {
       host.report.finalUrl = this.info.url;
       host.emitter.emit('page.loaded', { page: this.page, url: this.info.url, title: this.info.title, status: this.info.status });
     }
+  }
+
+  private async refreshInfo(): Promise<PageInfo> {
+    const live = this.host.windows.main;
+    const url = await live.url().catch(() => this.info.url);
+    const title = await live.title().catch(() => this.info.title);
+    this.info = { ...this.info, url, title };
+    return this.info;
+  }
+
+  /** Re-check load-phase guards when a required flow step or extraction fails; true when a guard matched and recovered. */
+  private async guardOnFailure(): Promise<boolean> {
+    const { host } = this;
+    if (host.detectors.length === 0) return false;
+    const live = host.windows.main;
+    await this.refreshInfo();
+    const ctx = (info: PageInfo) => guardContext({ session: live, recipe: host.recipe, info, intendedUrl: this.batch.url });
+    const match = await detect(host.detectors, 'load', ctx(this.info));
+    if (!match) return false;
+    await this.pauseGuard(match, (settled) => detect(this.only(match.kind), 'load', ctx(settled)));
+    host.report.finalUrl = this.info.url;
+    return true;
   }
 
   /**

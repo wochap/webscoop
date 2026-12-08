@@ -601,3 +601,139 @@ describe('optional tables', () => {
     expect(result.report.warnings.some((w) => w.includes('optional table yields no rows'))).toBe(true);
   });
 });
+
+describe('failure-time guard recovery', () => {
+  it('catches a mid-flow overlay as a captcha guard, pauses, and replays the flow from step 1', async () => {
+    const cleanDom = () =>
+      page(
+        h('input', { id: 'q', type: 'text' }),
+        h('button', { id: 'go' }, 'Go'),
+        h('div', { class: 'card' }, h('h2', { class: 'title' }, 'Result A')),
+      );
+    const blockedDom = () =>
+      page(
+        h('div', { class: 'J_MIDDLEWARE_FRAME_WIDGET' }, 'Slider verify'),
+      );
+    let fillCount = 0;
+    let firstAttempt = true;
+    const recipe = load({
+      flows: [
+        {
+          name: 'setup',
+          steps: [
+            { kind: 'fill', target: { selectors: [css('#q')] }, value: 'solar' },
+            { kind: 'click', target: { selectors: [css('#go')] } },
+          ],
+        },
+      ],
+      tables: [
+        {
+          name: 'items',
+          item: { selectors: [css('.card')] },
+          fields: [{ name: 'title', type: 'text', scope: 'item', selectors: [css('h2.title')] }],
+        },
+      ],
+      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+    });
+    const t = setup({ [PAGE]: { dom: cleanDom() } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
+    t.runner.emitter.on('step.replayed', (e) => {
+      if (e.step.kind === 'fill') {
+        fillCount++;
+        if (firstAttempt) {
+          firstAttempt = false;
+          // Simulate AliExpress injecting the middleware overlay right after fill, removing/blocking #go.
+          t.session().replaceDom(blockedDom());
+        }
+      }
+    });
+    t.runner.emitter.on('guard.raised', () => {
+      // User solves the overlay challenge.
+      setTimeout(() => t.session().replaceDom(cleanDom()), 5);
+    });
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(fillCount).toBe(2);
+    expect(t.log.of('guard.raised')).toHaveLength(1);
+    expect(t.log.of('guard.raised')[0]).toMatchObject({ kind: 'captcha' });
+    expect(result.rows).toMatchObject([{ title: 'Result A' }]);
+  });
+
+  it('catches a late-rendered HTTP 200 human challenge during extraction and recovers', async () => {
+    const cleanDom = () => page(h('div', { class: 'card' }, h('h2', { class: 'title' }, 'Panel 100W')));
+    const wallDom = () =>
+      page(
+        h('h4', {}, 'Check the box to continue.'),
+        h('span', {}, 'I am human'),
+        h('p', {}, ' '.repeat(600) + 'Amazon verification footer text'),
+      );
+    let injectedWall = false;
+    const recipe = load({
+      tables: [
+        {
+          name: 'items',
+          item: { selectors: [css('.card')] },
+          fields: [{ name: 'title', type: 'text', scope: 'item', selectors: [css('h2.title')] }],
+        },
+      ],
+      sequence: [{ extract: 'items' }],
+    });
+    const t = setup({ [PAGE]: { dom: cleanDom() } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
+    // Swap in the challenge right after initial load guard passes and extraction starts.
+    t.runner.emitter.on('page.loaded', () => {
+      if (!injectedWall) {
+        injectedWall = true;
+        t.session().replaceDom(wallDom());
+      }
+    });
+    t.runner.emitter.on('guard.raised', () => {
+      setTimeout(() => t.session().replaceDom(cleanDom()), 5);
+    });
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(t.log.of('guard.raised')).toHaveLength(1);
+    expect(t.log.of('guard.raised')[0]).toMatchObject({ kind: 'captcha' });
+    expect(result.rows).toMatchObject([{ title: 'Panel 100W' }]);
+  });
+
+  it('caps failure-time guard retries and fails with missing-required when no guard matches', async () => {
+    const missingBtnDom = page(h('div', { class: 'card' }, h('h2', { class: 'title' }, 'A')));
+    const recipe = load({
+      flows: [{ name: 'setup', steps: [{ kind: 'click', target: { selectors: [css('#missing-btn')] } }] }],
+      tables: [{ name: 'items', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [css('h2.title')] }] }],
+      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+    });
+    const t = setup({ [PAGE]: { dom: missingBtnDom } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
+    const result = await t.runner.run();
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe('missing-required');
+    expect(t.log.of('guard.raised')).toEqual([]);
+
+    // Now test retry cap: every attempt triggers a captcha overlay that clears then reappears.
+    const clean = () => page(h('input', { id: 'q', type: 'text' }));
+    const blocked = () => page(h('div', { class: 'J_MIDDLEWARE_FRAME_WIDGET' }, 'Verify'));
+    const loopRecipe = load({
+      flows: [
+        {
+          name: 'setup',
+          steps: [
+            { kind: 'fill', target: { selectors: [css('#q')] }, value: 'x' },
+            { kind: 'click', target: { selectors: [css('#go')] } },
+          ],
+        },
+      ],
+      tables: [{ name: 'items', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [css('h2')] }] }],
+      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+    });
+    const t2 = setup({ [PAGE]: { dom: clean() } }, loopRecipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
+    t2.runner.emitter.on('step.replayed', (e) => {
+      if (e.step.kind === 'fill') t2.session().replaceDom(blocked());
+    });
+    t2.runner.emitter.on('guard.raised', () => {
+      setTimeout(() => t2.session().replaceDom(clean()), 5);
+    });
+    const res2 = await t2.runner.run();
+    expect(res2.ok).toBe(false);
+    if (!res2.ok) expect(res2.reason).toBe('missing-required');
+    expect(t2.log.of('guard.raised')).toHaveLength(2);
+  });
+});

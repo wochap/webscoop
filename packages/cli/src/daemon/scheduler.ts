@@ -66,6 +66,8 @@ export interface LaunchedBrowser {
 export interface Job {
   readonly runId: string;
   readonly recipe: string;
+  /** Target hostname for `daemon.concurrency.hosts` caps, when known. */
+  readonly host?: string;
   readonly profile: string;
   readonly profileDir: string;
   /** Canonical launch settings; a job runs only in a browser launched with the same key. */
@@ -168,7 +170,7 @@ class Slot {
   launchAbort: AbortController | null = null;
   closing: Promise<void> | null = null;
   key: string | null = null;
-  concurrency: DaemonConcurrency = { total: 1, recipes: {} };
+  concurrency: DaemonConcurrency = { total: 1, recipes: {}, hosts: {} };
   idleMs = 0;
   readonly running = new Map<string, Entry>();
   readonly queue: Entry[] = [];
@@ -449,14 +451,23 @@ export class Scheduler {
     }
   }
 
-  /** The oldest queued job whose recipe is under its cap, or 'barrier' when a job with other launch settings comes first. */
+  /** The oldest queued job whose recipe and host are under their caps, or 'barrier' when a job with other launch settings comes first. */
   private nextEntry(slot: Slot, live: boolean, limits: DaemonConcurrency): Entry | 'barrier' | undefined {
     const counts = new Map<string, number>();
-    for (const e of slot.running.values()) counts.set(e.job.recipe, (counts.get(e.job.recipe) ?? 0) + 1);
+    const hostCounts = new Map<string, number>();
+    const hosts = limits.hosts;
+    for (const e of slot.running.values()) {
+      counts.set(e.job.recipe, (counts.get(e.job.recipe) ?? 0) + 1);
+      const matched = matchHostRule(e.job.host, hosts);
+      if (matched) hostCounts.set(matched.key, (hostCounts.get(matched.key) ?? 0) + 1);
+    }
     for (const entry of slot.queue) {
       if (live && entry.job.key !== slot.key) return 'barrier';
       const cap = limits.recipes[entry.job.recipe] ?? limits.perRecipe ?? Infinity;
-      if ((counts.get(entry.job.recipe) ?? 0) < cap) return entry;
+      if ((counts.get(entry.job.recipe) ?? 0) >= cap) continue;
+      const matched = matchHostRule(entry.job.host, hosts);
+      if (matched && (hostCounts.get(matched.key) ?? 0) >= matched.cap) continue;
+      return entry;
     }
     return undefined;
   }
@@ -843,4 +854,27 @@ export class Scheduler {
     for (const [dir, slot] of this.slots) if (!slot.open && !slot.held) this.slots.delete(dir);
     if (this.empty) this.opts.onEmpty?.();
   }
+}
+
+/**
+ * Match a hostname against `daemon.concurrency.hosts`: exact or subdomain
+ * suffix (`host === key || host.endsWith('.' + key)`), case-insensitive,
+ * choosing the most specific (longest) matching key.
+ */
+export function matchHostRule(
+  host: string | undefined,
+  hosts: Readonly<Record<string, number>> | undefined,
+): { key: string; cap: number } | null {
+  if (!host || !hosts) return null;
+  const normalized = host.toLowerCase().replace(/^\.+|\.+$/g, '');
+  if (!normalized) return null;
+  let best: { key: string; cap: number } | null = null;
+  for (const [rawKey, cap] of Object.entries(hosts)) {
+    const key = rawKey.toLowerCase().replace(/^\.+|\.+$/g, '');
+    if (!key) continue;
+    if (normalized === key || normalized.endsWith(`.${key}`)) {
+      if (!best || key.length > best.key.length) best = { key, cap };
+    }
+  }
+  return best;
 }
