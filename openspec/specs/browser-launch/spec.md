@@ -238,3 +238,14 @@ Interactive session injection, host bindings, evaluations, and host-to-page disp
 #### Scenario: Isolation carries across navigations and popups
 - **WHEN** an interactive session with injected scripts navigates to a new document or opens a popup window
 - **THEN** the injected scripts and host bindings re-attach in the new document's isolated world without exposing globals or bindings in the main world
+
+### Requirement: Focus and visibility emulation
+Every automated browser session (`PlaywrightBrowser.open`, `SharedBrowser.newSession`, and popups opened from them) SHALL emulate active page focus and visible document state across all tabs and hidden or unfocused desktop windows. The page SHALL observe `document.hasFocus()` as `true`, `document.visibilityState` as `'visible'`, and `document.hidden` as `false` even when another tab in the same browser window is active or the window is unfocused.
+
+#### Scenario: Background tab reports visible and focused
+- **WHEN** a shared browser has two open tabs and a script runs in the non-active background tab
+- **THEN** the background tab observes `document.visibilityState === 'visible'`, `document.hidden === false`, and `document.hasFocus() === true`
+
+#### Scenario: Popup inherits focus and visibility emulation
+- **WHEN** an automated session opens a popup window
+- **THEN** the popup also observes `document.visibilityState === 'visible'`, `document.hidden === false`, and `document.hasFocus() === true`

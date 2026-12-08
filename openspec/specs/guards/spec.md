@@ -9,7 +9,10 @@ Defines how a run recognizes that a page is asking for a human (login, bot chall
 ### Requirement: Guard kinds and detection rules
 The runner SHALL evaluate enabled guards on every page. Detection SHALL be:
 - `login`: the final URL path after navigation matches a login pattern (`/login`, `/signin`, `/sign-in`, `/account/login`, `/auth`, `/sso`, case-insensitive) while the intended URL did not, or a visible `input[type=password]` exists and the item container resolves nothing.
-- `captcha`: a frame or element whose `src`, `id`, or class contains `turnstile`, `recaptcha`, `hcaptcha`, `challenge`, `cf-chl`, or `arkose`, or the page was served with HTTP 403 or 429 and its visible text contains `verify`, `robot`, `human`, or `challenge`.
+- `captcha`:
+  - a frame or element whose `src`, `id`, or class contains `turnstile`, `recaptcha`, `hcaptcha`, `challenge`, `cf-chl`, `arkose`, `baxia`, `punish`, `j_middleware_frame_widget`, `nc_1`, or `sufei`; or
+  - the page was served with HTTP 403 or 429 and its visible text contains `verify`, `robot`, `human`, or `challenge`; or
+  - the page's visible text contains a bot-challenge phrase (`i am human`, `check the box to continue`, `verify you are human`, or `enter the characters you see below`, case-insensitive) and no recipe item container or field resolves.
 - `zero-fields`: the item container and every required field resolve nothing after the healing ladder, and either the HTTP status is 400 or higher or the page's visible text is under 500 characters.
 `login` and `captcha` SHALL be evaluated after the page settles and before extraction; `zero-fields` after extraction. When several guards match, the first in the order `captcha`, `login`, `zero-fields` SHALL be reported.
 
@@ -21,8 +24,16 @@ The runner SHALL evaluate enabled guards on every page. Detection SHALL be:
 - **WHEN** the page is served with 403 and contains an iframe whose `src` contains `turnstile`
 - **THEN** a `captcha` guard is raised
 
+#### Scenario: Alibaba/AliExpress middleware overlay
+- **WHEN** the page contains an element with class `J_MIDDLEWARE_FRAME_WIDGET` or `baxia-dialog`
+- **THEN** a `captcha` guard is raised
+
+#### Scenario: HTTP 200 human verification page
+- **WHEN** the page is served with HTTP 200, contains the visible text `Check the box to continue` and `I am human`, and no recipe items resolve
+- **THEN** a `captcha` guard is raised
+
 #### Scenario: Redesign is not a guard
-- **WHEN** the page is served with 200, has over 500 characters of visible text, and no field resolves
+- **WHEN** the page is served with 200, has over 500 characters of visible text, contains no challenge markers or phrases, and no field resolves
 - **THEN** no guard is raised and the missing-field policy applies
 
 ### Requirement: Enablement
@@ -133,3 +144,21 @@ Allow SHALL send the continue signal, and the confirmation SHALL clear on that s
 #### Scenario: Abort from the banner
 - **WHEN** the user presses Abort on the submit confirmation banner
 - **THEN** the run ends with `aborted` and exit 1, and the button is not clicked
+
+### Requirement: Failure-time guard recovery
+When guards are enabled and a required flow step fails (such as an overlay intercepting pointer events or a target failing to resolve after an in-page redirect/challenge) or a required table extraction would fail with `missing-required`, the runner SHALL re-evaluate load-phase guards (`captcha` and `login`) before failing the run.
+- When a guard matches, the runner SHALL pause for attention as defined by "Pause, notify, and focus" and "Clearing and resuming", then recover to the page's starting URL and replay the interrupted flow or extraction from the start.
+- Failure-time guard recovery SHALL be bounded per page (at most 2 retries for a failed flow or extraction) so a persistent non-clearing wall cannot loop indefinitely; once the retry limit is reached, the original failure SHALL be reported.
+- When no guard matches on failure, the runner SHALL fail immediately with the original `missing-required` error.
+
+#### Scenario: Mid-flow overlay triggers guard and replays flow from step 1
+- **WHEN** step 3 (`click`) of flow `setup` fails because `<div class="J_MIDDLEWARE_FRAME_WIDGET">` intercepts pointer events, and the user solves the challenge while paused
+- **THEN** a `captcha` guard is raised instead of failing with `missing-required`, and once cleared the runner reloads the page's starting URL and replays `setup` from step 1
+
+#### Scenario: Late-rendered challenge on extraction triggers guard
+- **WHEN** initial `load` had no challenge markers, extraction fails to resolve required fields, and by extraction time the page shows a `tmms-challenge` or `"I am human"` wall
+- **THEN** a `captcha` guard is raised before failing, and once cleared the runner recovers and re-extracts the page
+
+#### Scenario: Genuine missing selector still fails
+- **WHEN** step 3 of flow `setup` fails because the site changed its button selector and no guard detector matches
+- **THEN** the run fails with `missing-required` without pausing

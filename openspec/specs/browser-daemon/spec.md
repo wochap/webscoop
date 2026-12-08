@@ -69,7 +69,7 @@ The daemon SHALL keep at most one browser per profile directory, launched on the
 - **THEN** a submitted recipe job on `default` starts immediately in a new tab
 
 ### Requirement: Scheduling
-Each browser SHALL run at most `daemon.concurrency.total` jobs at once (config, default 1). When `daemon.concurrency.recipes` names a job's recipe, that browser SHALL run at most that many jobs of the recipe at once; otherwise, when `daemon.concurrency.perRecipe` is set, at most `perRecipe` jobs of the recipe; otherwise the recipe SHALL have no cap of its own. `daemon.concurrency` SHALL be an object; a number SHALL fail config validation. Jobs waiting for a browser SHALL start in submission order, except that a job whose recipe is at its cap SHALL NOT keep later jobs of other recipes from starting: whenever a browser can start a job, it SHALL start the oldest waiting job whose recipe is under its cap. Jobs of one recipe SHALL start in submission order. A waiting job that needs other launch settings than the open browser SHALL keep every later job waiting until it starts. `run` and `test` SHALL accept `--queue-timeout <ms>`: when the job has not started within that time it SHALL be removed from the queue and the command SHALL exit 1 with a message naming the profile and the number of jobs ahead. Without `--queue-timeout` a job SHALL wait until it starts. While a job waits, the command SHALL print one stderr line saying it is queued and how many jobs are ahead, unless `--quiet` is given; jobs ahead SHALL count the running jobs and the older waiting jobs of that browser.
+Each browser SHALL run at most `daemon.concurrency.total` jobs at once (config, default 1). When `daemon.concurrency.recipes` names a job's recipe, that browser SHALL run at most that many jobs of the recipe at once; otherwise, when `daemon.concurrency.perRecipe` is set, at most `perRecipe` jobs of the recipe; otherwise the recipe SHALL have no cap of its own. When `daemon.concurrency.hosts` is set, each key SHALL be a lowercase domain or host pattern mapped to a positive integer cap; a job's target host (from `--url` when provided, else the recipe URL) SHALL match a key when the host equals the key or ends with `.<key>`, using the most specific matching key when several match, and that browser SHALL run at most that many jobs matching that key at once. `daemon.concurrency` SHALL be an object; a number SHALL fail config validation. Jobs waiting for a browser SHALL start in submission order, except that a job whose recipe or host is at its cap SHALL NOT keep later jobs of other recipes and hosts from starting: whenever a browser can start a job, it SHALL start the oldest waiting job whose recipe and host are both under their caps. Jobs of one recipe SHALL start in submission order. A waiting job that needs other launch settings than the open browser SHALL keep every later job waiting until it starts. `run` and `test` SHALL accept `--queue-timeout <ms>`: when the job has not started within that time it SHALL be removed from the queue and the command SHALL exit 1 with a message naming the profile and the number of jobs ahead. Without `--queue-timeout` a job SHALL wait until it starts. While a job waits, the command SHALL print one stderr line saying it is queued and how many jobs are ahead, unless `--quiet` is given; jobs ahead SHALL count the running jobs and the older waiting jobs of that browser.
 
 #### Scenario: Default queue
 - **WHEN** `daemon.concurrency` is `{}` and three runs on profile `default` are submitted at once
@@ -86,6 +86,18 @@ Each browser SHALL run at most `daemon.concurrency.total` jobs at once (config, 
 #### Scenario: Recipe override
 - **WHEN** `daemon.concurrency` is `{ "total": 4, "perRecipe": 1, "recipes": { "bing": 2 } }` and three `bing` runs are submitted at once
 - **THEN** two `bing` runs run at the same time and the third starts when one of them ends
+
+#### Scenario: Host cap across recipes and subdomains
+- **WHEN** `daemon.concurrency` is `{ "total": 4, "perRecipe": 2, "hosts": { "aliexpress.com": 1 } }` and `aliexpress-search` (`es.aliexpress.com`), `aliexpress-item` (`www.aliexpress.com`), and `amazon-search` (`www.amazon.com`) are submitted at once on profile `default`
+- **THEN** `aliexpress-search` and `amazon-search` run at the same time, and `aliexpress-item` waits until `aliexpress-search` ends
+
+#### Scenario: Most specific host rule wins
+- **WHEN** `daemon.concurrency` is `{ "total": 4, "hosts": { "aliexpress.com": 1, "es.aliexpress.com": 2 } }` and two jobs targeting `es.aliexpress.com` are submitted at once
+- **THEN** both jobs run at the same time under the `es.aliexpress.com` cap of 2
+
+#### Scenario: Host cap uses --url when provided
+- **WHEN** `daemon.concurrency` is `{ "total": 4, "hosts": { "amazon.com": 1 } }` and two runs on profile `default` target `https://www.amazon.com/dp/B001` and `https://www.amazon.com/dp/B002` via `--url`
+- **THEN** they run one at a time in submission order
 
 #### Scenario: Total still caps
 - **WHEN** `daemon.concurrency` is `{ "total": 2, "perRecipe": 1 }` and one `google`, one `bing`, and one `duckduckgo` run are submitted in that order
