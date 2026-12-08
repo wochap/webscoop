@@ -174,7 +174,7 @@ describe('table tab bar', () => {
     const p = renderPanel(baseState({ ...threeLists(1), pagination: { kind: 'next', limit: 3, stopRules: [], delayMs: 0, table: 'results' } }));
     fireEvent.click(p.q('table-menu')!);
     const item = (ws: string) => p.q(ws) as HTMLButtonElement;
-    expect(p.qa('table-menu-list')[0]!.textContent).toBe('Mode locked — list. Clear table to change.Renamedbl-click tabMove leftAlt ←Move rightAlt →Use for paginationClear tablefields + listRemove table');
+    expect(p.qa('table-menu-list')[0]!.textContent).toBe('Mode locked — list. Clear table to change.Renamedbl-click tabMove leftAlt ←Move rightAlt →Optional tableallow emptyUse for paginationClear tablefields + listRemove table');
     expect(item('table-menu-move-left').disabled).toBe(false);
     expect(item('table-menu-pagination').disabled).toBe(false);
     fireEvent.click(item('table-menu-pagination'));
@@ -261,6 +261,31 @@ describe('table tab bar', () => {
     expect(p.q('table-menu-list')).not.toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(p.q('table-menu-list')).toBeNull();
+  });
+
+  it('toggles optional table from TableMenu and renders the tab opt marker and header optional badge (J8)', () => {
+    const draft = twoTables(1, [{ name: 'page', fields: [field('title')] }, { name: 'options', item, fields: [field('label')] }]);
+    const p = renderPanel(baseState(draft));
+    expect(p.q('tab-optional')).toBeNull();
+    expect(p.q('table-optional-badge')).toBeNull();
+
+    fireEvent.click(p.q('table-menu')!);
+    const toggle = p.q('table-menu-optional')!;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(p.sent).toContainEqual({ kind: 'draft.setTableOptional', optional: true });
+
+    cleanup();
+    const optDraft = { ...draft, tables: draft.tables.map((t, i) => (i === 1 ? { ...t, optional: true } : t)) };
+    const optView = renderPanel(baseState(optDraft));
+    expect(optView.q('tab-optional')?.textContent).toBe('opt');
+    expect(optView.q('table-optional-badge')?.textContent).toBe('optional');
+
+    fireEvent.click(optView.q('table-menu')!);
+    const onToggle = optView.q('table-menu-optional')!;
+    expect(onToggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(onToggle);
+    expect(optView.sent).toContainEqual({ kind: 'draft.setTableOptional', optional: false });
   });
 });
 

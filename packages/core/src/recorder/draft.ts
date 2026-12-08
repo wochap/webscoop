@@ -232,7 +232,7 @@ function flowInsertAt(blocks: readonly DraftBlock[]): number {
  * written with `tables`.
  */
 export function isShorthand(draft: Pick<Draft, 'tables' | 'form'>): boolean {
-  return draft.form === 'shorthand' && draft.tables.length === 1 && draft.tables[0]!.name === SHORTHAND_TABLE && !draft.tables[0]!.description;
+  return draft.form === 'shorthand' && draft.tables.length === 1 && draft.tables[0]!.name === SHORTHAND_TABLE && !draft.tables[0]!.description && !draft.tables[0]!.optional;
 }
 
 function recipeItem(item: DraftItem) {
@@ -323,6 +323,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
           tables: draft.tables.map((t) => ({
             name: t.name,
             ...(t.description ? { description: t.description } : {}),
+            ...(t.optional ? { optional: true } : {}),
             ...(t.frame ? { frame: recipeFrame(t.frame) } : {}),
             ...(t.item ? { item: recipeItem(t.item) } : {}),
             fields: t.fields.map(recipeField),
@@ -529,6 +530,7 @@ export function draftFromRecipe(
   const tables: DraftTable[] = tablesOf(recipe).map((table) => ({
     name: table.name,
     ...(table.description ? { description: table.description } : {}),
+    ...(table.optional ? { optional: true } : {}),
     ...(table.frame ? { frame: draftFrame(table.frame) } : {}),
     item: table.item
       ? {
@@ -736,6 +738,8 @@ export type DraftAction =
   | { type: 'selectTable'; index: number }
   /** Move a table to another position; the active table stays the same table. */
   | { type: 'moveTable'; from: number; to: number }
+  /** Mark or unmark the active table as optional. */
+  | { type: 'setTableOptional'; optional: boolean }
   | { type: 'addField'; field: NewField }
   | { type: 'updateField'; index: number; patch: FieldPatch }
   /** Replace the field at `index` in place: options, selectors, fingerprint, and counts. */
@@ -1121,6 +1125,14 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       if (!draft.tables[action.from] || action.from === action.to) return draft;
       const tables = move(draft.tables, action.from, action.to);
       next = { ...draft, tables, activeTable: tables.indexOf(draft.tables[at]!) };
+      break;
+    }
+    case 'setTableOptional': {
+      const current = draft.tables[at]!;
+      if (!!current.optional === action.optional) return draft;
+      const { optional: _, ...rest } = current;
+      const updated: DraftTable = action.optional ? { ...rest, optional: true } : rest;
+      next = { ...draft, tables: draft.tables.map((t, i) => (i === at ? updated : t)) };
       break;
     }
     case 'addField': {

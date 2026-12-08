@@ -403,6 +403,8 @@ export const DescriptionTargetSchema = z.union([
 export const DraftTableSchema = z.object({
   name: z.string(),
   description: z.optional(z.string()),
+  /** When true, missing list parent / item container / iframe or 0 rows yields an empty table instead of failing. */
+  optional: z.optional(z.boolean()),
   /** The iframe the table reads from, set by its first field or item container picked inside one. */
   frame: z.optional(FrameTargetSchema),
   item: z.nullable(DraftItemSchema),
@@ -994,6 +996,8 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('draft.selectTable', { index: index() }),
   /** Move a table to another position; the saved recipe keeps the order. */
   msg('draft.moveTable', { from: index(), to: index() }),
+  /** Mark or unmark the active table as optional (allow absent container or 0 rows). */
+  msg('draft.setTableOptional', { optional: z.boolean() }),
   /**
    * Edit a frame target: make one of its candidates primary, or put a typed
    * selector first. `key` is the primary candidate of the frame being edited;

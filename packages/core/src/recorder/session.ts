@@ -1379,6 +1379,9 @@ export class RecorderController {
         await this.refreshOtherLists();
         return;
       }
+      case 'draft.setTableOptional':
+        this.apply({ type: 'setTableOptional', optional: msg.optional });
+        return;
       case 'frame.edit':
         return void (await this.editFrame(msg.key, msg.by, msg.index, msg.selector));
       case 'capture.add':

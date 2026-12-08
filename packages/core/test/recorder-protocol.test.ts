@@ -150,6 +150,7 @@ describe('protocol', () => {
     { kind: 'draft.removeTable' },
     { kind: 'draft.selectTable', index: 1 },
     { kind: 'draft.moveTable', from: 1, to: 0 },
+    { kind: 'draft.setTableOptional', optional: true },
     { kind: 'panel.setCollapsed', section: 'flows', collapsed: true },
     { kind: 'frame.edit', key: { strategy: 'id', value: 'app', stability: 'stable' }, by: 'primary', index: 1 },
     { kind: 'frame.edit', key: { strategy: 'id', value: 'app', stability: 'stable' }, by: 'selector', selector: 'iframe.app' },

@@ -554,3 +554,50 @@ describe('await-user', () => {
     expect(t.log.of('attention.needed')[0]).toMatchObject({ reason: 'await-user', url: POPUP });
   });
 });
+
+describe('optional tables', () => {
+  it('yields 0 rows with a warning when an optional lead list table has a missing list parent (item.within)', async () => {
+    const dom = page(h('h1', { class: 'title' }, 'Simple Product'));
+    const recipe = load({
+      tables: [
+        { name: 'page', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [css('h1.title')] }] },
+        {
+          name: 'options',
+          optional: true,
+          item: { within: [css('.options-wrap')], selectors: [css('.opt')] },
+          fields: [{ name: 'label', type: 'text', scope: 'item', selectors: [css('span')], optional: true }],
+        },
+      ],
+      sequence: [{ extract: 'page' }, { extract: 'options' }],
+    });
+    const t = setup({ [PAGE]: { dom } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(result.report.tables.map((tb) => [tb.name, tb.rowCount])).toEqual([
+      ['page', 1],
+      ['options', 0],
+    ]);
+    expect(result.report.warnings.some((w) => w.includes('options') && w.includes('optional table yields no rows'))).toBe(true);
+    expect(t.log.of('guard.raised')).toEqual([]);
+  });
+
+  it('yields 0 rows with a warning when an optional table drops every row or matches no required field', async () => {
+    const dom = page(h('ul', { class: 'list' }, h('li', { class: 'row' }, h('p', {}, 'no price'))));
+    const recipe = load({
+      tables: [
+        {
+          name: 'offers',
+          optional: true,
+          item: { selectors: [css('li.row')] },
+          fields: [{ name: 'price', type: 'text', scope: 'item', selectors: [css('.price')] }],
+        },
+      ],
+      sequence: [{ extract: 'offers' }],
+    });
+    const t = setup({ [PAGE]: { dom } }, recipe);
+    const result = await t.runner.run();
+    expect(result.ok).toBe(true);
+    expect(result.rows).toEqual([]);
+    expect(result.report.warnings.some((w) => w.includes('optional table yields no rows'))).toBe(true);
+  });
+});

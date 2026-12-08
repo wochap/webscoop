@@ -236,6 +236,13 @@ export function TabBar({ draft, locked }: { draft: Draft; locked: boolean }) {
                       {count}
                     </span>
                   )}
+                  {table.optional && (
+                    <Tooltip content="Optional table">
+                      <span className="ws-tab-opt" data-ws="tab-optional">
+                        opt
+                      </span>
+                    </Tooltip>
+                  )}
                   {badge && index === primary && (
                     <Tooltip content="The runner follows pagination with this table">
                       <span className="ws-tab-badge" data-ws="tab-drives-pagination">
@@ -367,6 +374,25 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
           {item('Rename', 'table-menu-rename', () => actions.setUi({ renamingTab: at }), false, undefined, false, 'pencil-simple', 'dbl-click tab')}
           {item('Move left', 'table-menu-move-left', () => void actions.send({ kind: 'draft.moveTable', from: at, to: at - 1 }), at === 0, undefined, false, 'arrow-left', <Kbd>Alt ←</Kbd>)}
           {item('Move right', 'table-menu-move-right', () => void actions.send({ kind: 'draft.moveTable', from: at, to: at + 1 }), at === draft.tables.length - 1, undefined, false, 'arrow-right', <Kbd>Alt →</Kbd>)}
+          <Tooltip content="Allow this table to be absent or empty without failing the run">
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={!!table.optional}
+              className={`ws-menu-item${table.optional ? ' ws-menu-item-active' : ''}`}
+              onClick={() => {
+                close();
+                void actions.send({ kind: 'draft.setTableOptional', optional: !table.optional });
+              }}
+              data-ws="table-menu-optional"
+            >
+              <span className={`ws-menu-check${table.optional ? ' ws-menu-check-on' : ''}`} aria-hidden="true">
+                {table.optional && <Icon name="check" size={9} />}
+              </span>
+              <span className="ws-spacer">Optional table</span>
+              <span className={`ws-menu-hint${table.optional ? ' ws-menu-hint-accent' : ''}`}>allow empty</span>
+            </button>
+          </Tooltip>
           {item(
             'Use for pagination',
             'table-menu-pagination',
@@ -409,6 +435,13 @@ export function TableHeader({ draft, locked }: { draft: Draft; locked: boolean }
           <ModeIcon table={table} />
           {modeLabel(table)}
         </span>
+        {table.optional && (
+          <Tooltip content="Allow this table to be absent or empty">
+            <span className="ws-table-optional-badge" data-ws="table-optional-badge">
+              optional
+            </span>
+          </Tooltip>
+        )}
         {drivingTableIndex(draft) === draft.activeTable && (
           <Tooltip content="This table drives the paginate block">
             <span className="ws-badge ws-tone-accent" data-ws="table-pages-badge">

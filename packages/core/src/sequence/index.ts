@@ -333,7 +333,7 @@ export class SequenceRun {
         ...label,
         ...(state.resolved ? { resolved: state.resolved } : {
           // A table not settled yet goes through the ladder; a settled one reuses its selectors.
-          ladder: defaultLadder({ enabled: host.healing.enabled, extra: [...host.healing.resolvers, ...(host.repick ? [host.repick(page)] : [])] }),
+          ladder: defaultLadder({ enabled: host.healing.enabled, extra: [...host.healing.resolvers, ...(host.repick && !state.table.optional ? [host.repick(page)] : [])] }),
           promote: host.healing.enabled,
           onHealed: host.onHealed(page),
         }),
@@ -386,7 +386,22 @@ export class SequenceRun {
       for (const field of found.fields) host.emitter.emit('field.resolved', { page, table: found.name, field });
     }
     let names = found.missingRequired;
-    if (first && found.name !== this.lead && (names.includes('item') || names.includes('within'))) {
+    if (state.table.optional) {
+      if (names.length > 0) {
+        const reason = names.includes('frame')
+          ? 'the iframe matched no element'
+          : names.includes('within')
+            ? 'the list parent (item.within) matched no element'
+            : names.includes('item')
+              ? 'the item container matched no element'
+              : `required field${names.length > 1 ? 's' : ''} ${names.join(', ')} matched no element`;
+        report.warnings.push(`${at}${reason} on page ${page}; optional table yields no rows`);
+        names = [];
+      }
+      if (first && found.containerCount > 0 && found.rows.length === 0) {
+        report.warnings.push(`${at}optional table yielded no rows on page ${page}`);
+      }
+    } else if (first && found.name !== this.lead && (names.includes('item') || names.includes('within'))) {
       // A secondary list absent from the page is normal: no rows for it, not a failure.
       report.warnings.push(`${at}the item container matched no element on page ${page}; the table yields no rows`);
       names = names.filter((name) => name !== 'item' && name !== 'within');
@@ -404,7 +419,7 @@ export class SequenceRun {
           names,
         );
       }
-      if (found.containerCount > 0 && found.rows.length === 0) {
+      if (!state.table.optional && found.containerCount > 0 && found.rows.length === 0) {
         const causes = new Set(found.dropped.flatMap((d) => d.fields));
         const dropped = found.fields.map((f) => f.name).filter((name) => causes.has(name));
         throw new RunFailure('missing-required', `${at}every row on page ${page} was dropped for missing required field${dropped.length > 1 ? 's' : ''} ${dropped.join(', ')}`, dropped);

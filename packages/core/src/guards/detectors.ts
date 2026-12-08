@@ -143,6 +143,7 @@ export function nothingResolved(recipe: Recipe, extraction: PageExtraction): boo
   for (const table of tablesOf(recipe)) {
     const found = extraction.tables.find((t) => t.name === table.name);
     if (!found) continue;
+    if (table.optional) continue;
     const required = found.fields.filter((f) => !f.optional);
     // A table with nothing required cannot tell an empty page from a full one.
     if (!table.item && required.length === 0) continue;

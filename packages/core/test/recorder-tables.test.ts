@@ -248,6 +248,24 @@ describe('draft reducer: table modes', () => {
     const again = reduceDraft({ ...moved, tables: [{ ...moved.tables[0]!, fields: [...moved.tables[0]!.fields, { ...draftField('crumb'), scope: 'page' }] }, moved.tables[1]!] }, { type: 'moveFieldToPage', index: 1 });
     expect(again.tables.map((t) => t.fields.map((f) => f.name))).toEqual([['title'], ['category', 'crumb']]);
   });
+
+  it('toggles optional on the active table and round-trips through draftToRecipe / draftFromRecipe without collapsing shorthand', () => {
+    const base = reduceDraft(newDraft(), { type: 'addField', field: field('heading') });
+    expect(base.tables[0]!.name).toBe('page');
+    expect(base.tables[0]!.optional).toBeUndefined();
+
+    const opt = reduceDraft(base, { type: 'setTableOptional', optional: true });
+    expect(opt.tables[0]!.optional).toBe(true);
+    const saved = draftToRecipe(opt);
+    expect(saved.tables?.[0]).toMatchObject({ name: 'page', optional: true });
+
+    const reloaded = draftFromRecipe(loadRecipe(saved));
+    expect(reloaded.tables[0]!.optional).toBe(true);
+
+    const cleared = reduceDraft(reloaded, { type: 'setTableOptional', optional: false });
+    expect(cleared.tables[0]!.optional).toBeUndefined();
+    expect(draftToRecipe(cleared).tables?.[0]?.optional).toBeUndefined();
+  });
 });
 
 describe('draft errors: tables', () => {

@@ -278,6 +278,8 @@ export const BlockSchema = z.union([FlowBlockSchema, ExtractBlockSchema, Paginat
 export const TableSchema = z.object({
   name: z.string().regex(KEBAB, 'table names must be kebab-case'),
   description: DescriptionSchema.optional(),
+  /** When true, missing list parent / item container / iframe or 0 rows yields an empty table with a warning instead of failing. */
+  optional: z.boolean().optional(),
   /** The table's item block and fields resolve inside this iframe's document. */
   frame: FrameSchema.optional(),
   item: ItemSchema.optional(),
