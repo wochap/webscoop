@@ -241,6 +241,37 @@ describe('webscoop run', () => {
     expect(io.err()).toContain('no recipe named "nope"');
   });
 
+  it('overrides the recipe URL with --url without requiring URL template variables', async () => {
+    const dir = await home([
+      recipe({
+        url: 'https://shop.test/item/{id}',
+        vars: [{ name: 'id', type: 'string' }],
+      }),
+    ]);
+    const overrideUrl = 'https://shop.test/item/custom-42';
+
+    const missingVar = testIo({
+      env: { ...DISPLAY, WEBSCOOP_HOME: dir },
+      browser: new FakeBrowser({ [overrideUrl]: shopPage(2) }),
+    });
+    expect(await main(['run', 'shop'], missingVar)).toBe(ExitCode.Error);
+    expect(missingVar.err()).toContain('id');
+
+    const withUrl = testIo({
+      env: { ...DISPLAY, WEBSCOOP_HOME: dir },
+      browser: new FakeBrowser({ [overrideUrl]: shopPage(2) }),
+    });
+    expect(await main(['run', 'shop', '--url', overrideUrl], withUrl)).toBe(ExitCode.Ok);
+    expect(JSON.parse(withUrl.out())).toHaveLength(2);
+
+    const badUrl = testIo({
+      env: { ...DISPLAY, WEBSCOOP_HOME: dir },
+      browser: new FakeBrowser({ [overrideUrl]: shopPage(2) }),
+    });
+    expect(await main(['run', 'shop', '--url', 'not-a-url'], badUrl)).toBe(ExitCode.Error);
+    expect(badUrl.err()).toContain('invalid --url');
+  });
+
   it('exits 3 with no stdout when a required field is missing everywhere', async () => {
     const dir = await home();
     const io = testIo({

@@ -64,6 +64,8 @@ export interface RunCommandOptions {
   humanize?: boolean;
   /** `--pdf <mode>`. */
   pdf?: PdfMode;
+  /** `--url <url>`: open this URL instead of expanding the recipe URL template. */
+  url?: string;
   var: string[];
   varFile?: string[];
   varCommand?: string[];
@@ -379,7 +381,7 @@ export async function prepare(
   io: CliIo,
   command: 'run' | 'test',
   recipeRef: string,
-  opts: VarSources & { resolvedVars?: ResolvedVars; profile?: string; table?: string; proxy?: string | false; pdf?: PdfMode; humanize?: boolean; quiet?: boolean; downloadDir?: string },
+  opts: VarSources & { url?: string; skipFlows?: boolean; resolvedVars?: ResolvedVars; profile?: string; table?: string; proxy?: string | false; pdf?: PdfMode; humanize?: boolean; quiet?: boolean; downloadDir?: string },
   hookOpts: Partial<HookRunnerOptions> = {},
 ): Promise<Prepared> {
   const paths = resolvePaths(io.env, io.homedir);
@@ -389,9 +391,24 @@ export async function prepare(
   checkTable(recipe, opts.table);
   const resolved = opts.resolvedVars ?? (await resolveVars(recipe, opts, config, io.cwd));
   const vars = resolved.values;
+  let parsedOverrideUrl: URL | undefined;
+  if (opts.url !== undefined) {
+    try {
+      parsedOverrideUrl = new URL(opts.url);
+    } catch {
+      throw new CliError(`invalid --url "${opts.url}"`);
+    }
+  }
   try {
-    firstPageUrl(recipe, vars);
-    for (const flow of recipe.flows) for (const step of flow.steps) if ((step.kind === 'fill' || step.kind === 'download') && step.value) fillText(step.value, recipe.vars, vars);
+    if (!parsedOverrideUrl) firstPageUrl(recipe, vars);
+    if (opts.skipFlows !== true) {
+      for (const flow of recipe.flows) {
+        for (const step of flow.steps) {
+          if (step.disabled) continue;
+          if ((step.kind === 'fill' || step.kind === 'download') && step.value) fillText(step.value, recipe.vars, vars);
+        }
+      }
+    }
   } catch (error) {
     if (error instanceof MissingVariableError) {
       throw new CliError(`${error.message}; pass --var ${error.names[0]}=<value>`);
@@ -400,12 +417,15 @@ export async function prepare(
     throw error;
   }
   const defaults = Object.fromEntries(recipe.vars.flatMap((v) => (v.default !== undefined ? [[v.name, v.default]] : [])));
-  for (const warning of encodedValueWarnings(recipe.url, { ...defaults, ...vars }, recipe.vars)) infoLog(io, opts.quiet)(warning);
+  if (!parsedOverrideUrl) {
+    for (const warning of encodedValueWarnings(recipe.url, { ...defaults, ...vars }, recipe.vars)) infoLog(io, opts.quiet)(warning);
+  }
   const settings: BrowserSettings = { ...browserSettings(config, recipe, opts, io.env), humanize: resolveHumanize(opts, recipe, config) };
 
   requireDisplay(io.env);
 
-  const profile = resolveProfile({ flag: opts.profile, recipePin: recipe.browser?.profile, name: recipe.name, host: hostOf(recipe.url, vars, recipe.vars), config });
+  const host = parsedOverrideUrl ? parsedOverrideUrl.hostname : hostOf(recipe.url, vars, recipe.vars);
+  const profile = resolveProfile({ flag: opts.profile, recipePin: recipe.browser?.profile, name: recipe.name, host, config });
   checkProfileName(profile.profile);
   const { profileDir, browser } = await prepareProfile(io, config, paths, profile.profile, infoLog(io, opts.quiet));
   const hooks = new HookRunner(config, { command, profile: profile.profile, profileDir, recipe: recipe.name, vars: { ...defaults, ...vars }, secrets: resolved.secrets }, { stderr: io.stderr, env: io.env, ...hookOpts });
@@ -649,6 +669,7 @@ export async function executeRun(io: CliIo, prepared: Prepared, opts: RunCommand
       browser: job.browser,
       profileDir,
       vars,
+      ...(opts.url !== undefined ? { overrideUrl: opts.url } : {}),
       files: hostFiles(io.cwd),
       timeoutMs: opts.timeout,
       emitter,
@@ -695,6 +716,8 @@ export interface TestCommandOptions {
   humanize?: boolean;
   /** `--pdf <mode>`. */
   pdf?: PdfMode;
+  /** `--url <url>`: open this URL instead of expanding the recipe URL template. */
+  url?: string;
   var: string[];
   varFile?: string[];
   varCommand?: string[];
@@ -834,6 +857,7 @@ export async function executeTest(io: CliIo, prepared: Prepared, opts: TestComma
       browser: job.browser,
       profileDir,
       vars,
+      ...(opts.url !== undefined ? { overrideUrl: opts.url } : {}),
       files: hostFiles(io.cwd),
       timeoutMs: opts.timeout,
       emitter,
