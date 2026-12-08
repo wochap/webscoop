@@ -242,4 +242,17 @@ describe('target editor', () => {
     });
     expect(req.q('step-target-edit-clear')).toBeNull();
   });
+
+  it('wraps the target pick UI in a padded ws-section in no-tables mode and omits it while typing', () => {
+    const flowsOnlyDraft = validateDraft({ ...newDraft(), flows: [{ name: 'setup', steps: [step('fill', { value: 'q' })] }], activeFlow: 0 });
+    const p = renderPanel({ ...baseState(flowsOnlyDraft), targetEdit: edit({ phase: 'picked', selection: picked() }) });
+    const sec = p.q('flows-only-pick');
+    expect(sec).not.toBeNull();
+    expect(sec!.classList.contains('ws-section')).toBe(true);
+    expect(sec!.querySelector('[data-ws="pick-target"]')).not.toBeNull();
+    p.unmount();
+
+    const typing = renderPanel({ ...baseState(flowsOnlyDraft), targetEdit: edit({ phase: 'typing' }) }, { picking: false });
+    expect(typing.q('flows-only-pick')).toBeNull();
+  });
 });

@@ -345,6 +345,8 @@ export function ScoopRoot() {
     !ui.picking && !host.levelPick && !host.targetEdit ? (
       <PickModeStrip picking={false} hasSelection={Boolean(host.selected || host.editing)} onStart={actions.startPicking} onCancel={actions.cancelPicking} />
     ) : undefined;
+  const showPickStrip = ui.picking || Boolean(host.levelPick);
+  const showPickResult = Boolean((host.targetEdit && host.targetEdit.phase !== 'typing') || host.selected);
   const flowsOnlyCard = (
     <section className="ws-flows-only ws-col" data-ws="flows-only" data-captures={draft.captures.length > 0 || undefined}>
       {draft.captures.length > 0 ? (
@@ -455,8 +457,12 @@ export function ScoopRoot() {
                 {draft.captures.length > 0 && <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />}
                 <div className="ws-divider" />
                 {flowsOnlyCard}
-                {(ui.picking || host.levelPick) && <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick?.level ?? null} hover={ui.hover} />}
-                {(host.targetEdit || host.selected) && <PickResult host={host} trail={ui.trail} />}
+                {(showPickStrip || showPickResult) && (
+                  <div className="ws-section" data-ws="flows-only-pick">
+                    {showPickStrip && <PickModeStrip picking={ui.picking} onStart={actions.startPicking} onCancel={actions.cancelPicking} level={host.levelPick?.level ?? null} hover={ui.hover} />}
+                    {showPickResult && <PickResult host={host} trail={ui.trail} />}
+                  </div>
+                )}
                 {draft.captures.length === 0 && <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />}
               </>
             ) : (
