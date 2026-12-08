@@ -1149,7 +1149,7 @@
           <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:var(--color-surface);color:var(--color-neutral-300);font:500 10.5px/1 'JetBrains Mono',monospace">navigate</span>
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-300)">https://portal.example.test/reports?period=2026-09</span>
           <span style="flex:none;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,oklch(0.8 0.12 155) 14%,transparent);color:oklch(0.8 0.12 155);font:500 10px/1 'JetBrains Mono',monospace">ok</span>
-          <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">0.8s</span>
+          <span style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">0.8s</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px">
           <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:var(--color-surface);color:var(--color-neutral-300);font:500 10.5px/1 'JetBrains Mono',monospace">flow</span>
@@ -1157,7 +1157,7 @@
           <span style="color:var(--color-neutral-600)">·</span>
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-400)">click role=menuitem|Reports</span>
           <span style="flex:none;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,oklch(0.8 0.12 155) 14%,transparent);color:oklch(0.8 0.12 155);font:500 10px/1 'JetBrains Mono',monospace">ok</span>
-          <span style="flex:none;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">0.3s</span>
+          <span style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">0.3s</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;padding:6px 8px;border-radius:6px;border:1px solid var(--color-accent-800);background:color-mix(in srgb,var(--color-accent) 5%,var(--color-bg));box-shadow:inset 2px 0 0 var(--color-accent)">
           <div style="display:flex;align-items:center;gap:6px">
@@ -1189,6 +1189,73 @@
         </div>
       </div>
     </div>
+    <div style="max-width:680px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">When an <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">agent</span> step starts before Turn 1 returns, the card appears immediately with <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Turn 0/10</span> and the <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">Thinking…</span> spinner.</div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:500 13px/1 var(--font-body);color:var(--color-neutral-400);max-width:680px"><span style="color:var(--color-accent-300);font-family:'JetBrains Mono',monospace">P2b</span> · Live log · Flow step in progress &amp; failed state</div>
+    <div data-screen-label="P2b Drawer live log flow running" style="width:680px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-800);border-radius:8px;font:400 12px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg);overflow:hidden">
+      <div style="height:36px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:var(--color-surface);border-bottom:1px solid var(--color-neutral-800)">
+        <span style="display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200);font:500 11px/1 var(--font-body)"><span class="ws-pulse" style="width:6px;height:6px;border-radius:50%;background:var(--color-accent-300)"></span>Running</span>
+        <span style="font:500 11px/1 'JetBrains Mono',monospace;color:var(--color-neutral-200)">Step 2/3</span>
+        <span style="font:400 11px/1 'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;color:var(--color-neutral-500)">8.4s</span>
+        <span style="flex:1"></span>
+        <button style="display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:5px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 45%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 10%,transparent);color:oklch(0.84 0.09 25);font:500 11.5px/1 var(--font-body);cursor:pointer"><i class="ph ph-stop-fill" style="font-size:10px;flex:none"></i>Stop</button>
+        <button style="flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:transparent;color:var(--color-neutral-400);cursor:pointer"><i class="ph ph-x" style="font-size:13px;flex:none"></i></button>
+      </div>
+      <div style="padding:8px 12px 10px;display:flex;flex-direction:column;gap:4px">
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px">
+          <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:var(--color-surface);color:var(--color-neutral-300);font:500 10.5px/1 'JetBrains Mono',monospace">navigate</span>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-300)">https://tienda.example.test/item/MLB-491820</span>
+          <span style="flex:none;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,oklch(0.8 0.12 155) 14%,transparent);color:oklch(0.8 0.12 155);font:500 10px/1 'JetBrains Mono',monospace">ok</span>
+          <span class="ws-log-dur" style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">4.7s</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px">
+          <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:var(--color-surface);color:var(--color-neutral-300);font:500 10.5px/1 'JetBrains Mono',monospace">flow</span>
+          <span style="flex:none;font:500 11.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">setup</span>
+          <span style="color:var(--color-neutral-600)">·</span>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-400)">click role=button|Aceptar cookies</span>
+          <span style="flex:none;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,oklch(0.8 0.12 155) 14%,transparent);color:oklch(0.8 0.12 155);font:500 10px/1 'JetBrains Mono',monospace">ok</span>
+          <span class="ws-log-dur" style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">0.3s</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px">
+          <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:var(--color-surface);color:var(--color-neutral-300);font:500 10.5px/1 'JetBrains Mono',monospace">flow</span>
+          <span style="flex:none;font:500 11.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">setup</span>
+          <span style="color:var(--color-neutral-600)">·</span>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-400)">click .promo-modal-close</span>
+          <span style="flex:none;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,var(--color-neutral-500) 16%,transparent);color:var(--color-neutral-400);font:500 10px/1 'JetBrains Mono',monospace">skipped</span>
+          <span class="ws-log-dur" style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">2.0s</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px;background:color-mix(in srgb,var(--color-accent) 6%,var(--color-bg));box-shadow:inset 2px 0 0 var(--color-accent)">
+          <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-accent-800);background:var(--color-accent-900);color:var(--color-accent-200);font:500 10.5px/1 'JetBrains Mono',monospace">flow</span>
+          <span style="flex:none;font:500 11.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">setup</span>
+          <span style="color:var(--color-neutral-600)">·</span>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-200)">click //div[@id='nav-specification']/button[contains(., "Ver más")]</span>
+          <span style="flex:none;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:9px;border:1px solid var(--color-accent-700);background:var(--color-accent-900);color:var(--color-accent-200);font:500 10px/1 'JetBrains Mono',monospace"><span class="ws-pulse" style="width:5px;height:5px;border-radius:50%;background:var(--color-accent-300)"></span>running</span>
+          <span class="ws-log-dur" style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-accent-300)">1.4s</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-place transition: running -> failed -->
+    <div style="width:680px;display:flex;flex-direction:column;background:var(--color-bg);border:1px solid var(--color-neutral-800);border-radius:8px;font:400 12px/1.4 var(--font-body);color:var(--color-text);box-shadow:var(--shadow-lg);overflow:hidden">
+      <div style="padding:5px 12px;background:var(--color-surface);border-bottom:1px solid var(--color-neutral-800);font:500 11px/1 var(--font-body);color:var(--color-neutral-400)">In-place transition · running → failed</div>
+      <div style="padding:8px 12px 10px;display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px">
+          <span style="flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--color-neutral-800);background:var(--color-surface);color:var(--color-neutral-300);font:500 10.5px/1 'JetBrains Mono',monospace">flow</span>
+          <span style="flex:none;font:500 11.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-100)">setup</span>
+          <span style="color:var(--color-neutral-600)">·</span>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11px/1.3 'JetBrains Mono',monospace;color:var(--color-neutral-400)">click //div[@id='nav-specification']/button[contains(., "Ver más")]</span>
+          <span style="flex:none;padding:2px 6px;border-radius:9px;background:color-mix(in srgb,oklch(0.68 0.17 25) 16%,transparent);color:oklch(0.84 0.09 25);font:500 10px/1 'JetBrains Mono',monospace">failed</span>
+          <span class="ws-log-dur" style="flex:none;min-width:36px;text-align:right;font-variant-numeric:tabular-nums;font:400 10.5px/1 'JetBrains Mono',monospace;color:var(--color-neutral-500)">5.0s</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;border:1px solid color-mix(in srgb,oklch(0.68 0.17 25) 45%,transparent);background:color-mix(in srgb,oklch(0.68 0.17 25) 8%,transparent);font-size:11px;color:oklch(0.84 0.09 25)">
+          <i class="ph ph-warning-circle" style="font-size:13px;flex:none"></i>
+          <span>Failed: click timed out after 5.0s on <span style="font-family:'JetBrains Mono',monospace">//div[@id='nav-specification']/button[contains(., "Ver más")]</span></span>
+        </div>
+      </div>
+    </div>
+    <div style="max-width:680px;font-size:12px;line-height:1.5;color:var(--color-neutral-500);text-wrap:pretty">Steps appear immediately in <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">running</span> state and transition in place to <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">ok</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">healed</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">skipped</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">failed</span> / <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">stopped</span> with a fixed-width <span style="font-family:'JetBrains Mono',monospace;color:var(--color-neutral-300)">tabular-nums</span> duration column so status pills never shift horizontally.</div>
   </div>
 
   <div style="display:flex;flex-direction:column;gap:10px">
