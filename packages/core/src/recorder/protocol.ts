@@ -347,6 +347,7 @@ export const DraftStepSchema = z.object({
   window: z._default(z.enum(STEP_WINDOWS), 'same'),
   optional: z.boolean(),
   id: z.optional(z.string()),
+  pickOption: z.optional(z.boolean()),
   disabled: z.optional(z.boolean()),
   generatedBy: z.optional(z.string()),
   label: z.optional(z.string()),
@@ -824,6 +825,7 @@ const StepPatchSchema = z.object({
   submit: z.optional(z.enum(AGENT_SUBMIT)),
   window: z.optional(z.enum(STEP_WINDOWS)),
   optional: z.optional(z.boolean()),
+  pickOption: z.optional(z.boolean()),
   disabled: z.optional(z.boolean()),
   label: z.optional(z.nullable(z.string())),
 });
@@ -835,6 +837,7 @@ const NewStepSchema = z.object({
   until: z.optional(z.enum(STEP_UNTILS)),
   goal: z.optional(z.string()),
   optional: z.optional(z.boolean()),
+  pickOption: z.optional(z.boolean()),
   /**
    * A fill whose value goes into a variable: named from `name` (made unique),
    * holding `value`, and the step's value becomes `{name}`. A later fill of

@@ -3359,6 +3359,7 @@ export class RecorderController {
         ...(goal !== undefined ? { goal } : {}),
         window: this.ownerIsPopup() ? 'popup' : 'same',
         ...(step.optional !== undefined ? { optional: step.optional } : {}),
+        ...(step.pickOption ? { pickOption: true } : {}),
         count: target?.selectors[0]?.count ?? null,
       },
     });

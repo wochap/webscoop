@@ -695,6 +695,12 @@ function StepEditor({
           <ValueField step={step} at={at} vars={vars} />
         </EditLine>
       )}
+      {step.kind === 'fill' && (
+        <EditLine label="pick option">
+          <Toggle on={Boolean(step.pickOption)} onChange={(pickOption) => update({ pickOption })} label="Pick option" testId="step-pick-option" />
+          <span className="ws-meta">click matching dropdown option after typing</span>
+        </EditLine>
+      )}
       <EditLine label="window" hint={step.kind === 'agent' ? AGENT_HINTS.window : undefined}>
         <Segmented label="Window" testId="step-window" value={step.window} onChange={(window) => update({ window })} options={[{ value: 'same', label: 'same' }, { value: 'popup', label: 'popup' }]} />
         <span className="ws-meta">{step.window === 'popup' ? 'the newest popup opened by an earlier step' : 'where the flow started'}</span>

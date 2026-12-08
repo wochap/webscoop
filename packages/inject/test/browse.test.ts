@@ -123,12 +123,21 @@ describe('browse observer on form inputs', () => {
     expect(summary()).toEqual(['fill:terms=true', 'fill:news=true', 'fill:pro=true', 'fill:terms=false']);
   });
 
-  it('records a combobox option choice as one fill of the combobox, with no click on the option', () => {
+  it('records a combobox option choice as one fill with pickOption: true, with no click on the option', () => {
     const input = $('#city') as HTMLInputElement;
     type(input, 'Li');
     input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     $('#lima').click();
     expect(summary()).toEqual(['fill:city=Lima']);
+    expect(actions[0]).toMatchObject({ kind: 'fill', value: 'Lima', pickOption: true });
+  });
+
+  it('records free-text typing into a combobox without clicking an option as a plain type followed by the next click', () => {
+    const input = $('#city') as HTMLInputElement;
+    type(input, 'mouse');
+    $('#elsewhere').click();
+    expect(summary()).toEqual(['type:city=mouse', 'click:elsewhere']);
+    expect('pickOption' in actions[0]!).toBe(false);
   });
 
   it('records typing into OTP boxes as one fill on the first box', () => {

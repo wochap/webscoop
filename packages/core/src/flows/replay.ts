@@ -422,7 +422,7 @@ export async function runFlow(recipe: Recipe, flow: Flow, origin: Session, ctx: 
         await act(session, recipe, step, found.ref, ctx.vars, fillOpts);
       } catch (error) {
         if (error instanceof RunFailure) throw error;
-        if (error instanceof FillUnresolvedError) fail(`found no element: ${error.message}`, { ...found, heal: { kind: 'unresolved' }, candidate: null });
+        if (error instanceof FillUnresolvedError) fail(error.message, { ...found, heal: { kind: 'unresolved' }, candidate: null });
         fail(`could not run: ${error instanceof Error ? error.message : String(error)}`, found);
       }
       if (step.kind !== 'wait' && !session.isClosed()) {
@@ -689,7 +689,7 @@ async function locate(session: Session, recipe: Recipe, flow: string, step: Step
  * the step acts, and the timeout for a combobox option.
  */
 async function fillOptions(recipe: Recipe, step: Step, ctx: FlowContext, stepTimeout: number): Promise<FillOptions> {
-  const opts: FillOptions = { timeoutMs: stepTimeout };
+  const opts: FillOptions = { timeoutMs: stepTimeout, ...(step.pickOption ? { pickOption: true } : {}) };
   const raw = step.value ?? '';
   const whole = /^\{\+?([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(raw.trim());
   const variable = whole ? recipe.vars.find((v) => v.name === whole[1] && v.type === 'path') : undefined;

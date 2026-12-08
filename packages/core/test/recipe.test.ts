@@ -1131,5 +1131,33 @@ describe('recipeJsonSchema', () => {
     const serialized = JSON.stringify(schema);
     expect(serialized).toContain('"disabled"');
     expect(serialized).toContain('"generatedBy"');
+    expect(serialized).toContain('"pickOption"');
+  });
+});
+
+describe('fill pickOption', () => {
+  const target = { selectors: [{ strategy: 'css' as const, value: '#city', stability: 'stable' as const }] };
+  const withFlow = (steps: unknown[]) =>
+    ({
+      ...base(),
+      flows: [{ name: 'setup', steps }],
+      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+    }) as RecipeInput;
+
+  it('accepts pickOption on fill steps and preserves true on save while omitting false', () => {
+    const withTrue = loadRecipe(withFlow([{ kind: 'fill', target, value: 'Lima', pickOption: true }]));
+    expect(withTrue.flows[0]!.steps[0]!.pickOption).toBe(true);
+    expect(JSON.parse(saveRecipe(withTrue)).flows[0].steps[0]).toHaveProperty('pickOption', true);
+
+    const withFalse = loadRecipe(withFlow([{ kind: 'fill', target, value: 'Lima', pickOption: false }]));
+    expect(JSON.parse(saveRecipe(withFalse)).flows[0].steps[0]).not.toHaveProperty('pickOption');
+  });
+
+  it('rejects pickOption on non-fill steps naming the step and pickOption', () => {
+    const errors = errorsOf(withFlow([{ kind: 'click', target, pickOption: true }]));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.path).toBe('$.flows[0].steps[0].pickOption');
+    expect(errors[0]!.message).toContain('pickOption');
+    expect(errors[0]!.message).toContain('setup');
   });
 });

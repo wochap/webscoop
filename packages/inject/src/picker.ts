@@ -224,7 +224,7 @@ export type ObservedAction =
    * chosen; OTP boxes typed; or files chosen (with a path variable, and
    * `replacesClick` when a click on `el` opened the chooser).
    */
-  | { kind: 'fill'; el: Element; value: string; variable?: { name: string; type: 'path' }; replacesClick?: boolean };
+  | { kind: 'fill'; el: Element; value: string; variable?: { name: string; type: 'path' }; replacesClick?: boolean; pickOption?: boolean };
 
 /** How long after a click a file chooser's choice still counts as opened by that click. */
 const CHOOSER_WINDOW_MS = 120_000;
@@ -335,7 +335,7 @@ export class BrowseObserver {
     if (el.getAttribute('role') === 'option' && this.pending?.wait === 'combobox') {
       const combobox = this.pending.el;
       this.pending = null;
-      this.hooks.onAction({ kind: 'fill', el: combobox, value: collapse(el.textContent ?? '') });
+      this.hooks.onAction({ kind: 'fill', el: combobox, value: collapse(el.textContent ?? ''), pickOption: true });
       return;
     }
     // A label's click reaches its control as a click of its own.

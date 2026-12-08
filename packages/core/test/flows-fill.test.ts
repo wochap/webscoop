@@ -34,6 +34,7 @@ const form = () =>
       h('input', { type: 'radio', id: 'plan' }),
       h('select', { id: 'tags', multiple: '' }, h('option', { value: 'a' }, 'Alpha'), h('option', { value: 'b' }, 'Beta'), h('option', { value: 'c' }, 'Gamma')),
       h('input', { role: 'combobox', id: 'city' }),
+      h('div', { role: 'combobox', id: 'city-trigger' }, 'Choose city'),
       h('ul', { role: 'listbox' }, h('li', { role: 'option' }, 'Lima'), h('li', { role: 'option' }, 'Cusco')),
       h('div', {}, ...Array.from({ length: 6 }, (_, i) => h('input', { maxlength: '1', id: `otp${i}` }))),
       h('input', { type: 'file', id: 'video', multiple: '' }),
@@ -70,12 +71,26 @@ describe('fill by element kind', () => {
     expect(selected).toHaveLength(2);
   });
 
-  it('types into a combobox and clicks the option, or fails when none shows', async () => {
+  it('types plain text into an editable combobox by default without clicking any option', async () => {
     const { browser, session } = await open({ dom: form() });
-    await replay(session, withSteps([{ kind: 'fill', target: target('#city'), value: 'Lima' }]));
+    await replay(session, withSteps([{ kind: 'fill', target: target('#city'), value: 'LiFePO4 12.8V 100Ah' }]));
+    expect(browser.clicks).toEqual([]);
+    expect(await session.read((await session.resolve(css('#city')))[0]!, { attr: 'value', mode: 'text' })).toBe('LiFePO4 12.8V 100Ah');
+  });
+
+  it('clicks the matching option on an editable combobox when pickOption is true, and reports missing option without claiming target was not found', async () => {
+    const { browser, session } = await open({ dom: form() });
+    await replay(session, withSteps([{ kind: 'fill', target: target('#city'), value: 'Lima', pickOption: true }]));
     expect(browser.clicks).toEqual(['option Lima']);
-    const missing = replay(session, withSteps([{ kind: 'fill', target: target('#city'), value: 'Quito' }]));
-    await expect(missing).rejects.toThrow(/found no element: .*no option "Quito"/);
+    const missing = replay(session, withSteps([{ kind: 'fill', target: target('#city'), value: 'Quito', pickOption: true }]));
+    await expect(missing).rejects.toThrow(/showed no option "Quito"/);
+    await expect(missing).rejects.not.toThrow(/found no element/);
+  });
+
+  it('always clicks the matching option on a non-editable combobox', async () => {
+    const { browser, session } = await open({ dom: form() });
+    await replay(session, withSteps([{ kind: 'fill', target: target('#city-trigger'), value: 'Lima' }]));
+    expect(browser.clicks).toEqual(['option Lima']);
   });
 
   it('spreads an OTP value over the boxes', async () => {
@@ -100,7 +115,8 @@ describe('fill by element kind', () => {
     await replay(session, withSteps([{ kind: 'fill', target: target('#pick'), value: '{video}' }], vars), { video: '/tmp/a.txt' });
     expect(browser.actions.at(-1)).toMatchObject({ kind: 'files', value: '/tmp/a.txt' });
     const none = replay(session, withSteps([{ kind: 'fill', target: target('#plain'), value: '{video}' }], vars), { video: '/tmp/a.txt' });
-    await expect(none).rejects.toThrow(/found no element: .*opened no file chooser/);
+    await expect(none).rejects.toThrow(/opened no file chooser/);
+    await expect(none).rejects.not.toThrow(/found no element/);
   });
 
   it('fails before acting when a path does not name a readable file, naming the variable and the path', async () => {

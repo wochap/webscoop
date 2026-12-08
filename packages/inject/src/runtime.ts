@@ -491,6 +491,7 @@ export class Runtime implements Actions {
         ...('value' in action && !(action.kind === 'fill' && action.variable) ? { value: action.value } : {}),
         ...(variable ? { variable } : {}),
         ...(action.kind === 'fill' && action.replacesClick ? { replacesClick: true } : {}),
+        ...(action.kind === 'fill' && action.pickOption ? { pickOption: true } : {}),
       },
       selection: { ...selection, candidates, ...this.frameOf(action.el) },
     });

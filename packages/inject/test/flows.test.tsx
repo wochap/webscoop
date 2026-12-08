@@ -111,8 +111,15 @@ describe('flows section', () => {
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { window: 'popup' } });
     fireEvent.click(p.q('step-optional')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { optional: true } });
+    fireEvent.click(p.q('step-pick-option')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { pickOption: true } });
     fireEvent.click(p.q('step-target-edit-repick')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'step', flow: 0, index: 0 }, mode: 'pick' });
+
+    const pOn = renderPanel(baseState(withFlows([setup([step('fill', { value: 'Lima', pickOption: true })])])));
+    fireEvent.click(pOn.q('step-edit-toggle')!);
+    fireEvent.click(pOn.q('step-pick-option')!);
+    expect(pOn.sent.at(-1)).toEqual({ kind: 'draft.updateStep', flow: 0, index: 0, patch: { pickOption: false } });
   });
 
   it('shows download steps like click steps, with the file name as the editable value', () => {

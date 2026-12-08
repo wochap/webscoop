@@ -571,7 +571,7 @@ export class PlaywrightSession implements InteractiveSession {
       case 'select':
         return this.selectOptions(locator, ref.description, value);
       case 'combobox':
-        return this.fillCombobox(ref, value, opts.timeoutMs ?? 30_000);
+        return this.fillCombobox(ref, value, opts);
       case 'otp':
         if ([...value].length > 1) return this.typeKeys(locator, value);
         return this.fillText(locator, value);
@@ -620,10 +620,12 @@ export class PlaywrightSession implements InteractiveSession {
     await locator.selectOption(found.values.map((v) => ({ value: v })));
   }
 
-  /** Type into a combobox, then click the visible option whose accessible name is the value. */
-  private async fillCombobox(ref: ElementRef, value: string, timeoutMs: number): Promise<void> {
+  /** Type into a combobox; click the matching visible option when `pickOption` is set or the combobox is non-editable. */
+  private async fillCombobox(ref: ElementRef, value: string, opts: FillOptions): Promise<void> {
+    const timeoutMs = opts.timeoutMs ?? 30_000;
     const locator = (ref as PwRef).locator.first();
     const editable = await locator.evaluate((el) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable);
+    if (editable && !opts.pickOption) return this.fillText(locator, value);
     if (editable) await this.fillText(locator, value);
     else {
       await this.click(ref);
@@ -632,7 +634,7 @@ export class PlaywrightSession implements InteractiveSession {
     const handle = await locator.elementHandle();
     const frame = (await handle?.ownerFrame()) ?? this.page.mainFrame();
     await handle?.dispose();
-    const option = frame.getByRole('option', { name: value, exact: true }).filter({ visible: true }).first();
+    const option = frame.getByRole('option', { name: value.trim(), exact: true }).filter({ visible: true }).first();
     try {
       await option.waitFor({ state: 'visible', timeout: timeoutMs });
     } catch {

@@ -351,6 +351,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
         ...(s.window === 'popup' ? { window: s.window } : {}),
         ...(s.optional ? { optional: true } : {}),
         ...(s.id ? { id: s.id } : {}),
+        ...(s.kind === 'fill' && s.pickOption ? { pickOption: true } : {}),
         ...(s.disabled ? { disabled: true } : {}),
         ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
         ...(s.label ? { label: s.label } : {}),
@@ -506,6 +507,7 @@ export function draftFromRecipe(
       window: s.window,
       optional: s.optional,
       ...(s.id ? { id: s.id } : {}),
+      ...(s.pickOption ? { pickOption: true } : {}),
       disabled: s.disabled,
       ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
       ...(s.label ? { label: s.label } : {}),
@@ -709,6 +711,7 @@ export interface NewDraftStep {
   label?: string;
   window?: DraftStep['window'];
   optional?: boolean;
+  pickOption?: boolean;
   count?: number | null;
 }
 
@@ -829,6 +832,10 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   if (patch.kind !== undefined) next.kind = patch.kind;
   if (patch.window !== undefined) next.window = patch.window;
   if (patch.optional !== undefined) next.optional = patch.optional;
+  if (patch.pickOption !== undefined) {
+    if (patch.pickOption) next.pickOption = true;
+    else delete next.pickOption;
+  }
   if (patch.disabled !== undefined) next.disabled = patch.disabled;
   if (patch.until === null) delete next.until;
   else if (patch.until !== undefined) next.until = patch.until;
@@ -853,6 +860,7 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   else if (patch.label !== undefined) next.label = patch.label;
 
   if (kindChanged) {
+    if (next.kind !== 'fill') delete next.pickOption;
     if (next.kind !== 'agent') {
       delete next.goal;
       delete next.llm;
@@ -1341,6 +1349,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         ...(s.label !== undefined ? { label: s.label } : {}),
         window: s.window ?? 'same',
         optional: s.optional ?? false,
+        ...(s.pickOption ? { pickOption: true } : {}),
         disabled: false,
         count: s.count ?? null,
       };
@@ -1363,7 +1372,8 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         last.window === step.window;
       let steps: DraftStep[];
       if (replaces) {
-        steps = [...flow.steps.slice(0, -1), { ...last, value: step.value ?? '' }];
+        const { pickOption: _prev, ...restLast } = last;
+        steps = [...flow.steps.slice(0, -1), { ...restLast, value: step.value ?? '', ...(step.pickOption ? { pickOption: true } : {}) }];
       } else if (action.insertAt !== undefined) {
         const pos = Math.max(0, Math.min(action.insertAt, flow.steps.length));
         steps = [...flow.steps.slice(0, pos), step, ...flow.steps.slice(pos)];

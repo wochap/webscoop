@@ -50,7 +50,7 @@ describe.skipIf(!hasDisplay).each([false, true])('fill by element kind on the fo
     await fill('#switch', 'true');
     await fill('#date', '1815-12-10');
     await fill('#controlled', 'Ada');
-    await fill('#combobox', 'Lima', { timeoutMs: 5000 });
+    await fill('#combobox', 'Lima', { timeoutMs: 5000, pickOption: true });
     await fill('#otp-0', '482913');
     await fill('#notes', 'some notes');
     await fill('#shadow', 'in the shadow');
@@ -96,9 +96,45 @@ describe.skipIf(!hasDisplay).each([false, true])('fill by element kind on the fo
     });
   });
 
+  it('types plain text into an editable combobox by default without requiring a matching option', async () => {
+    await session.goto(`${playground.url}/forms`, { timeoutMs: 10_000 });
+    await fill('#combobox', 'LiFePO4 12.8V 100Ah', { timeoutMs: 500 });
+    const page = (session as unknown as { page: import('playwright').Page }).page;
+    expect(await page.inputValue('#combobox')).toBe('LiFePO4 12.8V 100Ah');
+  });
+
+  it('always clicks the matching option on a non-editable combobox', async () => {
+    await session.goto(`${playground.url}/forms`, { timeoutMs: 10_000 });
+    const page = (session as unknown as { page: import('playwright').Page }).page;
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.id = 'custom-combo';
+      box.setAttribute('role', 'combobox');
+      box.tabIndex = 0;
+      box.textContent = 'Choose';
+      const list = document.createElement('ul');
+      list.setAttribute('role', 'listbox');
+      list.hidden = true;
+      const opt = document.createElement('li');
+      opt.setAttribute('role', 'option');
+      opt.textContent = 'Cusco';
+      opt.addEventListener('click', () => {
+        box.textContent = 'Cusco';
+        list.hidden = true;
+      });
+      list.appendChild(opt);
+      box.addEventListener('click', () => {
+        list.hidden = false;
+      });
+      document.body.append(box, list);
+    });
+    await fill('#custom-combo', 'Cusco', { timeoutMs: 2000 });
+    expect(await page.textContent('#custom-combo')).toBe('Cusco');
+  });
+
   it('counts a missing combobox option or file chooser as an unresolved target, and rejects a radio set to false', async () => {
     await session.goto(`${playground.url}/forms`, { timeoutMs: 10_000 });
-    await expect(fill('#combobox', 'Quito', { timeoutMs: 500 })).rejects.toBeInstanceOf(FillUnresolvedError);
+    await expect(fill('#combobox', 'Quito', { timeoutMs: 500, pickOption: true })).rejects.toBeInstanceOf(FillUnresolvedError);
     await expect(fill('#switch', '', { files: [files.a] })).rejects.toBeInstanceOf(FillUnresolvedError);
     await expect(fill('#radio-free', 'false')).rejects.toThrow(/radio cannot be set to false/);
   });

@@ -66,10 +66,10 @@ function savedField(field: RecipeField): Partial<RecipeField> {
   };
 }
 
-/** A step as written: `disabled` is left out when false. */
+/** A step as written: `disabled` and `pickOption` are left out when false. */
 function savedStep(step: Step): Partial<Step> {
-  const { disabled, ...rest } = step;
-  return { ...rest, ...(disabled ? { disabled } : {}) };
+  const { disabled, pickOption, ...rest } = step;
+  return { ...rest, ...(disabled ? { disabled } : {}), ...(pickOption ? { pickOption } : {}) };
 }
 
 function savedFlow(flow: Flow) {

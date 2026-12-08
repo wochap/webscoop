@@ -460,12 +460,18 @@ export class FakeSession implements Session {
       case 'select':
         return this.selectOption(ref, value);
       case 'combobox': {
+        const editable =
+          node.el.tag === 'input' ||
+          node.el.tag === 'textarea' ||
+          ['', 'true', 'plaintext-only'].includes(node.el.attrs.contenteditable ?? 'false');
+        if (editable && !opts.pickOption) break;
         node.el.attrs.value = value;
         this.react('fill', node, value);
-        const option = this.tree ? findNode(this.tree.root, (n) => roleOf(n) === 'option' && normalize(accessibleName(n)) === value) : null;
+        const wanted = value.trim();
+        const option = this.tree ? findNode(this.tree.root, (n) => roleOf(n) === 'option' && normalize(accessibleName(n)) === wanted) : null;
         if (!option) throw new FillUnresolvedError(`${ref.description} showed no option ${JSON.stringify(value)} within ${opts.timeoutMs ?? 30_000} ms`);
         this.browser.actions.push({ kind: 'fill', target: ref.description, value });
-        return this.click(new FakeRef(option, `option ${value}`));
+        return this.click(new FakeRef(option, `option ${wanted}`));
       }
       case 'otp': {
         const chars = [...value];

@@ -441,6 +441,8 @@ export interface FillOptions {
   files?: readonly string[];
   /** Longest wait for a combobox option to show. Default 30000. */
   timeoutMs?: number;
+  /** When true on an editable combobox, click the matching visible `role="option"` after typing. */
+  pickOption?: boolean;
 }
 
 /** Longest wait for the file chooser a clicked element opens. */

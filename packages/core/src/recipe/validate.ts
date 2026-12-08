@@ -288,6 +288,9 @@ function flowErrors(
           seenIds.set(step.id, index);
         }
       }
+      if (kind !== 'fill' && step.pickOption !== undefined) {
+        errors.push({ path: at('pickOption'), message: `${what} sets pickOption, which only fill steps take` });
+      }
       if (kind === 'agent' && step.generatedBy !== undefined) {
         errors.push({ path: at('generatedBy'), message: `${what} sets generatedBy, which agent steps cannot have` });
       }
