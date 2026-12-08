@@ -364,7 +364,7 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
         <Icon name="dots-three" size={14} />
       </button>
       {open && (
-        <div className="ws-menu" role="menu" style={{ right: 0, top: 24 }} data-ws="table-menu-list">
+        <div className="ws-menu ws-table-menu" role="menu" style={{ right: 0, top: 26 }} data-ws="table-menu-list">
           {table.fields.length > 0 && (
             <div className="ws-menu-note" role="note" data-ws="table-menu-locked">
               <Icon name="lock-simple" size={11} />
