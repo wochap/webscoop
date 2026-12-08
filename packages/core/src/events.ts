@@ -2,7 +2,7 @@ import type { AgentEnd, AgentTurn } from './agent/loop';
 import type { HealOutcome } from './healing/types';
 import type { StopReason } from './pagination/types';
 import type { StepReport } from './flows/replay';
-import type { Fingerprint, FieldType, GuardKind, PaginationKind, SelectorCandidate } from './recipe/schema';
+import type { Fingerprint, FieldType, GuardKind, PaginationKind, SelectorCandidate, StepKind } from './recipe/schema';
 
 export type FieldStatus = 'ok' | 'healed' | 'partial' | 'missing';
 
@@ -222,6 +222,8 @@ export interface RunEvents {
   'guard.raised': { kind: GuardKind; page: number; url: string; reason: string };
   'guard.cleared': { kind: GuardKind; page: number; url: string; waitedMs: number };
   'guard.timeout': { kind: GuardKind; page: number; url: string; waitedMs: number };
+  /** A step started running; `flow` names its flow. */
+  'step.started': { page: number; flow: string; index: number; kind: StepKind; label?: string; goal?: string; maxTurns?: number; summary: string };
   /** A step ran; `step.outcome` is `ok` or `healed`; `step.flow` names its flow. */
   'step.replayed': { page: number; step: StepReport };
   /** An optional step found no target (or could not run) and was left out. */
@@ -279,6 +281,7 @@ export const RUN_EVENT_NAMES: readonly RunEventName[] = [
   'guard.timeout',
   'flow.started',
   'flow.done',
+  'step.started',
   'step.replayed',
   'step.skipped',
   'agent.action',

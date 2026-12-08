@@ -72,6 +72,67 @@ describe('Unified bottom drawer (Sections P1–P4)', () => {
     expect(view.sent).toContainEqual({ kind: 'run.stop' });
   });
 
+  it('P2b: highlights an in-flight flow step with pulsing running pill and live duration, then flips in place on failure', () => {
+    const runningProgress: RunProgress = {
+      id: '1b',
+      kind: 'full',
+      status: 'running',
+      startedAt: Date.now() - 8400,
+      stepIndex: 3,
+      entries: [
+        { kind: 'navigate', url: 'https://tienda.example.test/item/MLB-491820', status: 'ok', durationMs: 4700 },
+        { kind: 'flow-step', flow: 'setup', index: 0, stepKind: 'click', summary: 'click .promo-close', status: 'skipped', durationMs: 2000 },
+        {
+          kind: 'flow-step',
+          flow: 'setup',
+          index: 1,
+          stepKind: 'click',
+          summary: 'click //div[@id="nav-specification"]/button',
+          status: 'running',
+          startedAt: Date.now() - 1400,
+        },
+      ],
+    };
+    const view = renderPanel(baseState(), { drawerOpen: true, testLoading: true, runProgress: runningProgress });
+    const flowRows = view.container.querySelectorAll('[data-ws="results-log-entry-flow"]');
+    expect(flowRows).toHaveLength(2);
+    expect(flowRows[0]!.classList.contains('ws-log-row-running')).toBe(false);
+    expect(flowRows[0]!.querySelector('[data-ws="results-log-pill-skipped"]')?.classList.contains('ws-log-pill-muted')).toBe(true);
+    expect(flowRows[0]!.querySelector('.ws-log-dur')!.textContent).toBe('2.0s');
+
+    const activeRow = flowRows[1]!;
+    expect(activeRow.classList.contains('ws-log-row-running')).toBe(true);
+    expect(activeRow.querySelector('[data-ws="results-log-pill-running"] .ws-pulse')).not.toBeNull();
+    expect(activeRow.querySelector('.ws-log-dur')!.textContent).toMatch(/^\d+\.\ds$/);
+
+    const failedProgress: RunProgress = {
+      ...runningProgress,
+      status: 'failed',
+      durationMs: 11700,
+      error: 'click timed out after 5.0s',
+      entries: [
+        runningProgress.entries[0]!,
+        runningProgress.entries[1]!,
+        {
+          kind: 'flow-step',
+          flow: 'setup',
+          index: 1,
+          stepKind: 'click',
+          summary: 'click //div[@id="nav-specification"]/button',
+          status: 'failed',
+          durationMs: 5000,
+          error: 'click timed out after 5.0s',
+        },
+      ],
+    };
+    const failedView = renderPanel(baseState(), { drawerOpen: true, testLoading: false, runProgress: failedProgress });
+    const failedRow = failedView.container.querySelectorAll('[data-ws="results-log-entry-flow"]')[1]!;
+    expect(failedRow.classList.contains('ws-log-row-running')).toBe(false);
+    expect(failedRow.querySelector('[data-ws="results-log-pill-failed"]')?.classList.contains('ws-log-pill-danger')).toBe(true);
+    expect(failedRow.querySelector('.ws-log-dur')!.textContent).toBe('5.0s');
+    expect(failedView.container.querySelector('[data-ws="results-log-banner-failed"]')!.textContent).toContain('click timed out after 5.0s');
+  });
+
   it('P3: renders agent replay Done, Stopped, and Failed outcome banners', () => {
     const baseAgent: RunProgress = {
       id: '2',

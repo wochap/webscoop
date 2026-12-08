@@ -189,43 +189,66 @@ function TurnRow({ turn }: { turn: RunAgentTurn }) {
 }
 
 function EntryStatusPill({ status }: { status: 'running' | 'ok' | 'healed' | 'skipped' | 'failed' | 'stopped' }) {
-  const tone = status === 'ok' || status === 'healed' ? 'ok' : status === 'failed' ? 'danger' : status === 'stopped' || status === 'skipped' ? 'warn' : 'accent';
-  return <span className={`ws-log-pill ws-log-pill-${tone}`}>{status}</span>;
+  const tone =
+    status === 'ok' || status === 'healed'
+      ? 'ok'
+      : status === 'failed'
+        ? 'danger'
+        : status === 'stopped'
+          ? 'warn'
+          : status === 'skipped'
+            ? 'muted'
+            : 'accent';
+  return (
+    <span className={`ws-log-pill ws-log-pill-${tone}`} data-ws={`results-log-pill-${status}`}>
+      {status === 'running' && <span className="ws-pulse ws-log-pill-dot" aria-hidden="true" />}
+      {status}
+    </span>
+  );
+}
+
+function EntryDuration({ startedAt, running, durationMs }: { startedAt?: number; running: boolean; durationMs?: number }) {
+  const elapsed = useElapsedMs(startedAt, running, durationMs);
+  const show = durationMs !== undefined || (running && startedAt !== undefined);
+  return <span className="ws-log-dur">{show ? formatSeconds(elapsed) : ''}</span>;
 }
 
 function LogEntryView({ entry, kind, running }: { entry: RunLogEntry; kind: RunProgress['kind']; running: boolean }) {
   if (entry.kind === 'navigate') {
+    const isRunning = entry.status === 'running' && running;
     return (
-      <div className="ws-log-row" data-ws="results-log-entry-navigate">
+      <div className={`ws-log-row${isRunning ? ' ws-log-row-running' : ''}`} data-ws="results-log-entry-navigate">
         <span className="ws-log-kind">navigate</span>
         <span className="ws-log-mono ws-ellipsis">{entry.url}</span>
         <EntryStatusPill status={entry.status} />
-        {entry.durationMs !== undefined && <span className="ws-log-dur">{formatSeconds(entry.durationMs)}</span>}
+        <EntryDuration startedAt={entry.startedAt} running={isRunning} durationMs={entry.durationMs} />
       </div>
     );
   }
   if (entry.kind === 'page') {
+    const isRunning = entry.status === 'running' && running;
     const parts = [`page ${entry.page}`];
     if (entry.paginationKind && entry.paginationKind !== 'none') parts.push(entry.paginationKind);
     if (entry.rows !== undefined) parts.push(`${entry.rows} row${entry.rows === 1 ? '' : 's'}`);
     return (
-      <div className="ws-log-row" data-ws="results-log-entry-page">
+      <div className={`ws-log-row${isRunning ? ' ws-log-row-running' : ''}`} data-ws="results-log-entry-page">
         <span className="ws-log-kind">page</span>
         <span className="ws-log-mono ws-ellipsis">{parts.join(' · ')}</span>
         <EntryStatusPill status={entry.status} />
-        {entry.durationMs !== undefined && <span className="ws-log-dur">{formatSeconds(entry.durationMs)}</span>}
+        <EntryDuration startedAt={entry.startedAt} running={isRunning} durationMs={entry.durationMs} />
       </div>
     );
   }
   if (entry.kind === 'flow-step') {
+    const isRunning = entry.status === 'running' && running;
     return (
-      <div className="ws-log-row" data-ws="results-log-entry-flow">
+      <div className={`ws-log-row${isRunning ? ' ws-log-row-running' : ''}`} data-ws="results-log-entry-flow">
         <span className="ws-log-kind">flow</span>
         <span className="ws-log-flow">{entry.flow}</span>
         <span className="ws-log-sep">·</span>
         <span className="ws-log-mono ws-ellipsis">{entry.summary || entry.stepKind}</span>
         <EntryStatusPill status={entry.status} />
-        {entry.durationMs !== undefined && <span className="ws-log-dur">{formatSeconds(entry.durationMs)}</span>}
+        <EntryDuration startedAt={entry.startedAt} running={isRunning} durationMs={entry.durationMs} />
       </div>
     );
   }

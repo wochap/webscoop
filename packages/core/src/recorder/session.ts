@@ -3949,7 +3949,7 @@ export class RecorderController {
       status: 'running',
       startedAt,
       stepIndex: 1,
-      entries: [{ kind: 'navigate', url: startUrl, status: 'running' }],
+      entries: [{ kind: 'navigate', url: startUrl, status: 'running', startedAt: navStarted }],
     };
     this.pushRunProgress(progress);
 
@@ -3990,7 +3990,7 @@ export class RecorderController {
       phaseStartedAt = Date.now();
       progress = {
         ...progress,
-        entries: [...progress.entries, { kind: 'page', page: e.page, paginationKind: e.kind, status: 'running' }],
+        entries: [...progress.entries, { kind: 'page', page: e.page, paginationKind: e.kind, status: 'running', startedAt: phaseStartedAt }],
       };
       this.pushRunProgress(progress);
     });
@@ -4005,6 +4005,36 @@ export class RecorderController {
           break;
         }
       }
+    });
+    runEmitter.on('step.started', (e) => {
+      const stepStartedAt = Date.now();
+      stepCounter++;
+      const entry: RunLogEntry =
+        e.kind === 'agent'
+          ? {
+              kind: 'agent-step',
+              flow: e.flow,
+              index: e.index,
+              ...(e.label ? { label: e.label } : {}),
+              goal: e.goal ?? stepDefOf(e.flow, e.index)?.goal ?? '',
+              maxTurns: e.maxTurns ?? stepDefOf(e.flow, e.index)?.maxTurns ?? DEFAULT_MAX_TURNS,
+              turns: [],
+              active: true,
+              status: 'running',
+              startedAt: stepStartedAt,
+            }
+          : {
+              kind: 'flow-step',
+              flow: e.flow,
+              index: e.index,
+              stepKind: e.kind,
+              ...(e.label ? { label: e.label } : {}),
+              summary: stepSummaryOf(e.flow, e.index, e.kind, e.label),
+              status: 'running',
+              startedAt: stepStartedAt,
+            };
+      progress = { ...progress, stepIndex: stepCounter, entries: [...progress.entries, entry] };
+      this.pushRunProgress(progress);
     });
     runEmitter.on('agent.action', (e) => {
       const entries = [...progress.entries];
@@ -4042,7 +4072,13 @@ export class RecorderController {
       for (let i = entries.length - 1; i >= 0; i--) {
         const entry = entries[i]!;
         if (entry.kind === 'agent-step' && entry.flow === e.flow && entry.index === e.index) {
-          entries[i] = { ...entry, active: false, end: e.end, status: e.end === 'done' ? 'ok' : 'failed' };
+          entries[i] = {
+            ...entry,
+            active: false,
+            end: e.end,
+            status: e.end === 'done' ? 'ok' : 'failed',
+            ...(entry.startedAt !== undefined ? { durationMs: Math.max(0, Date.now() - entry.startedAt) } : {}),
+          };
           progress = { ...progress, entries };
           this.pushRunProgress(progress);
           break;
@@ -4050,6 +4086,7 @@ export class RecorderController {
       }
     });
     const recordStep = (step: StepReport) => {
+      const now = Date.now();
       if (step.kind === 'agent') {
         const entries = [...progress.entries];
         let found = false;
@@ -4060,6 +4097,7 @@ export class RecorderController {
               ...entry,
               active: false,
               status: step.outcome === 'failed' ? 'failed' : 'ok',
+              ...(entry.durationMs === undefined && entry.startedAt !== undefined ? { durationMs: Math.max(0, now - entry.startedAt) } : {}),
               ...(step.agent?.end ? { end: step.agent.end } : {}),
               ...(step.outcome === 'failed' && step.notes?.length ? { error: step.notes.join('; ') } : {}),
             };
@@ -4080,6 +4118,7 @@ export class RecorderController {
             turns: [],
             active: false,
             status: step.outcome === 'failed' ? 'failed' : 'ok',
+            durationMs: 0,
             ...(step.agent?.end ? { end: step.agent.end } : {}),
             ...(step.outcome === 'failed' && step.notes?.length ? { error: step.notes.join('; ') } : {}),
           });
@@ -4088,18 +4127,36 @@ export class RecorderController {
         this.pushRunProgress(progress);
         return;
       }
-      stepCounter++;
-      const entry: RunLogEntry = {
-        kind: 'flow-step',
-        flow: step.flow,
-        index: step.index,
-        stepKind: step.kind,
-        ...(step.label ? { label: step.label } : {}),
-        summary: stepSummaryOf(step.flow, step.index, step.kind, step.label),
-        status: step.outcome,
-        ...(step.outcome === 'failed' && step.notes?.length ? { error: step.notes.join('; ') } : {}),
-      };
-      progress = { ...progress, stepIndex: stepCounter, entries: [...progress.entries, entry] };
+      const entries = [...progress.entries];
+      let updated = false;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i]!;
+        if (entry.kind === 'flow-step' && entry.flow === step.flow && entry.index === step.index && entry.status === 'running') {
+          entries[i] = {
+            ...entry,
+            status: step.outcome,
+            durationMs: entry.startedAt !== undefined ? Math.max(0, now - entry.startedAt) : 0,
+            ...(step.outcome === 'failed' && step.notes?.length ? { error: step.notes.join('; ') } : {}),
+          };
+          updated = true;
+          break;
+        }
+      }
+      if (!updated) {
+        stepCounter++;
+        entries.push({
+          kind: 'flow-step',
+          flow: step.flow,
+          index: step.index,
+          stepKind: step.kind,
+          ...(step.label ? { label: step.label } : {}),
+          summary: stepSummaryOf(step.flow, step.index, step.kind, step.label),
+          status: step.outcome,
+          durationMs: 0,
+          ...(step.outcome === 'failed' && step.notes?.length ? { error: step.notes.join('; ') } : {}),
+        });
+      }
+      progress = { ...progress, stepIndex: stepCounter, entries };
       this.pushRunProgress(progress);
     };
     runEmitter.on('step.replayed', (e) => recordStep(e.step));
@@ -4175,18 +4232,24 @@ export class RecorderController {
       const durationMs = Math.max(0, this.now().getTime() - startedAt);
       this.current = { ...this.current, url: await this.raw.url().catch(() => this.current.url) };
 
-      if (!res.ok) {
-        const aborted = res.reason === 'aborted' || abort.signal.aborted;
-        const errMsg = res.message;
-        const entries = progress.entries.map((e): RunLogEntry => {
+      const finishRunningEntries = (aborted: boolean, errMsg: string, fallbackDurationMs: number): RunLogEntry[] => {
+        const now = Date.now();
+        return progress.entries.map((e): RunLogEntry => {
+          const entryDur = e.startedAt !== undefined ? Math.max(0, now - e.startedAt) : fallbackDurationMs;
           if ((e.kind === 'navigate' || e.kind === 'page' || e.kind === 'flow-step') && e.status === 'running') {
-            return { ...e, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+            return { ...e, status: aborted ? 'stopped' : 'failed', durationMs: entryDur, ...(aborted ? {} : { error: errMsg }) };
           }
           if (e.kind === 'agent-step' && e.active) {
-            return { ...e, active: false, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+            return { ...e, active: false, status: aborted ? 'stopped' : 'failed', durationMs: entryDur, ...(aborted ? {} : { error: errMsg }) };
           }
           return e;
         });
+      };
+
+      if (!res.ok) {
+        const aborted = res.reason === 'aborted' || abort.signal.aborted;
+        const errMsg = res.message;
+        const entries = finishRunningEntries(aborted, errMsg, durationMs);
         progress = {
           ...progress,
           status: aborted ? 'stopped' : 'failed',
@@ -4229,12 +4292,14 @@ export class RecorderController {
       const aborted = (error instanceof RunFailure && error.reason === 'aborted') || abort.signal.aborted;
       const errMsg = error instanceof Error ? error.message : String(error);
       const durationMs = Math.max(0, this.now().getTime() - startedAt);
+      const now = Date.now();
       const entries = progress.entries.map((e): RunLogEntry => {
+        const entryDur = e.startedAt !== undefined ? Math.max(0, now - e.startedAt) : durationMs;
         if ((e.kind === 'navigate' || e.kind === 'page' || e.kind === 'flow-step') && e.status === 'running') {
-          return { ...e, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+          return { ...e, status: aborted ? 'stopped' : 'failed', durationMs: entryDur, ...(aborted ? {} : { error: errMsg }) };
         }
         if (e.kind === 'agent-step' && e.active) {
-          return { ...e, active: false, status: aborted ? 'stopped' : 'failed', durationMs, ...(aborted ? {} : { error: errMsg }) };
+          return { ...e, active: false, status: aborted ? 'stopped' : 'failed', durationMs: entryDur, ...(aborted ? {} : { error: errMsg }) };
         }
         return e;
       });

@@ -249,6 +249,7 @@ export class SequenceRun {
         ...(host.submitPolicy ? { submitPolicy: host.submitPolicy } : {}),
         ...(host.onDownloadTaken ? { onDownloadTaken: (download: SavedDownload, step: { flow: string; index: number; label?: string }) => host.onDownloadTaken!(page, download, step) } : {}),
         ...(host.llmFor ? { llmFor: host.llmFor } : {}),
+        onStepStart: (step) => host.emitter.emit('step.started', { page, ...step }),
         onAgentTurn: (who, turn) => host.emitter.emit('agent.action', { page, ...who, turn }),
         ...(host.onAgentRecorded ? { onAgentRecorded: host.onAgentRecorded } : {}),
         onEvent: (step) => {

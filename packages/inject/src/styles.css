@@ -1406,11 +1406,15 @@ button.ws-pill { border: 0; cursor: pointer; }
 .ws-drawer-stop:hover { background: color-mix(in srgb, oklch(0.68 0.17 25) 18%, transparent); }
 .ws-drawer-log { padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto; }
 .ws-log-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 5px; min-width: 0; }
+.ws-log-row-running { background: color-mix(in srgb, var(--ws-accent) 6%, var(--ws-bg)); box-shadow: inset 2px 0 0 var(--ws-accent); }
 .ws-log-kind { flex: none; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--ws-neutral-800); background: var(--ws-surface); color: var(--ws-neutral-300); font: 500 10.5px/1 var(--ws-mono); }
+.ws-log-row-running .ws-log-kind { border-color: var(--ws-accent-800); background: var(--ws-accent-900); color: var(--ws-accent-200); }
 .ws-log-flow { flex: none; font: 500 11.5px/1 var(--ws-mono); color: var(--ws-text); }
 .ws-log-sep { color: var(--ws-neutral-600); }
 .ws-log-mono { flex: 1; min-width: 0; font: 400 11px/1.3 var(--ws-mono); color: var(--ws-neutral-300); }
-.ws-log-dur { flex: none; font: 400 10.5px/1 var(--ws-mono); color: var(--ws-neutral-500); }
+.ws-log-row-running .ws-log-mono { color: var(--ws-neutral-200); }
+.ws-log-dur { flex: none; min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; font: 400 10.5px/1 var(--ws-mono); color: var(--ws-neutral-500); }
+.ws-log-row-running .ws-log-dur { color: var(--ws-accent-300); }
 .ws-log-agent-card { display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--ws-accent-800); background: color-mix(in srgb, var(--ws-accent) 5%, var(--ws-bg)); box-shadow: inset 2px 0 0 var(--ws-accent); }
 .ws-log-agent-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ws-log-agent-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: var(--ws-accent-900); color: var(--ws-accent-200); font: 500 10.5px/1 var(--ws-mono); flex: none; }
@@ -1423,11 +1427,13 @@ button.ws-pill { border: 0; cursor: pointer; }
 .ws-log-action-done { background: var(--ws-accent-900); color: var(--ws-accent-200); }
 .ws-log-target { flex: none; max-width: 175px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 10.5px/1 var(--ws-mono); color: var(--ws-accent-300); }
 .ws-log-reason { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ws-text-muted); }
-.ws-log-pill { flex: none; padding: 2px 6px; border-radius: 9px; font: 500 10px/1 var(--ws-mono); }
+.ws-log-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 9px; font: 500 10px/1 var(--ws-mono); }
 .ws-log-pill-ok { background: color-mix(in srgb, oklch(0.8 0.12 155) 14%, transparent); color: oklch(0.8 0.12 155); }
 .ws-log-pill-warn { background: color-mix(in srgb, oklch(0.84 0.12 80) 14%, transparent); color: oklch(0.84 0.12 80); }
-.ws-log-pill-danger { background: color-mix(in srgb, oklch(0.68 0.17 25) 14%, transparent); color: oklch(0.84 0.09 25); }
-.ws-log-pill-accent { background: var(--ws-accent-900); color: var(--ws-accent-200); }
+.ws-log-pill-muted { background: color-mix(in srgb, var(--ws-neutral-500) 16%, transparent); color: var(--ws-neutral-400); }
+.ws-log-pill-danger { background: color-mix(in srgb, oklch(0.68 0.17 25) 16%, transparent); color: oklch(0.84 0.09 25); }
+.ws-log-pill-accent { border: 1px solid var(--ws-accent-700); background: var(--ws-accent-900); color: var(--ws-accent-200); }
+.ws-log-pill-dot { width: 5px; height: 5px; }
 .ws-log-thinking { display: flex; align-items: center; gap: 7px; padding: 3px 4px; color: var(--ws-accent-300); font-size: 11px; }
 .ws-log-banner { margin-top: 4px; display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 6px; font-size: 11.5px; }
 .ws-log-banner-ok { border: 1px solid color-mix(in srgb, oklch(0.8 0.12 155) 40%, transparent); background: color-mix(in srgb, oklch(0.8 0.12 155) 8%, transparent); color: oklch(0.86 0.09 155); }

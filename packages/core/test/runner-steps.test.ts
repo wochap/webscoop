@@ -53,6 +53,7 @@ describe('runner steps', () => {
       'run.start',
       'page.loaded',
       'flow.started',
+      'step.started',
       'step.replayed',
       'flow.done',
       'field.resolved',
