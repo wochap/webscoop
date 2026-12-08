@@ -1552,13 +1552,18 @@ The value is stored as literal text unless the user chooses "make variable". The
 ### Requirement: Browse recording of form inputs
 In browse mode the recorder SHALL record:
 - toggling a checkbox, switch, or radio as one `fill` with `true` or `false`, replacing an earlier fill of the same target in the same browse session
-- choosing an option of a combobox as one `fill` with the option's label, targeting the combobox
+- choosing an option of a combobox as one `fill` with `pickOption: true` and the option's label, targeting the combobox
+- typing into an editable combobox without clicking a `role="option"` as one plain `fill` (without `pickOption`), targeting the combobox
 - typing into OTP boxes as one `fill` on the first box with the joined characters
 - choosing files in a file input or file chooser as one `fill` with a path variable, as defined in "Fill picks"
 
 #### Scenario: Combobox choice
 - **WHEN** the user types `Li` into a combobox and clicks the option `Lima`
-- **THEN** one `fill` step with value `Lima` targeting the combobox is recorded, and no separate click on the option
+- **THEN** one `fill` step with value `Lima` and `pickOption: true` targeting the combobox is recorded, and no separate click on the option
+
+#### Scenario: Combobox free-text search
+- **WHEN** the user types `mouse` into an `<input role="combobox">` and clicks the Search button without clicking any option
+- **THEN** one `fill` step with value `mouse` and no `pickOption` targeting the combobox is recorded, followed by the click on the Search button
 
 ### Requirement: Variable kinds in the panel
 The Recipe section's variables list SHALL show for each variable a "shown as" value:
@@ -2097,3 +2102,10 @@ The shared `timeout` row used by Flow step editors and pagination settings SHALL
 #### Scenario: Await-user step shows 10m guard budget inline
 - **WHEN** the user expands an `await-user` step with no custom `timeoutMs`
 - **THEN** the `timeout` row displays `guard budget · 10m` next to `Override`
+
+### Requirement: Pick option toggle in fill step editor
+When editing a `fill` step in the Flows section, the step editor SHALL include a `pick option` toggle bound to the step's `pickOption` flag. Toggling it on SHALL set `pickOption: true` via `draft.updateStep`; toggling it off SHALL clear `pickOption` (`false`).
+
+#### Scenario: Toggle pickOption on a fill step
+- **WHEN** the user expands a `fill` step in the Flows section and turns on the `pick option` toggle
+- **THEN** the recorder sends `draft.updateStep` with `{ pickOption: true }` for that step

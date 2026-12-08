@@ -9,7 +9,7 @@ Defines recorded user actions that a run replays before extracting: what a step 
 ### Requirement: Step kinds
 A step SHALL be one of:
 - `click`: resolve the target and click it.
-- `fill`: resolve the target and set its value according to the element, as defined in "Fill by element kind". The value MAY reference template variables as `{name}`, substituted with the run's variable values.
+- `fill`: resolve the target and set its value according to the element, as defined in "Fill by element kind". The value MAY reference template variables as `{name}`, substituted with the run's variable values. It MAY have `pickOption`, a boolean (default `false`, omitted when saved as `false`), instructing the runner to click the matching visible `role="option"` after typing into an editable combobox.
 - `press`: press the named key (`Enter`, `Escape`, `Tab`, or a single character) on the target when given, else on the focused element.
 - `wait`: wait for the given milliseconds, or until the target resolves, bounded by the step timeout or navigation timeout.
 - `await-user`: wait for the user until the target appears or disappears, as defined by the flows capability.
@@ -23,7 +23,7 @@ A step SHALL be one of:
   - `value`, the file name to save a download as, as for `download`;
   - `submit`, one of `ask` (the default), `allow`, or `stop`, as defined by the agent-step capability's "Submit confirmation".
 
-`click`, `fill`, and `await-user` SHALL require a target; `download` MAY have one; `agent` SHALL have one exactly when its `until` is `appears` or `disappears`. `fill` and `press` SHALL require a value. `wait` SHALL have a target or a numeric value. `await-user` SHALL have `until`, either `appears` or `disappears`. `download` MAY have a `value`, the file name to save as, which MAY reference template variables. `goal`, `llm`, `maxTurns`, `scope`, and `submit` SHALL be rejected on any kind but `agent`, naming the step. `scope` SHALL accept only `page` or `site`; `submit` SHALL accept only `ask`, `allow`, or `stop`. A variable used in `goal` SHALL be declared like one used in a step value.
+`click`, `fill`, and `await-user` SHALL require a target; `download` MAY have one; `agent` SHALL have one exactly when its `until` is `appears` or `disappears`. `fill` and `press` SHALL require a value. `wait` SHALL have a target or a numeric value. `await-user` SHALL have `until`, either `appears` or `disappears`. `download` MAY have a `value`, the file name to save as, which MAY reference template variables. `pickOption` SHALL be rejected on any kind but `fill`, naming the step. `goal`, `llm`, `maxTurns`, `scope`, and `submit` SHALL be rejected on any kind but `agent`, naming the step. `scope` SHALL accept only `page` or `site`; `submit` SHALL accept only `ask`, `allow`, or `stop`. A variable used in `goal` SHALL be declared like one used in a step value.
 
 Every step MAY have:
 - `window`: `same` (default) or `popup`, as defined by the flows capability
@@ -95,6 +95,14 @@ Every step MAY have:
 - **WHEN** an `await-user` step sets `optional: true` and `timeoutMs: 500` and the condition is not satisfied before the timeout expires
 - **THEN** the step is skipped and reported as `step.skipped`, and the flow continues without failing the run
 
+#### Scenario: pickOption rejected on non-fill step
+- **WHEN** a `click` step declares `pickOption: true`
+- **THEN** recipe validation fails naming the step and `pickOption`
+
+#### Scenario: False pickOption omitted on save
+- **WHEN** a `fill` step has `pickOption: false` and the recipe is serialized by `saveRecipe`
+- **THEN** the saved step object does not contain a `"pickOption"` key
+
 ### Requirement: Target resolution and healing
 A step's target SHALL be resolved in the step's window through the healing ladder like a field target: the stored candidates, then the fuzzy fingerprint match, then the model rung, then failure. A healed step target SHALL be promoted and written back with the recipe, addressed by its flow name and step index. Within one run, a step that resolved SHALL reuse its resolved selector on its next runs, and re-heal only when that selector stops resolving.
 
@@ -134,10 +142,12 @@ The runner SHALL emit `step.replayed` after each completed step, with its flow n
 ### Requirement: Fill by element kind
 A `fill` step SHALL act on its resolved target by kind, checked in this order:
 - **File:** an `input[type=file]` SHALL receive the files named by the value. The value is a path list as defined by the variables capability.
-- **Element that opens a file chooser:** any other element, when the value comes only from a `path` variable, SHALL be clicked, and the file chooser that opens within 5 seconds SHALL receive the files. When no chooser opens, the step's target counts as not resolving.
+- **Element that opens a file chooser:** any other element, when the value comes only from a `path` variable, SHALL be clicked, and the file chooser that opens within 5 seconds SHALL receive the files. When no chooser opens, the step counts as unresolved and fails with the missing-chooser reason (without claiming the target element was not found).
 - **Checkbox, switch, or radio:** an `input[type=checkbox|radio]`, or an element with role `checkbox`, `switch`, or `radio`. The value SHALL be `true` or `false`; the element SHALL be clicked only when its checked state differs. `false` on a radio SHALL be an error naming the step.
 - **Native `select`:** the option whose value or visible label equals the value SHALL be chosen. For a multiple select, a value with `\n` separators SHALL choose each listed option.
-- **Combobox:** an element with role `combobox`, or an input with `aria-autocomplete` or a `list` attribute. It SHALL be clicked, cleared, and typed into. Then the visible element with role `option` whose accessible name equals the value SHALL be clicked, waiting up to the navigation timeout. When none appears, the step's target counts as not resolving.
+- **Combobox:** an element with role `combobox`, or an input with `aria-autocomplete` or a `list` attribute:
+  - When the element is editable (`input`, `textarea`, or `contenteditable`) and `pickOption` is not `true`, it SHALL be cleared and typed into like a text-like input without waiting for or clicking any `role="option"`.
+  - When `pickOption` is `true`, or when the element is non-editable (such as a `button` or `div` with `role="combobox"`), it SHALL be cleared and typed into (or clicked and typed into if non-editable), and then the visible element with role `option` whose accessible name equals the trimmed value (exact, case-sensitive) SHALL be clicked, waiting up to the step timeout (or navigation timeout when unset). When none appears, the step counts as unresolved and fails with the missing-option reason (without claiming the target element was not found).
 - **OTP boxes:** an input with `maxlength` 1 and a value longer than one character. The input SHALL be focused and the value typed character by character with key presses, so the page moves focus between boxes.
 - **Text-like:** any other input, textarea, or contenteditable element SHALL be cleared and typed into. The page SHALL receive the input and change events a user's typing produces, so controlled inputs of script frameworks keep the value.
 
@@ -150,8 +160,20 @@ A `fill` step SHALL act on its resolved target by kind, checked in this order:
 - **THEN** the checkbox is not clicked and stays checked
 
 #### Scenario: Combobox option
-- **WHEN** a `fill` step with value `Lima` targets a combobox whose listbox shows `Lima` after typing
+- **WHEN** a `fill` step with value `Lima` and `pickOption: true` targets a combobox whose listbox shows `Lima` after typing
 - **THEN** the `Lima` option is clicked and the combobox shows `Lima`
+
+#### Scenario: Editable combobox without pickOption types plain text
+- **WHEN** a `fill` step with value `LiFePO4 12.8V 100Ah` and no `pickOption` targets an `<input role="combobox" aria-autocomplete="list">` whose dropdown shows lowercase suggestions
+- **THEN** the input receives `LiFePO4 12.8V 100Ah` and the step succeeds immediately without waiting for or clicking any option
+
+#### Scenario: Non-editable combobox always clicks matching option
+- **WHEN** a `fill` step with value `Lima` and no `pickOption` targets a `<div role="combobox">` whose listbox shows `Lima` after clicking and typing
+- **THEN** the `Lima` option is clicked
+
+#### Scenario: Missing combobox option reports missing option without claiming target was not found
+- **WHEN** a required `fill` step with `pickOption: true` and value `Quito` targets a combobox that shows no matching option within its timeout
+- **THEN** the run fails with reason `missing-required`, the error states that no matching option appeared within the timeout, and the error does not say `found no element`
 
 #### Scenario: OTP boxes
 - **WHEN** a `fill` step with value `482913` targets the first of six one-character boxes
