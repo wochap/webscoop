@@ -1,11 +1,21 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "name": "playground-login-agent",
   "description": "Log in with a secret password",
   "url": "{url}",
   "vars": [
-    { "name": "url", "type": "string", "raw": true, "description": "address of the login page" },
-    { "name": "password", "type": "string", "secret": true, "description": "user password" }
+    {
+      "name": "url",
+      "type": "string",
+      "raw": true,
+      "description": "address of the login page"
+    },
+    {
+      "name": "password",
+      "type": "string",
+      "secret": true,
+      "description": "user password"
+    }
   ],
   "flows": [
     {
@@ -17,11 +27,24 @@
           "scope": "site",
           "submit": "allow",
           "until": "appears",
-          "target": { "selectors": [{ "strategy": "css", "value": ".ok", "stability": "medium" }] },
+          "target": {
+            "selectors": [
+              {
+                "strategy": "css",
+                "value": ".ok",
+                "stability": "medium"
+              }
+            ]
+          },
           "maxTurns": 4
         }
       ]
     }
   ],
-  "sequence": [{ "flow": "login" }]
+  "steps": [
+    {
+      "kind": "call",
+      "flow": "login"
+    }
+  ]
 }

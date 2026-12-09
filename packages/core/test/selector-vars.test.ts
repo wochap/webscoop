@@ -56,7 +56,7 @@ describe('interpolateSelector', () => {
 describe('parameterized step target resolution and healing', () => {
   it('promotes the winning {var} template candidate without writing runtime values', async () => {
     const recipe = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'spa-modal',
       url: 'https://spa.test/board',
       vars: [{ name: 'title', type: 'string' }],
@@ -77,7 +77,7 @@ describe('parameterized step target resolution and healing', () => {
           ],
         },
       ],
-      sequence: [{ flow: 'open' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'open' }, { kind: 'extract', table: 'items' }],
     });
 
     const browser = new FakeBrowser({
@@ -111,7 +111,7 @@ describe('parameterized step target resolution and healing', () => {
 
   it('skips fuzzy fingerprint matching when parameterized candidates fail', async () => {
     const recipe = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'spa-modal',
       url: 'https://spa.test/board',
       vars: [{ name: 'title', type: 'string' }],
@@ -139,7 +139,7 @@ describe('parameterized step target resolution and healing', () => {
           ],
         },
       ],
-      sequence: [{ flow: 'open' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'open' }, { kind: 'extract', table: 'items' }],
     });
 
     const browser = new FakeBrowser({

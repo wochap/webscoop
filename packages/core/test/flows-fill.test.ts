@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { loadRecipe, runFlow, RunFailure, RunWindows, type FilePort, type Recipe, type RecipeInput, type Session, type Step } from '../src';
+import { loadRecipe, runFlow, RunFailure, RunWindows, type ActionStep, type FilePort, type Recipe, type RecipeInput, type Session } from '../src';
 import { FakeBrowser, h, type FakePage } from '../src/testing';
 import { css, PAGE, recipe } from './helpers';
 
-type StepInput = Omit<Step, 'window' | 'optional' | 'disabled'> & Partial<Pick<Step, 'window' | 'optional' | 'disabled'>>;
+type StepInput = Omit<ActionStep, 'window' | 'optional' | 'disabled'> & Partial<Pick<ActionStep, 'window' | 'optional' | 'disabled'>>;
 
 const target = (selector: string) => ({ selectors: [css(selector)] });
 
 function withSteps(steps: StepInput[], vars: RecipeInput['vars'] = []): Recipe {
-  return loadRecipe(recipe({ url: PAGE, vars, flows: [{ name: 'setup', steps }], sequence: [{ flow: 'setup' }, { extract: 'items' }] }));
+  return loadRecipe(recipe({ url: PAGE, vars, flows: [{ name: 'setup', steps }], steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }] }));
 }
 
 async function open(page: FakePage) {

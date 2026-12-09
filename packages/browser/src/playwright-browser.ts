@@ -780,6 +780,38 @@ export class PlaywrightSession implements InteractiveSession {
     }
   }
 
+  async isEnabled(ref: ElementRef): Promise<boolean> {
+    const locator = (ref as PwRef).locator.first();
+    try {
+      const enabled = await locator.isEnabled();
+      if (!enabled) return false;
+      return await locator.evaluate((el) => {
+        let cur: Element | null = el;
+        while (cur) {
+          if (cur.hasAttribute('disabled') && (cur === el || cur.tagName.toLowerCase() === 'fieldset')) {
+            if (cur === el) return false;
+            const firstLegend = cur.querySelector(':scope > legend');
+            if (!firstLegend || !firstLegend.contains(el)) return false;
+          }
+          if ((cur.getAttribute('aria-disabled') ?? '').toLowerCase() === 'true') return false;
+          cur = cur.parentElement;
+        }
+        return true;
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async matches(ref: ElementRef, selector: string): Promise<boolean> {
+    const locator = (ref as PwRef).locator.first();
+    try {
+      return await locator.evaluate((el, sel) => el.matches(sel), selector);
+    } catch {
+      return false;
+    }
+  }
+
   async waitForNetworkIdle(timeoutMs: number): Promise<void> {
     try {
       await this.page.waitForLoadState('networkidle', { timeout: timeoutMs });

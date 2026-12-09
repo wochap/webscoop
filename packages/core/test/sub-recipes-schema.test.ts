@@ -3,7 +3,7 @@ import { loadRecipe, recipeJsonSchema, saveRecipe, validateRecipe, validateRecip
 
 function baseRecipe(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'jobs-list',
     url: 'https://work.test/jobs',
     vars: [{ name: 'region', type: 'string', default: 'us-west' }],
@@ -12,7 +12,7 @@ function baseRecipe(overrides: Record<string, unknown> = {}): Record<string, unk
       { name: 'title', type: 'text', selectors: [{ strategy: 'css', value: 'h3', stability: 'stable' }] },
       { name: 'job_url', type: 'url', selectors: [{ strategy: 'css', value: 'a.job', stability: 'stable' }] },
     ],
-    sequence: [{ extract: 'items' }],
+    steps: [{ kind: 'extract', table: 'items' }],
     ...overrides,
   };
 }
@@ -137,7 +137,7 @@ describe('sub-recipe field schema and validation', () => {
             ],
           },
         ],
-        sequence: [{ flow: 'open' }, { extract: 'items' }],
+        steps: [{ kind: 'call', flow: 'open' }, { kind: 'extract', table: 'items' }],
       }),
     );
     expect(ok.ok).toBe(true);
@@ -165,7 +165,7 @@ describe('sub-recipe field schema and validation', () => {
             ],
           },
         ],
-        sequence: [{ flow: 'open' }, { extract: 'items' }],
+        steps: [{ kind: 'call', flow: 'open' }, { kind: 'extract', table: 'items' }],
       }),
     );
     expect(bad.ok).toBe(false);

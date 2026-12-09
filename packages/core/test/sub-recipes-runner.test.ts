@@ -3,7 +3,7 @@ import { loadRecipe, RunEmitter, runRecipe, type Recipe } from '../src';
 import { FakeBrowser, h } from '../src/testing';
 
 const detailRecipe = loadRecipe({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'job-detail',
   url: 'https://work.test/jobs/{id}',
   vars: [{ name: 'id', type: 'string' }],
@@ -11,21 +11,21 @@ const detailRecipe = loadRecipe({
     { name: 'salary', type: 'text', selectors: [{ strategy: 'css', value: '.salary', stability: 'stable' }] },
     { name: 'remote', type: 'text', selectors: [{ strategy: 'css', value: '.remote', stability: 'stable' }] },
   ],
-  sequence: [{ extract: 'items' }],
+  steps: [{ kind: 'extract', table: 'items' }],
 });
 
 const reviewsRecipe = loadRecipe({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'job-reviews',
   url: 'https://work.test/jobs/{id}/reviews',
   vars: [{ name: 'id', type: 'string' }],
   item: { selectors: [{ strategy: 'css', value: '.review', stability: 'stable' }] },
   fields: [{ name: 'text', type: 'text', selectors: [{ strategy: 'css', value: 'p', stability: 'stable' }] }],
-  sequence: [{ extract: 'items' }],
+  steps: [{ kind: 'extract', table: 'items' }],
 });
 
 const multiTableRecipe = loadRecipe({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'job-full',
   url: 'https://work.test/jobs/{id}',
   vars: [{ name: 'id', type: 'string' }],
@@ -40,13 +40,13 @@ const multiTableRecipe = loadRecipe({
       fields: [{ name: 'label', type: 'text', selectors: [{ strategy: 'css', value: 'span', stability: 'stable' }] }],
     },
   ],
-  sequence: [{ extract: 'summary' }, { extract: 'tags' }],
+  steps: [{ kind: 'extract', table: 'summary' }, { kind: 'extract', table: 'tags' }],
 });
 
 describe('sub-recipe runner execution', () => {
   it('runs paginated list -> detail with sibling overrideUrl, skips URL-only vars, skips duplicates, and reuses one detail tab', async () => {
     const parent = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'jobs-list',
       url: 'https://work.test/list?p=1',
       vars: [],
@@ -56,15 +56,13 @@ describe('sub-recipe runner execution', () => {
         { name: 'job_url', type: 'url', selectors: [{ strategy: 'css', value: 'a.job', stability: 'stable' }] },
         { name: 'details', type: 'recipe', recipe: 'job-detail', overrideUrl: { field: 'job_url' } },
       ],
-      sequence: [
-        {
-          paginate: {
-            kind: 'next',
+      steps: [
+        { kind: 'paginate',
+            mode: 'next',
             target: { selectors: [{ strategy: 'css', value: 'a.next', stability: 'stable' }] },
             limit: 2,
-            do: [{ extract: 'items' }],
+            do: [{ kind: 'extract', table: 'items' }],
           },
-        },
       ],
     });
 
@@ -150,7 +148,7 @@ describe('sub-recipe runner execution', () => {
 
   it('supports overrideUrl: "element", array output, multi-table output, and page-scoped tables', async () => {
     const parent = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'single-page-parent',
       url: 'https://work.test/featured',
       vars: [],
@@ -170,7 +168,7 @@ describe('sub-recipe runner execution', () => {
           selectors: [{ strategy: 'css', value: 'a.full', stability: 'stable' }],
         },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
 
     const browser = new FakeBrowser({
@@ -212,7 +210,7 @@ describe('sub-recipe runner execution', () => {
 
   it('supports var-driven SPA sub-recipe clicking a parameterized {title} selector', async () => {
     const child = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'spa-modal',
       url: 'https://spa.test/{region}',
       vars: [
@@ -226,11 +224,11 @@ describe('sub-recipe runner execution', () => {
           steps: [{ kind: 'click', target: { selectors: [{ strategy: 'role', value: 'link|{title}', stability: 'stable' }] } }],
         },
       ],
-      sequence: [{ flow: 'open' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'open' }, { kind: 'extract', table: 'items' }],
     });
 
     const parent = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'spa-list',
       url: 'https://spa.test/list',
       vars: [{ name: 'region', type: 'string', default: 'us-west' }],
@@ -244,7 +242,7 @@ describe('sub-recipe runner execution', () => {
           vars: { title: { field: 'title' }, region: { var: 'region' } },
         },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
 
     const browser = new FakeBrowser({
@@ -273,7 +271,7 @@ describe('sub-recipe runner execution', () => {
 
   it('handles optional: true (null) vs optional: false (drop row) on sub-recipe failure and enforces cycle/depth guards', async () => {
     const parentOpt = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'opt-list',
       url: 'https://work.test/list',
       vars: [],
@@ -283,7 +281,7 @@ describe('sub-recipe runner execution', () => {
         { name: 'job_url', type: 'url', selectors: [{ strategy: 'css', value: 'a', stability: 'stable' }] },
         { name: 'details', type: 'recipe', recipe: 'job-detail', overrideUrl: { field: 'job_url' }, optional: true },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
 
     const parentReq = loadRecipe({

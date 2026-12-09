@@ -15,7 +15,7 @@ const sel = (strategy: 'css' | 'testid', value: string) => ({ strategy, value, s
 
 function recipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
   return {
-    schemaVersion: 2, sequence: [{ extract: 'items' }],
+    schemaVersion: 3, steps: [{ kind: 'extract', table: 'items' }],
     name: 'shop',
     url: 'https://shop.test/c/{category}',
     vars: [{ name: 'category', type: 'string', default: 'shoes' }],
@@ -175,7 +175,7 @@ describe('guard flags', () => {
 
   it('keeps the rows of completed pages in the JSON array on exit 2', async () => {
     const paged = (n: number) => `${PAGE}?page=${n}`;
-    const dir = await home([recipe({ sequence: [{ paginate: { kind: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 3, do: [{ extract: 'items' }] } }] })]);
+    const dir = await home([recipe({ steps: [{ kind: 'paginate', mode: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 3, do: [{ kind: 'extract', table: 'items' }] }] })]);
     const browser = new FakeBrowser({ [paged(1)]: shopPage(2, 'A'), [paged(2)]: shopPage(2, 'B'), [paged(3)]: { dom: challenge(), status: 403 } });
     const t = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, browser });
     expect(await main(['run', 'shop', '--guard-timeout', '0'], t)).toBe(ExitCode.Paused);
@@ -186,7 +186,7 @@ describe('guard flags', () => {
 
   it('streams the rows of completed pages with --jsonl before exiting 2', async () => {
     const paged = (n: number) => `${PAGE}?page=${n}`;
-    const dir = await home([recipe({ sequence: [{ paginate: { kind: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 3, do: [{ extract: 'items' }] } }] })]);
+    const dir = await home([recipe({ steps: [{ kind: 'paginate', mode: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 3, do: [{ kind: 'extract', table: 'items' }] }] })]);
     const browser = new FakeBrowser({ [paged(1)]: shopPage(2, 'A'), [paged(2)]: { dom: challenge(), status: 403 } });
     const t = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, browser });
     expect(await main(['run', 'shop', '--jsonl', '--guard-timeout', '0'], t)).toBe(ExitCode.Paused);

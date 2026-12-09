@@ -1,6 +1,7 @@
 import { defaultAttr, readMode } from './convert';
 import { convertValue } from './value';
 import type { FieldReport, FrameReport, Row, RunReport } from './events';
+import { lookupLoopElement, mergedVars, type ExecScope, type ResolvedList } from './flows/scope';
 import { healContext, SnapshotCache } from './healing/context';
 import { rankMatches } from './healing/fuzzy';
 import { candidatesResolver, firstCandidateResolver, resolveTarget } from './healing/ladder';
@@ -8,9 +9,10 @@ import { promote, type Promotion } from './healing/promote';
 import type { Viewport } from './healing/score';
 import { isHealed, targetName, type HealContext, type HealOutcome, type HealTarget, type Resolution, type Resolver } from './healing/types';
 import type { ElementRef, Session } from './ports';
-import type { Fingerprint, Frame, Recipe, RecipeField, RecipeTable, SelectorCandidate } from './recipe/schema';
+import type { Fingerprint, Frame, ListDef, Recipe, RecipeField, RecipeItem, RecipeTable, SelectorCandidate } from './recipe/schema';
 import { paginateOf } from './recipe/sequence';
-import { primaryTableIndex, tablesOf } from './recipe/tables';
+import { listByName, primaryTableIndex, tablesOf } from './recipe/tables';
+import { fillText } from './template';
 import type { AnnotatedNode } from './selectors/annotated';
 import { normalize, textContent } from './selectors/aria';
 import { refForNode } from './selectors/xpath';
@@ -106,6 +108,14 @@ export interface ExtractOptions {
   hover?: boolean;
   /** How long a table's iframe document may take to load, in ms; the run's navigation timeout. */
   frameTimeoutMs?: number;
+  /** Active loop element and index bindings for cross-scope and template value fields. */
+  scope?: ExecScope;
+  /** Recipe variable values for `value` template fields. */
+  vars?: Readonly<Record<string, string>>;
+  /** Run-scoped cache of settled selectors for top-level named `lists`. */
+  listCache?: Map<string, ResolvedList>;
+  /** Starting `_index` offset for `Per extract` tables accumulating rows across loop iterations. */
+  indexOffset?: number;
 }
 
 export interface TableExtractOptions extends Omit<ExtractOptions, 'resolved'> {
@@ -208,26 +218,156 @@ export async function listParent(session: Session, within: readonly SelectorCand
   return found?.refs[0] ?? null;
 }
 
+export interface ResolveListOptions {
+  /** Dynamic parent element (e.g. from `within: "$company"`). */
+  within?: ElementRef;
+  /** Shared cache of settled selectors for named lists. */
+  listCache?: Map<string, ResolvedList>;
+  /** Healing ladder for first-time resolution; defaults to stored candidates only. */
+  ladder?: readonly Resolver[];
+  promote?: boolean;
+  onHealed?: (promotion: Promotion) => void;
+  viewport?: Viewport;
+  frameTimeoutMs?: number;
+}
+
+/**
+ * Resolve all elements of a named `ListDef` or inline `RecipeItem`, applying
+ * optional static `within`, `frame`, `exclude`, and shared `listCache` healing.
+ */
+export async function resolveListElements(
+  session: Session,
+  recipe: Recipe,
+  spec: ListDef | RecipeItem,
+  opts: ResolveListOptions = {},
+): Promise<ElementRef[]> {
+  const listName = 'name' in spec ? spec.name : undefined;
+  const cached = listName ? opts.listCache?.get(listName) : undefined;
+  const frameSpec = 'frame' in spec ? spec.frame : undefined;
+
+  let base: ElementRef | undefined = opts.within;
+  let frameSelectors: SelectorCandidate[] | undefined = cached?.frame;
+  if (!base && frameSpec) {
+    if (cached?.frame) {
+      const found = await resolveFirst(session, cached.frame);
+      const root = found ? await session.frameRoot(found.refs[0]!, opts.frameTimeoutMs !== undefined ? { timeoutMs: opts.frameTimeoutMs } : undefined) : null;
+      if (!root) return [];
+      base = root;
+    } else {
+      const target: HealTarget & { kind: 'frame' } = {
+        kind: 'frame',
+        of: 'table',
+        ...(listName ? { table: listName } : {}),
+        selectors: frameSpec.selectors,
+        ...(frameSpec.fingerprint ? { fingerprint: frameSpec.fingerprint } : {}),
+      };
+      const frame = await resolveFrame(session, recipe, target, {
+        ...(opts.ladder ? { ladder: opts.ladder } : {}),
+        promote: opts.promote ?? false,
+        ...(opts.viewport ? { viewport: opts.viewport } : {}),
+        ...(opts.frameTimeoutMs !== undefined ? { timeoutMs: opts.frameTimeoutMs } : {}),
+      });
+      if (frame.promotion) opts.onHealed?.(frame.promotion);
+      if (!frame.root) return [];
+      base = frame.root;
+      frameSelectors = frame.selectors;
+    }
+  }
+
+  let parent: ElementRef | undefined;
+  let withinSelectors: SelectorCandidate[] | null | undefined = cached?.within;
+  if (spec.within) {
+    const withinCands = cached?.within ?? spec.within;
+    const foundParent = await listParent(session, withinCands, base);
+    if (foundParent === null) return [];
+    parent = foundParent;
+    withinSelectors = withinCands;
+  }
+
+  let refs: ElementRef[] = [];
+  let itemSelectors: SelectorCandidate[] = cached?.selectors ?? spec.selectors;
+  if (cached) {
+    refs = await containersFor(session, cached.selectors, spec.exclude ?? [], parent, base);
+    return refs;
+  }
+
+  const ladder = opts.ladder ?? [candidatesResolver];
+  if (heals(ladder)) {
+    const cache = new SnapshotCache(session);
+    const ctx = healContext({
+      session,
+      cache,
+      threshold: recipe.healing.fuzzyThreshold,
+      recipe,
+      ...(parent ?? base ? { within: parent ?? base } : {}),
+      ...(opts.viewport ? { viewport: opts.viewport } : {}),
+    });
+    const target: HealTarget = {
+      kind: 'item',
+      ...(listName ? { table: listName } : {}),
+      selectors: spec.selectors,
+      ...(spec.fingerprint ? { fingerprint: spec.fingerprint } : {}),
+    };
+    const settled = await resolveTarget(ladder, target, ctx, settleWith(target, ctx, opts.promote ?? false));
+    if (settled?.promotion) opts.onHealed?.(settled.promotion);
+    if (settled) {
+      refs = settled.resolution.refs;
+      itemSelectors = settled.selectors;
+      if (settled.resolution.outcome.kind !== 'candidate' && settled.selectors[0]) {
+        const all = await session.resolve(settled.selectors[0], parent ?? base);
+        if (all.length > refs.length) refs = all;
+      }
+    }
+    refs = await excludeContainers(session, refs, spec.exclude ?? [], base);
+  } else {
+    const found = await resolveFirst(session, spec.selectors, parent ?? base);
+    if (found) {
+      itemSelectors = spec.selectors.slice(found.index);
+      refs = await excludeContainers(session, found.refs, spec.exclude ?? [], base);
+    }
+  }
+
+  if (listName && refs.length > 0 && opts.listCache) {
+    opts.listCache.set(listName, {
+      selectors: itemSelectors,
+      ...(withinSelectors !== undefined ? { within: withinSelectors } : {}),
+      ...(frameSelectors ? { frame: frameSelectors } : {}),
+    });
+  }
+  return refs;
+}
+
 /**
  * How many containers of a table the page holds now, with the selectors an
- * earlier page resolved. A table without an item block, or no table, counts
+ * earlier page resolved. A table without a list/item block, or no table, counts
  * one per page.
  */
-export async function countItems(session: Session, table: RecipeTable | null, resolved: ResolvedSelectors | null | undefined): Promise<number> {
-  if (!table?.item) return 1;
-  const item = table.item;
-  const selectors = resolved;
-  if (!selectors?.item) return 0;
+export async function countItems(
+  session: Session,
+  table: RecipeTable | null,
+  resolved: ResolvedSelectors | null | undefined,
+  recipe?: Pick<Recipe, 'lists' | 'healing'>,
+  listCache?: Map<string, ResolvedList>,
+): Promise<number> {
+  if (!table) return 1;
+  const listDef = table.list && recipe ? listByName(recipe, table.list) : undefined;
+  const itemSpec = listDef ?? table.item;
+  if (!itemSpec) return 1;
+  const cachedList = table.list ? listCache?.get(table.list) : undefined;
+  const selectors = resolved?.item ?? cachedList?.selectors ?? itemSpec.selectors;
+  if (!selectors || selectors.length === 0) return 0;
   let base: ElementRef | undefined;
-  if (selectors.frame) {
-    const frame = await resolveFirst(session, selectors.frame);
+  const frameSelectors = resolved?.frame ?? cachedList?.frame ?? listDef?.frame?.selectors ?? table.frame?.selectors;
+  if (frameSelectors) {
+    const frame = await resolveFirst(session, frameSelectors);
     const root = frame ? await session.frameRoot(frame.refs[0]!) : null;
     if (!root) return 0;
     base = root;
   }
-  const parent = item.within ? await listParent(session, selectors.within ?? item.within, base) : undefined;
+  const withinCands = resolved?.within ?? cachedList?.within ?? itemSpec.within;
+  const parent = itemSpec.within ? await listParent(session, withinCands, base) : undefined;
   if (parent === null) return 0;
-  return (await containersFor(session, selectors.item, item.exclude ?? [], parent, base)).length;
+  return (await containersFor(session, selectors, itemSpec.exclude ?? [], parent, base)).length;
 }
 
 export interface TargetResult {
@@ -454,16 +594,22 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
   const threshold = recipe.healing.fuzzyThreshold;
   const promotions: Promotion[] = [];
 
+  const listDef = table.list ? listByName(recipe, table.list) : undefined;
+  const itemSpec = listDef ?? table.item;
+  const cachedList = table.list ? opts.listCache?.get(table.list) : undefined;
+  const effectiveFrame = table.frame ?? listDef?.frame;
+
   // A framed table resolves everything inside its iframe's document: `base` stands for the document below.
   let base: ElementRef | undefined;
   let frame: FrameResult | undefined;
-  if (table.frame) {
-    frame = await resolveFrame(session, recipe, tableFrameTarget(table.frame, table.name), {
+  if (effectiveFrame) {
+    const reuseFrame = opts.resolved?.frame ?? cachedList?.frame;
+    frame = await resolveFrame(session, recipe, tableFrameTarget(effectiveFrame, table.name), {
       ladder,
       promote: opts.promote ?? false,
       ...(opts.viewport ? { viewport: opts.viewport } : {}),
       ...(opts.frameTimeoutMs !== undefined ? { timeoutMs: opts.frameTimeoutMs } : {}),
-      ...(opts.resolved?.frame ? { reuse: opts.resolved.frame } : {}),
+      ...(reuseFrame ? { reuse: reuseFrame } : {}),
     });
     if (frame.promotion) {
       promotions.push(frame.promotion);
@@ -513,9 +659,10 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
   let withinReport: NonNullable<RunReport['item']>['within'];
   /** The list parent resolved nothing: without healing the containers count as unresolved. */
   let withinMissing = false;
-  if (table.item?.within) {
-    if (reused) {
-      withinSelectors = reused.within ?? null;
+  if (itemSpec?.within) {
+    const reusedWithin = reused?.within ?? cachedList?.within;
+    if (reused || cachedList?.within !== undefined) {
+      withinSelectors = reusedWithin ?? null;
       const found = withinSelectors ? await resolveFirst(session, withinSelectors, base) : null;
       parent = found?.refs[0];
       withinReport = {
@@ -527,8 +674,8 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
       const target: HealTarget = {
         kind: 'within',
         table: table.name,
-        selectors: table.item.within,
-        ...(table.item.withinFingerprint ? { fingerprint: table.item.withinFingerprint } : {}),
+        selectors: itemSpec.within,
+        ...(itemSpec.withinFingerprint ? { fingerprint: itemSpec.withinFingerprint } : {}),
       };
       const ctx = context();
       const settled = await resolveTarget(ladder, target, ctx, settle(target, ctx));
@@ -547,7 +694,7 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
     withinMissing = !parent && !heals(ladder);
   }
   const withinPart = withinReport ? { within: withinReport } : {};
-  if (table.item && withinMissing) {
+  if (itemSpec && withinMissing) {
     containers = [];
     item = {
       candidateIndex: null,
@@ -557,10 +704,10 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
       notes: ['the list parent (item.within) matched no element'],
       ...withinPart,
     };
-  } else if (table.item && reused) {
-    const selectors = reused.item;
+  } else if (itemSpec && (reused || cachedList)) {
+    const selectors = reused?.item ?? cachedList?.selectors ?? null;
     itemSelectors = selectors;
-    const kept = selectors ? await containersFor(session, selectors, table.item.exclude ?? [], parent, base) : [];
+    const kept = selectors ? await containersFor(session, selectors, itemSpec.exclude ?? [], parent, base) : [];
     containers = kept;
     item = {
       candidateIndex: kept.length > 0 ? 0 : null,
@@ -569,12 +716,12 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
       outcome: kept.length > 0 ? { kind: 'candidate', index: 0 } : UNRESOLVED,
       ...withinPart,
     };
-  } else if (table.item) {
+  } else if (itemSpec) {
     const target: HealTarget = {
       kind: 'item',
       table: table.name,
-      selectors: table.item.selectors,
-      ...(table.item.fingerprint ? { fingerprint: table.item.fingerprint } : {}),
+      selectors: itemSpec.selectors,
+      ...(itemSpec.fingerprint ? { fingerprint: itemSpec.fingerprint } : {}),
     };
     const ctx = context(parent ? { within: parent } : {});
     const settled = await resolveTarget(ladder, target, ctx, settle(target, ctx));
@@ -587,7 +734,7 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
         if (all.length > refs.length) refs = all;
       }
     }
-    const kept = await excludeContainers(session, refs, table.item.exclude ?? [], base);
+    const kept = await excludeContainers(session, refs, itemSpec.exclude ?? [], base);
     containers = kept;
     const outcome = settled?.resolution.outcome ?? UNRESOLVED;
     item = {
@@ -599,8 +746,15 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
       ...withinPart,
     };
     itemSelectors = settled?.selectors ?? null;
-    itemFingerprint = settled?.promotion?.fingerprint ?? table.item.fingerprint;
+    itemFingerprint = settled?.promotion?.fingerprint ?? itemSpec.fingerprint;
     itemAncestors = itemFingerprint?.ancestors ?? [];
+    if (table.list && itemSelectors && kept.length > 0 && opts.listCache) {
+      opts.listCache.set(table.list, {
+        selectors: itemSelectors,
+        ...(itemSpec.within ? { within: withinSelectors } : {}),
+        ...(frame ? { frame: frame.selectors } : {}),
+      });
+    }
   }
 
   /** A `hover` field's element gets the real mouse over it right before it is read. */
@@ -619,11 +773,52 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
   const firstContainer = containers[0];
   const realContainers = containers.filter((c): c is ElementRef => c !== undefined);
   let probed: Promise<ElementRef | undefined> | undefined;
-  const probe = () => (probed ??= probeContainer(session, cache, realContainers, table.item?.fingerprint, itemFingerprint, threshold, base));
+  const probe = () => (probed ??= probeContainer(session, cache, realContainers, itemSpec?.fingerprint, itemFingerprint, threshold, base));
+  const varsValues = mergedVars(opts.vars, opts.scope);
   for (const [index, field] of table.fields.entries()) {
     // Recipe fields without `overrideUrl: 'element'` have no DOM target to extract in Phase 1.
     if (field.type === 'recipe' && field.overrideUrl !== 'element') {
       states.push({ field, settled: null, pageValue: { value: null, found: true }, missingRows: [] });
+      continue;
+    }
+    // Template / loop-index value field: interpolate and convert directly without querying the DOM.
+    if (field.value !== undefined) {
+      const raw = fillText(field.value, recipe.vars, varsValues);
+      const converted = convertValue(field.type, raw, opts.pageUrl);
+      const found = converted !== null && converted !== '';
+      states.push({ field, settled: null, pageValue: { value: found ? converted : null, found }, missingRows: [] });
+      continue;
+    }
+    // Loop-variable scoped field (`scope` is neither `item` nor `page`).
+    if (field.scope !== 'item' && field.scope !== 'page') {
+      const loopRef = lookupLoopElement(opts.scope, field.scope);
+      if (field.self === true) {
+        await hoverFor(field, loopRef);
+        const pageValue = await fieldValue(session, field, loopRef, opts.pageUrl);
+        states.push({ field, settled: null, pageValue, missingRows: [] });
+        continue;
+      }
+      if (!loopRef) {
+        states.push({ field, settled: null, pageValue: { value: null, found: false }, missingRows: [] });
+        continue;
+      }
+      const target = fieldTarget(field, index, table.name);
+      if (reused) {
+        const selectors = reused.fields[index] ?? null;
+        const settled = await replay(selectors, loopRef);
+        const ref = settled?.resolution.refs[0];
+        await hoverFor(field, ref);
+        const pageValue = await fieldValue(session, field, ref, opts.pageUrl);
+        states.push({ field, settled, pageValue, missingRows: [] });
+      } else {
+        const ctx = context({ within: loopRef });
+        const settled = await resolveTarget(ladder, target, ctx, settle(target, ctx));
+        record(settled);
+        const ref = settled?.resolution.refs[0];
+        await hoverFor(field, ref);
+        const pageValue = await fieldValue(session, field, ref, opts.pageUrl);
+        states.push({ field, settled, pageValue, missingRows: [] });
+      }
       continue;
     }
     const target = fieldTarget(field, index, table.name);
@@ -655,7 +850,7 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
       states.push({ field, settled, pageValue, missingRows: [] });
       continue;
     }
-    if (table.item && realContainers.length === 0) {
+    if (itemSpec && realContainers.length === 0) {
       states.push({ field, settled: null, missingRows: [] });
       continue;
     }
@@ -692,10 +887,11 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
   // Drop rows on which a required field resolved nothing or read empty.
   const dropped: DroppedRow[] = [];
   const rows: Row[] = [];
+  const baseIndex = opts.indexOffset ?? 0;
   for (const [index, row] of extracted.entries()) {
     const fields = states.filter((s) => !s.field.optional && s.missingRows.includes(index)).map((s) => s.field.name);
     if (fields.length > 0) dropped.push({ index, fields });
-    else rows.push({ ...row, _index: rows.length });
+    else rows.push({ ...row, _index: baseIndex + rows.length });
   }
 
   const fields: FieldReport[] = states.map(({ field, settled, missingRows }) => {
@@ -726,11 +922,11 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
   const missingRequired: string[] = [];
   const warnings: string[] = [];
   const prefix = opts.label ? `table "${opts.label}": ` : '';
-  if (table.item && withinReport?.outcome.kind === 'unresolved') {
+  if (itemSpec && withinReport?.outcome.kind === 'unresolved') {
     if (withinMissing) missingRequired.push('within');
     else warnings.push(`${prefix}list parent (item.within) missing on page ${opts.page}; item containers were found in the whole document`);
   }
-  if (table.item && containerCount === 0) missingRequired.push('item');
+  if (itemSpec && containerCount === 0) missingRequired.push('item');
   for (const report of fields) {
     if (report.optional) continue;
     if (report.status === 'missing' && containerCount > 0) missingRequired.push(report.name);
@@ -744,11 +940,11 @@ export async function extractTable(session: Session, recipe: Recipe, table: Reci
 
   // An item table that matched nothing has nothing to reuse: a later page resolves it afresh.
   const resolved: ResolvedSelectors | null =
-    table.item && containerCount === 0 && !reused
+    itemSpec && containerCount === 0 && !reused
       ? null
       : {
           item: itemSelectors,
-          ...(table.item?.within ? { within: withinSelectors } : {}),
+          ...(itemSpec?.within ? { within: withinSelectors } : {}),
           fields: states.map((s) => s.settled?.selectors ?? null),
           ...(frame ? { frame: frame.selectors } : {}),
         };

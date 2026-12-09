@@ -166,7 +166,7 @@ test.describe('a recipe with tables', () => {
     recipe.name = name;
     recipe.url = `${recipe.url}&paginate=url&page={page}${query}`;
     recipe.vars = [...recipe.vars!, { name: 'page', type: 'string', default: '1' }];
-    recipe.sequence = [{ paginate: { kind: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 2, do: recipe.sequence as { extract: string }[] } }];
+    recipe.sequence = [{ kind: 'paginate', mode: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 2, do: recipe.sequence as { extract: string }[] }];
     return scoop.writeRecipe(recipe);
   }
 

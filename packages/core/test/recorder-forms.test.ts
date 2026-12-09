@@ -105,7 +105,7 @@ describe('recorder fills with variables', () => {
 describe('variable kinds in the draft', () => {
   const recipe = () =>
     loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'sunat-menu',
       url: 'https://x.test/{period}',
       vars: [
@@ -114,7 +114,7 @@ describe('variable kinds in the draft', () => {
         { name: 'video', type: 'path', default: '~/clips/demo.mp4' },
       ],
       flows: [{ name: 'login', steps: [{ kind: 'fill', target: { selectors: [{ strategy: 'css', value: '#p', stability: 'medium' }] }, value: '{pass}{video}' }] }],
-      sequence: [{ flow: 'login' }],
+      steps: [{ kind: 'call', flow: 'login' }],
     });
 
   it('loads kinds and origins, keeps external values read-only, and saves the recipe default for external values and nothing for secrets', () => {

@@ -15,15 +15,15 @@ describe('CLI sub-recipe validation and run serialization', () => {
     await mkdir(recipesDir, { recursive: true });
 
     const detail = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'job-detail',
       url: 'https://work.test/jobs/{id}',
       vars: [{ name: 'id', type: 'string' }],
       fields: [{ name: 'salary', type: 'text', selectors: [{ strategy: 'css', value: '.salary', stability: 'stable' }] }],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
     const list = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'jobs-list',
       url: 'https://work.test/list',
       vars: [],
@@ -32,10 +32,10 @@ describe('CLI sub-recipe validation and run serialization', () => {
         { name: 'job_url', type: 'url', selectors: [{ strategy: 'css', value: 'a', stability: 'stable' }] },
         { name: 'details', type: 'recipe', recipe: 'job-detail', overrideUrl: { field: 'job_url' } },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
     const cyclic = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'cyclic',
       url: 'https://work.test/list',
       vars: [],
@@ -44,7 +44,7 @@ describe('CLI sub-recipe validation and run serialization', () => {
         { name: 'job_url', type: 'url', selectors: [{ strategy: 'css', value: 'a', stability: 'stable' }] },
         { name: 'loop', type: 'recipe', recipe: 'cyclic', overrideUrl: { field: 'job_url' } },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
 
     await writeFile(join(recipesDir, 'job-detail.json'), saveRecipe(detail));
@@ -70,15 +70,15 @@ describe('CLI sub-recipe validation and run serialization', () => {
     await mkdir(recipesDir, { recursive: true });
 
     const detail = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'job-detail',
       url: 'https://work.test/jobs/{id}',
       vars: [{ name: 'id', type: 'string' }],
       fields: [{ name: 'salary', type: 'text', selectors: [{ strategy: 'css', value: '.salary', stability: 'stable' }] }],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
     const list = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'jobs-list',
       url: 'https://work.test/list',
       vars: [],
@@ -88,7 +88,7 @@ describe('CLI sub-recipe validation and run serialization', () => {
         { name: 'job_url', type: 'url', selectors: [{ strategy: 'css', value: 'a', stability: 'stable' }] },
         { name: 'details', type: 'recipe', recipe: 'job-detail', overrideUrl: { field: 'job_url' } },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
     await writeFile(join(recipesDir, 'job-detail.json'), saveRecipe(detail));
     await writeFile(join(recipesDir, 'jobs-list.json'), saveRecipe(list));

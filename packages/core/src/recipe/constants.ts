@@ -1,5 +1,5 @@
 /** Recipe enumerations, kept free of zod so the injected page can import them cheaply. */
-export const SCHEMA_VERSION = 2 as const;
+export const SCHEMA_VERSION = 3 as const;
 /** Longest recipe, table, or variable description. */
 export const DESCRIPTION_MAX = 2000;
 /** Valid recipe tag: lowercase kebab-case (alphanumeric segments separated by single hyphens). */
@@ -17,10 +17,40 @@ export const FIELD_SCOPES = ['item', 'page'] as const;
 export const DEFAULT_MAX_SUB_RECIPE_DEPTH = 5;
 /** `none` stands for a recipe without a paginate block. */
 export const PAGINATION_KINDS = ['none', 'url', 'next', 'more', 'scroll'] as const;
-export const PAGINATE_KINDS = ['url', 'next', 'more', 'scroll'] as const;
+export const PAGINATE_MODES = ['url', 'next', 'more', 'scroll'] as const;
+export const PAGINATE_KINDS = PAGINATE_MODES;
 export const STOP_RULES = ['no-new-items', 'first-item-repeats', 'target-missing'] as const;
 export const GUARD_KINDS = ['login', 'captcha', 'zero-fields'] as const;
-export const STEP_KINDS = ['click', 'fill', 'press', 'wait', 'await-user', 'download', 'agent'] as const;
+export const STEP_KINDS = [
+  'click',
+  'fill',
+  'press',
+  'wait',
+  'await-user',
+  'download',
+  'agent',
+  'extract',
+  'each',
+  'if',
+  'paginate',
+  'call',
+] as const;
+export const CONDITION_KINDS = [
+  'exists',
+  'visible',
+  'enabled',
+  'disabled',
+  'matches',
+  'text',
+  'attr',
+  'count',
+  'and',
+  'or',
+  'not',
+] as const;
+export const STRING_CONDITION_OPS = ['equals', 'not-equals', 'contains', 'not-contains', 'matches'] as const;
+export const ATTR_CONDITION_OPS = ['exists', 'equals', 'not-equals', 'contains', 'not-contains', 'matches'] as const;
+export const COUNT_CONDITION_OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte'] as const;
 export const STEP_WINDOWS = ['same', 'popup'] as const;
 export const STEP_UNTILS = ['appears', 'disappears', 'download', 'networkidle', 'response'] as const;
 /** Reach of an `agent` step: the page it starts on, or any page of that page's origin. */

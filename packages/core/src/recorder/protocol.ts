@@ -1195,7 +1195,7 @@ export function tableMode(table: Pick<DraftTable, 'item' | 'fields'>): TableMode
 }
 
 /** The scope of a field added to a table: `item` in a list, else `page`. */
-export function scopeForTable(table: Pick<DraftTable, 'item' | 'fields'>): FieldScope {
+export function scopeForTable(table: Pick<DraftTable, 'item' | 'fields'>): 'item' | 'page' {
   return tableMode(table) === 'list' ? 'item' : 'page';
 }
 

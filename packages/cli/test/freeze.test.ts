@@ -14,7 +14,7 @@ const URL_ = 'https://h.test/report';
 const CSS = (value: string) => [{ strategy: 'css' as const, value, stability: 'stable' as const }];
 
 const grab = (extra: Record<string, unknown> = {}): RecipeInput => ({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'grab-pdf',
   url: '{url}',
   vars: [{ name: 'url', type: 'string', raw: true }],
@@ -27,7 +27,7 @@ const grab = (extra: Record<string, unknown> = {}): RecipeInput => ({
       ],
     },
   ],
-  sequence: [{ flow: 'grab' }],
+  steps: [{ kind: 'call', flow: 'grab' }],
 });
 
 const page = (): FakePage => ({
@@ -66,7 +66,7 @@ describe('webscoop freeze', () => {
     expect(saved.flows[0]!.steps[0]!.id).toBe('agent-1');
     expect(saved.flows[0]!.steps[1]!.kind).toBe('download');
     expect(saved.flows[0]!.steps[1]!.generatedBy).toBe('agent-1');
-    expect(saved.flows[0]!.steps[1]!.target?.selectors.some((s) => s.strategy === 'id' && s.value === 'pdf')).toBe(true);
+    expect((saved.flows[0]!.steps[1] as { target?: { selectors: { strategy: string; value: string }[] } }).target?.selectors.some((s) => s.strategy === 'id' && s.value === 'pdf')).toBe(true);
     expect(saved.flows[0]!.steps[2]!.kind).toBe('wait');
 
     // recipes --json should omit agent: true once frozen
@@ -80,7 +80,7 @@ describe('webscoop freeze', () => {
 
   it('supports --refreeze replacing only linked generatedBy steps and --unfreeze without display or LLM', async () => {
     const dir = await setup([{ reply: { action: 'click', ref: 'e2', reason: 'alt PDF button' } }], {
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'grab-pdf',
       url: '{url}',
       vars: [{ name: 'url', type: 'string', raw: true }],
@@ -94,7 +94,7 @@ describe('webscoop freeze', () => {
           ],
         },
       ],
-      sequence: [{ flow: 'grab' }],
+      steps: [{ kind: 'call', flow: 'grab' }],
     });
 
     const refreezeIo = testIo({
@@ -105,7 +105,7 @@ describe('webscoop freeze', () => {
     expect(refreezeIo.err()).toContain('re-froze 1 agent step in "grab-pdf" (1 deterministic step written, replaced 1)');
 
     const afterRefreeze = loadRecipe(await readFile(join(dir, 'recipes', 'grab-pdf.json'), 'utf8'));
-    expect(afterRefreeze.flows[0]!.steps[1]!.target?.selectors.some((s) => s.strategy === 'id' && s.value === 'alt')).toBe(true);
+    expect((afterRefreeze.flows[0]!.steps[1] as { target?: { selectors: { strategy: string; value: string }[] } }).target?.selectors.some((s) => s.strategy === 'id' && s.value === 'alt')).toBe(true);
     expect(afterRefreeze.flows[0]!.steps[2]!.kind).toBe('wait');
 
     // Unfreeze without display or LLM
@@ -121,7 +121,7 @@ describe('webscoop freeze', () => {
 
   it('requires --step or --all when multiple active agent steps exist in non-TTY and supports TTY picker', async () => {
     const multi: RecipeInput = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'multi',
       url: URL_,
       vars: [],
@@ -134,7 +134,7 @@ describe('webscoop freeze', () => {
           ],
         },
       ],
-      sequence: [{ flow: 'main' }],
+      steps: [{ kind: 'call', flow: 'main' }],
     };
     const dir = await setup([
       { reply: { action: 'done', reason: 'skip first' } },

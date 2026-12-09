@@ -238,7 +238,7 @@ describe('editing a saved field', () => {
 describe('editing a one entry tables recipe', () => {
   const recipe = () => {
     const { item, fields, ...rest } = referenceRecipe();
-    return { ...rest, tables: [{ name: 'products', ...(item ? { item } : {}), fields: fields! }], sequence: [{ extract: 'products' }] };
+    return { ...rest, tables: [{ name: 'products', ...(item ? { item } : {}), fields: fields! }], steps: [{ kind: 'extract' as const, table: 'products' }] };
   };
 
   it('loads like the shorthand and saves back in the tables form', () => {

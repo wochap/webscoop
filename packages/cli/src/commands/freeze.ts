@@ -85,7 +85,7 @@ function parseStepSpec(spec: string): { flow: string; index: number } {
 }
 
 function formatGoalPreview(step: Step): string {
-  const raw = (step.goal ?? '').replace(/\s+/g, ' ').trim();
+  const raw = (step.kind === 'agent' ? (step.goal ?? '') : '').replace(/\s+/g, ' ').trim();
   return raw.length > 60 ? `${raw.slice(0, 59)}…` : raw;
 }
 
@@ -329,7 +329,7 @@ export async function freezeCommand(io: CliIo, recipeRef: string, opts: FreezeCo
     try {
       const steps = compileAgentActions(trace, {
         agentStepId: target.step.id ?? 'pending',
-        agentStep: target.step,
+        agentStep: target.step as Extract<Step, { kind: 'agent' }>,
         recipeVars: recipe.vars,
         resolvedVars: vars,
       });

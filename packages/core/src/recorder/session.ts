@@ -1856,7 +1856,7 @@ export class RecorderController {
 
     const base = dedupe(selection.candidates.length > 0 ? selection.candidates : generate(node));
     const containerNode = this.table().item && selection.containerPath ? nodeAt(root, selection.containerPath) : null;
-    let scope: FieldScope = 'page';
+    let scope: 'item' | 'page' = 'page';
     let candidates: ProtocolCandidate[];
     if (containerNode) {
       scope = 'item';
@@ -1876,7 +1876,7 @@ export class RecorderController {
     if (typed) {
       // The typed candidate comes first as primary; generated ones of another scope do not apply.
       candidates = typed.scope === scope ? [typed.candidate, ...candidates.filter((c) => !sameSelector(c, typed.candidate))] : [typed.candidate];
-      scope = typed.scope;
+      scope = (typed.scope === 'item' || typed.scope === 'page' ? typed.scope : 'page') as 'item' | 'page';
     } else if (seed && editing) {
       // Opening an edit: the saved candidates first, the saved primary on top, then fresh ones.
       candidates = editing.options.scope === scope ? dedupe([...seed, ...candidates]) : seed;
@@ -2145,7 +2145,7 @@ export class RecorderController {
     if (!selected || !node || !root) throw new Error('select an element first');
     if (table !== null && !this.draft.tables[table]) throw new Error(`no table at index ${table}`);
     const item = table === null ? null : this.draft.tables[table]!.item;
-    let scope: FieldScope = 'page';
+    let scope: 'item' | 'page' = 'page';
     let candidates: ProtocolCandidate[] = [];
     let containerPath: number[] | null = null;
     if (item) {
@@ -3972,7 +3972,7 @@ export class RecorderController {
       if (def.kind === 'fill') return `fill ${def.value ?? ''}`.trim();
       if (def.kind === 'press') return `press ${def.value ?? ''}`.trim();
       if (def.kind === 'wait') return def.until ? `wait ${def.until}` : def.value ? `wait ${def.value}ms` : 'wait';
-      const sel = def.target?.selectors[0]?.value;
+      const sel = 'target' in def && def.target && 'selectors' in def.target ? def.target.selectors[0]?.value : undefined;
       return sel ? `${def.kind} ${sel}` : def.kind;
     };
 
@@ -4019,8 +4019,8 @@ export class RecorderController {
               flow: e.flow,
               index: e.index,
               ...(e.label ? { label: e.label } : {}),
-              goal: e.goal ?? stepDefOf(e.flow, e.index)?.goal ?? '',
-              maxTurns: e.maxTurns ?? stepDefOf(e.flow, e.index)?.maxTurns ?? DEFAULT_MAX_TURNS,
+              goal: e.goal ?? (stepDefOf(e.flow, e.index)?.kind === 'agent' ? (stepDefOf(e.flow, e.index) as { goal?: string }).goal : undefined) ?? '',
+              maxTurns: e.maxTurns ?? (stepDefOf(e.flow, e.index)?.kind === 'agent' ? (stepDefOf(e.flow, e.index) as { maxTurns?: number }).maxTurns : undefined) ?? DEFAULT_MAX_TURNS,
               turns: [],
               active: true,
               status: 'running',
@@ -4057,8 +4057,8 @@ export class RecorderController {
           flow: e.flow,
           index: e.index,
           ...(e.label ? { label: e.label } : {}),
-          goal: def?.goal ?? '',
-          maxTurns: def?.maxTurns ?? DEFAULT_MAX_TURNS,
+          goal: def?.kind === 'agent' ? (def.goal ?? '') : '',
+          maxTurns: def?.kind === 'agent' ? (def.maxTurns ?? DEFAULT_MAX_TURNS) : DEFAULT_MAX_TURNS,
           turns: [e.turn],
           active: true,
           status: 'running',
@@ -4116,8 +4116,8 @@ export class RecorderController {
             flow: step.flow,
             index: step.index,
             ...(step.label ? { label: step.label } : {}),
-            goal: def?.goal ?? '',
-            maxTurns: def?.maxTurns ?? DEFAULT_MAX_TURNS,
+            goal: def?.kind === 'agent' ? (def.goal ?? '') : '',
+            maxTurns: def?.kind === 'agent' ? (def.maxTurns ?? DEFAULT_MAX_TURNS) : DEFAULT_MAX_TURNS,
             turns: [],
             active: false,
             status: step.outcome === 'failed' ? 'failed' : 'ok',

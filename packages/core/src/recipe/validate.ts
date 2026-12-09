@@ -1,6 +1,6 @@
 import type { z } from 'zod';
-import { templateProblem, templateVariables } from '../template';
-import { RecipeSchema, type Recipe } from './schema';
+import { VARIABLE, templateProblem, templateVariables } from '../template';
+import { RecipeSchema, isSelectorTarget, type Recipe, type Step } from './schema';
 import { tablesOf } from './tables';
 
 export interface ValidationError {
@@ -31,10 +31,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Field checks within one table: unique names, one key at most, `item` scope only with an item block, and sub-recipe bindings. */
+function stripDollar(ref: string): string {
+  return ref.startsWith('$') ? ref.slice(1) : ref;
+}
+
+/** Recursively check whether any enabled step in a raw step tree satisfies `pred`. */
+function rawStepsSome(steps: unknown, pred: (step: Record<string, unknown>) => boolean): boolean {
+  if (!Array.isArray(steps)) return false;
+  for (const step of steps) {
+    if (!isRecord(step) || step.disabled === true) continue;
+    if (pred(step)) return true;
+    if (rawStepsSome(step.do, pred)) return true;
+    if (rawStepsSome(step.then, pred)) return true;
+    if (rawStepsSome(step.else, pred)) return true;
+  }
+  return false;
+}
+
+/** Field checks within one table: unique names, one key at most, `item` scope only when list-backed, `value` template syntax, and sub-recipe bindings. */
 function fieldErrors(
   fields: unknown[],
-  hasItem: boolean,
+  listBacked: boolean,
   at: (string | number)[],
   declaredVars: ReadonlySet<string>,
   table?: string,
@@ -44,7 +61,7 @@ function fieldErrors(
   const fieldTypes = new Map<string, unknown>();
   const keys: number[] = [];
   const where = table === undefined ? 'the recipe has' : `table "${table}" has`;
-  fields.forEach((field, index) => {
+  fields.forEach((field) => {
     if (!isRecord(field)) return;
     if (typeof field.name === 'string' && !fieldTypes.has(field.name)) {
       fieldTypes.set(field.name, field.type);
@@ -53,11 +70,21 @@ function fieldErrors(
   fields.forEach((field, index) => {
     if (!isRecord(field)) return;
     const name = typeof field.name === 'string' ? field.name : `#${index}`;
-    if (field.scope === 'item' && !hasItem) {
+    if (field.scope === 'item' && !listBacked) {
       errors.push({
         path: jsonPath([...at, index, 'scope']),
-        message: `field "${name}" has scope item but ${where} no item block`,
+        message: `field "${name}" has scope item but ${where} no list or item block`,
       });
+    }
+    if (typeof field.value === 'string') {
+      const stripped = field.value.replace(VARIABLE, '1');
+      const brace = stripped.search(/[{}]/);
+      if (brace !== -1) {
+        errors.push({
+          path: jsonPath([...at, index, 'value']),
+          message: `field "${name}" value has unmatched "${stripped[brace]}" (variables look like {name})`,
+        });
+      }
     }
     if (typeof field.name === 'string') {
       if (seen.has(field.name)) {
@@ -123,6 +150,432 @@ function fieldErrors(
   return errors;
 }
 
+interface ScopeCtx {
+  elements: ReadonlySet<string>;
+  indices: ReadonlySet<string>;
+}
+
+const EMPTY_SCOPE: ScopeCtx = { elements: new Set(), indices: new Set() };
+
+interface TreeValidationEnv {
+  declared: ReadonlySet<string>;
+  secrets: ReadonlySet<string>;
+  pathVars: ReadonlySet<string>;
+  lists: ReadonlyMap<string, Record<string, unknown>>;
+  tables: ReadonlyMap<string, Record<string, unknown>>;
+  flows: ReadonlyMap<string, { flow: Record<string, unknown>; index: number }>;
+  errors: ValidationError[];
+  extractedTables: Set<string>;
+  usedFlows: Set<string>;
+  urlPaginateCount: number;
+}
+
+function checkNestedFrame(owner: unknown, at: (string | number)[], what: string, errors: ValidationError[]): void {
+  if (isRecord(owner) && isRecord(owner.frame) && owner.frame.frame !== undefined) {
+    errors.push({ path: jsonPath([...at, 'frame', 'frame']), message: `${what} has a frame inside its frame; nested iframes are not supported` });
+  }
+}
+
+function checkTarget(
+  target: unknown,
+  at: (string | number)[],
+  what: string,
+  env: TreeValidationEnv,
+  scope: ScopeCtx | null,
+): void {
+  if (!isRecord(target)) return;
+  if (typeof target.ref === 'string') {
+    if (scope !== null) {
+      const name = stripDollar(target.ref);
+      if (!scope.elements.has(name)) {
+        env.errors.push({
+          path: jsonPath([...at, 'ref']),
+          message: `${what} references out-of-scope loop variable "${target.ref}"`,
+        });
+      }
+    }
+    return;
+  }
+  checkNestedFrame(target, at, what, env.errors);
+  if (typeof target.within === 'string' && scope !== null) {
+    const name = stripDollar(target.within);
+    if (!scope.elements.has(name)) {
+      env.errors.push({
+        path: jsonPath([...at, 'within']),
+        message: `${what} scopes within out-of-scope loop variable "${target.within}"`,
+      });
+    }
+  }
+  if (Array.isArray(target.selectors)) {
+    target.selectors.forEach((cand, cIndex) => {
+      if (!isRecord(cand) || typeof cand.value !== 'string') return;
+      for (const variable of templateVariables(cand.value)) {
+        const cPath = jsonPath([...at, 'selectors', cIndex, 'value']);
+        const known = env.declared.has(variable) || (scope !== null && scope.indices.has(variable));
+        if (!known && scope !== null) {
+          env.errors.push({ path: cPath, message: `${what} target selector uses undeclared variable "${variable}"` });
+        } else if (env.secrets.has(variable)) {
+          env.errors.push({ path: cPath, message: `${what} target selector cannot use secret variable "${variable}"` });
+        } else if (env.pathVars.has(variable)) {
+          env.errors.push({ path: cPath, message: `${what} target selector cannot use path variable "${variable}"` });
+        }
+      }
+    });
+  }
+}
+
+function checkCondition(
+  cond: unknown,
+  at: (string | number)[],
+  what: string,
+  env: TreeValidationEnv,
+  scope: ScopeCtx | null,
+): void {
+  if (!isRecord(cond) || typeof cond.kind !== 'string') return;
+  if (cond.kind === 'and' || cond.kind === 'or') {
+    if (Array.isArray(cond.conditions)) {
+      cond.conditions.forEach((sub, i) => checkCondition(sub, [...at, 'conditions', i], what, env, scope));
+    }
+    return;
+  }
+  if (cond.kind === 'not') {
+    checkCondition(cond.condition, [...at, 'condition'], what, env, scope);
+    return;
+  }
+  if (typeof cond.list === 'string' && !env.lists.has(cond.list)) {
+    env.errors.push({ path: jsonPath([...at, 'list']), message: `${what} condition references unknown list "${cond.list}"` });
+  }
+  if (typeof cond.ref === 'string' && scope !== null) {
+    const name = stripDollar(cond.ref);
+    if (!scope.elements.has(name)) {
+      env.errors.push({ path: jsonPath([...at, 'ref']), message: `${what} condition references out-of-scope loop variable "${cond.ref}"` });
+    }
+  }
+  if (typeof cond.within === 'string' && scope !== null) {
+    const name = stripDollar(cond.within);
+    if (!scope.elements.has(name)) {
+      env.errors.push({ path: jsonPath([...at, 'within']), message: `${what} condition scopes within out-of-scope loop variable "${cond.within}"` });
+    }
+  }
+  if (isRecord(cond.target)) {
+    checkTarget(cond.target, [...at, 'target'], `${what} condition`, env, scope);
+  }
+  if ((cond.kind === 'text' || cond.kind === 'attr') && cond.op === 'matches' && typeof cond.value === 'string') {
+    const problem = regexProblem(cond.value);
+    if (problem) {
+      env.errors.push({ path: jsonPath([...at, 'value']), message: `${what} condition has invalid regex: ${problem}` });
+    }
+  }
+}
+
+function checkStepSyntax(
+  step: Record<string, unknown>,
+  at: (string | number)[],
+  stepPath: string,
+  ownerLabel: string,
+  env: TreeValidationEnv,
+  seenIds: Map<string, string>,
+): void {
+  if (typeof step.kind !== 'string') return;
+  const kind = step.kind;
+  const pathOf = (...rest: (string | number)[]) => jsonPath([...at, ...rest]);
+  const what = `${ownerLabel} step ${stepPath} (${kind})`;
+
+  if (typeof step.id === 'string') {
+    if (seenIds.has(step.id)) {
+      env.errors.push({
+        path: pathOf('id'),
+        message: `duplicate step id "${step.id}" in ${ownerLabel} (first declared at step ${seenIds.get(step.id)!})`,
+      });
+    } else {
+      seenIds.set(step.id, stepPath);
+    }
+  }
+
+  const isAction = ['click', 'fill', 'press', 'wait', 'await-user', 'download', 'agent'].includes(kind);
+  if (!isAction) {
+    if (kind === 'each') {
+      if (typeof step.list === 'string' && !env.lists.has(step.list)) {
+        env.errors.push({ path: pathOf('list'), message: `${what} references unknown list "${step.list}"` });
+      }
+      if (Array.isArray(step.do)) {
+        step.do.forEach((child, i) => {
+          if (isRecord(child)) checkStepSyntax(child, [...at, 'do', i], `${stepPath}.${i + 1}`, ownerLabel, env, seenIds);
+        });
+      }
+    } else if (kind === 'if') {
+      checkCondition(step.condition, [...at, 'condition'], what, env, null);
+      if (Array.isArray(step.then)) {
+        step.then.forEach((child, i) => {
+          if (isRecord(child)) checkStepSyntax(child, [...at, 'then', i], `${stepPath}.${i + 1}`, ownerLabel, env, seenIds);
+        });
+      }
+      if (Array.isArray(step.else)) {
+        step.else.forEach((child, i) => {
+          if (isRecord(child)) checkStepSyntax(child, [...at, 'else', i], `${stepPath}.else.${i + 1}`, ownerLabel, env, seenIds);
+        });
+      }
+    } else if (kind === 'paginate') {
+      if ((step.mode === 'next' || step.mode === 'more') && step.target === undefined) {
+        env.errors.push({ path: pathOf('target'), message: `${what} of mode ${String(step.mode)} needs a target` });
+      }
+      if (step.mode === 'url' && step.param === undefined) {
+        env.errors.push({ path: pathOf('param'), message: `${what} of mode url needs a param` });
+      }
+      if (isRecord(step.target)) {
+        checkTarget(step.target, [...at, 'target'], what, env, null);
+      }
+      if (typeof step.driving === 'string') {
+        const list = env.lists.get(step.driving);
+        const table = env.tables.get(step.driving);
+        if (!list && !table) {
+          env.errors.push({ path: pathOf('driving'), message: `${what} driving target "${step.driving}" is not a declared list or table` });
+        } else if (!list && table && table.item === undefined && table.list === undefined) {
+          env.errors.push({ path: pathOf('driving'), message: `${what} driving table "${step.driving}" has no list or item block` });
+        }
+      }
+      if (Array.isArray(step.do)) {
+        step.do.forEach((child, i) => {
+          if (isRecord(child)) checkStepSyntax(child, [...at, 'do', i], `${stepPath}.${i + 1}`, ownerLabel, env, seenIds);
+        });
+      }
+    } else if (kind === 'extract') {
+      if (typeof step.table === 'string' && !env.tables.has(step.table)) {
+        env.errors.push({ path: pathOf('table'), message: `${what} extracts unknown table "${step.table}"` });
+      }
+    } else if (kind === 'call') {
+      if (typeof step.flow === 'string') {
+        const entry = env.flows.get(step.flow);
+        if (!entry) {
+          env.errors.push({ path: pathOf('flow'), message: `${what} names unknown flow "${step.flow}"` });
+        } else if (entry.flow.trigger !== undefined) {
+          env.errors.push({ path: pathOf('flow'), message: `${what}: flow "${step.flow}" is reactive and cannot be called` });
+        }
+      }
+    }
+    return;
+  }
+
+  if (kind !== 'fill' && step.pickOption !== undefined) {
+    env.errors.push({ path: pathOf('pickOption'), message: `${what} sets pickOption, which only fill steps take` });
+  }
+  if (kind === 'agent' && step.generatedBy !== undefined) {
+    env.errors.push({ path: pathOf('generatedBy'), message: `${what} sets generatedBy, which agent steps cannot have` });
+  }
+  if (['click', 'fill', 'await-user'].includes(kind) && step.target === undefined) {
+    env.errors.push({ path: pathOf('target'), message: `${what} needs a target` });
+  }
+  if (['fill', 'press'].includes(kind) && step.value === undefined) {
+    env.errors.push({ path: pathOf('value'), message: `${what} needs a value` });
+  }
+  if (kind === 'wait') {
+    const until = step.until;
+    if (until === undefined) {
+      if (step.target === undefined && !(typeof step.value === 'string' && /^\d+$/.test(step.value))) {
+        env.errors.push({ path: pathOf(), message: `${what} needs a target or a value in milliseconds` });
+      } else if (step.target !== undefined && step.value !== undefined) {
+        env.errors.push({ path: pathOf('value'), message: `${what} cannot set both target and value` });
+      }
+    } else if (until === 'appears' || until === 'disappears') {
+      if (step.target === undefined) env.errors.push({ path: pathOf('target'), message: `${what} needs a target for until ${until}` });
+      if (step.value !== undefined) env.errors.push({ path: pathOf('value'), message: `${what} cannot set value with until ${until}` });
+    } else if (until === 'networkidle') {
+      if (step.target !== undefined) env.errors.push({ path: pathOf('target'), message: `${what} cannot set target with until networkidle` });
+      if (step.value !== undefined) env.errors.push({ path: pathOf('value'), message: `${what} cannot set value with until networkidle` });
+    } else if (until === 'response') {
+      if (step.target !== undefined) env.errors.push({ path: pathOf('target'), message: `${what} cannot set target with until response` });
+      if (typeof step.value !== 'string' || step.value === '') {
+        env.errors.push({ path: pathOf('value'), message: `${what} needs a response URL regex in value` });
+      } else {
+        const problem = regexProblem(step.value);
+        if (problem) env.errors.push({ path: pathOf('value'), message: `${what} has invalid response regex: ${problem}` });
+      }
+    } else {
+      env.errors.push({ path: pathOf('until'), message: `${what} accepts until: appears, disappears, networkidle, or response` });
+    }
+  }
+  if (kind === 'await-user' && step.until !== 'appears' && step.until !== 'disappears') {
+    env.errors.push({ path: pathOf('until'), message: `${what} needs until: appears or disappears` });
+  }
+  if (kind !== 'wait' && kind !== 'await-user' && kind !== 'agent' && step.until !== undefined) {
+    env.errors.push({ path: pathOf('until'), message: `${what} sets until, which only wait, await-user, and agent steps take` });
+  }
+  if (kind === 'agent') {
+    if (step.until !== undefined && step.until !== 'download' && step.until !== 'appears' && step.until !== 'disappears') {
+      env.errors.push({ path: pathOf('until'), message: `${what} accepts until: download, appears, or disappears` });
+    }
+    const watches = step.until === 'appears' || step.until === 'disappears';
+    if (watches && step.target === undefined) env.errors.push({ path: pathOf('target'), message: `${what} needs a target for until ${String(step.until)}` });
+    if (!watches && step.target !== undefined) env.errors.push({ path: pathOf('target'), message: `${what} declares a target; an agent step has a target only with until appears or disappears` });
+    if (typeof step.goal !== 'string' || step.goal.trim() === '') env.errors.push({ path: pathOf('goal'), message: `${what} needs a goal` });
+  } else {
+    for (const key of ['goal', 'llm', 'maxTurns', 'scope', 'submit'] as const) {
+      if (step[key] !== undefined) env.errors.push({ path: pathOf(key), message: `${what} sets ${key}, which only agent steps take` });
+    }
+  }
+  if (isRecord(step.target)) {
+    checkNestedFrame(step.target, [...at, 'target'], what, env.errors);
+  }
+}
+
+/** Validate loop scopes, index bindings, `extract` table compatibility, `url` paginate placement, and `call` acyclicity. */
+function checkStepScope(
+  steps: unknown,
+  at: (string | number)[],
+  prefix: string,
+  ownerLabel: string,
+  env: TreeValidationEnv,
+  scope: ScopeCtx,
+  depth: number,
+  inFlow: boolean,
+  flowStack: readonly string[],
+): void {
+  if (!Array.isArray(steps)) return;
+  steps.forEach((raw, index) => {
+    if (!isRecord(raw) || typeof raw.kind !== 'string') return;
+    const stepAt = [...at, index];
+    const stepPath = prefix ? `${prefix}.${index + 1}` : `${index + 1}`;
+    const what = `${ownerLabel} step ${stepPath} (${raw.kind})`;
+
+    if (raw.kind === 'each') {
+      if (typeof raw.within === 'string') {
+        const parent = stripDollar(raw.within);
+        if (!scope.elements.has(parent)) {
+          env.errors.push({
+            path: jsonPath([...stepAt, 'within']),
+            message: `${what} references out-of-scope loop variable "${raw.within}"`,
+          });
+        }
+      }
+      const nextElements = new Set(scope.elements);
+      const nextIndices = new Set(scope.indices);
+      if (typeof raw.as === 'string') {
+        if (scope.elements.has(raw.as) || scope.indices.has(raw.as) || env.declared.has(raw.as)) {
+          env.errors.push({
+            path: jsonPath([...stepAt, 'as']),
+            message: `${what} loop variable "${raw.as}" shadows an already-bound variable`,
+          });
+        }
+        nextElements.add(raw.as);
+      }
+      if (typeof raw.index === 'string') {
+        if (scope.elements.has(raw.index) || scope.indices.has(raw.index) || env.declared.has(raw.index)) {
+          env.errors.push({
+            path: jsonPath([...stepAt, 'index']),
+            message: `${what} index variable "${raw.index}" shadows an already-bound variable`,
+          });
+        }
+        nextIndices.add(raw.index);
+      }
+      checkStepScope(raw.do, [...stepAt, 'do'], stepPath, ownerLabel, env, { elements: nextElements, indices: nextIndices }, depth + 1, inFlow, flowStack);
+      return;
+    }
+
+    if (raw.kind === 'if') {
+      checkCondition(raw.condition, [...stepAt, 'condition'], what, env, scope);
+      checkStepScope(raw.then, [...stepAt, 'then'], stepPath, ownerLabel, env, scope, depth + 1, inFlow, flowStack);
+      if (Array.isArray(raw.else)) {
+        checkStepScope(raw.else, [...stepAt, 'else'], `${stepPath}.else`, ownerLabel, env, scope, depth + 1, inFlow, flowStack);
+      }
+      return;
+    }
+
+    if (raw.kind === 'paginate') {
+      if (raw.mode === 'url') {
+        if (depth > 0 || inFlow) {
+          env.errors.push({ path: jsonPath(stepAt), message: `${what} with mode "url" is only allowed at top level of steps` });
+        } else {
+          env.urlPaginateCount++;
+          if (env.urlPaginateCount > 1) {
+            env.errors.push({ path: jsonPath(stepAt), message: 'a recipe may contain at most one paginate step with mode "url"' });
+          }
+        }
+      }
+      if (isRecord(raw.target)) {
+        checkTarget(raw.target, [...stepAt, 'target'], what, env, scope);
+      }
+      checkStepScope(raw.do, [...stepAt, 'do'], stepPath, ownerLabel, env, scope, depth + 1, inFlow, flowStack);
+      return;
+    }
+
+    if (raw.kind === 'extract') {
+      if (typeof raw.table === 'string') {
+        env.extractedTables.add(raw.table);
+        const table = env.tables.get(raw.table);
+        if (table && Array.isArray(table.fields)) {
+          for (const field of table.fields) {
+            if (!isRecord(field)) continue;
+            const fname = typeof field.name === 'string' ? field.name : '<field>';
+            if (typeof field.scope === 'string' && field.scope !== 'item' && field.scope !== 'page') {
+              if (!scope.elements.has(field.scope)) {
+                env.errors.push({
+                  path: jsonPath(stepAt),
+                  message: `${what} extracts table "${raw.table}" whose field "${fname}" requires loop variable "$${field.scope}" which is not in scope`,
+                });
+              }
+            }
+            if (typeof field.value === 'string') {
+              for (const variable of templateVariables(field.value)) {
+                if (!env.declared.has(variable) && !scope.indices.has(variable)) {
+                  env.errors.push({
+                    path: jsonPath(stepAt),
+                    message: `${what} extracts table "${raw.table}" whose field "${fname}" uses unbound variable "${variable}"`,
+                  });
+                } else if (env.secrets.has(variable)) {
+                  env.errors.push({
+                    path: jsonPath(stepAt),
+                    message: `${what} extracts table "${raw.table}" whose field "${fname}" cannot use secret variable "${variable}"`,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    if (raw.kind === 'call') {
+      if (typeof raw.flow === 'string') {
+        env.usedFlows.add(raw.flow);
+        const entry = env.flows.get(raw.flow);
+        if (entry && entry.flow.trigger === undefined) {
+          const cycleIdx = flowStack.indexOf(raw.flow);
+          if (cycleIdx !== -1) {
+            const cycle = [...flowStack.slice(cycleIdx), raw.flow].join(' -> ');
+            env.errors.push({
+              path: jsonPath([...stepAt, 'flow']),
+              message: `${what}: cyclic flow call detected (${cycle})`,
+            });
+            return;
+          }
+          checkStepScope(entry.flow.steps, ['flows', entry.index, 'steps'], `${raw.flow}`, `flow "${raw.flow}"`, env, scope, depth + 1, true, [...flowStack, raw.flow]);
+        }
+      }
+      return;
+    }
+
+    // Action steps: check target and template variables against declared vars + loop indices.
+    if (isRecord(raw.target)) {
+      checkTarget(raw.target, [...stepAt, 'target'], what, env, scope);
+    }
+    if (raw.kind === 'agent' && typeof raw.goal === 'string') {
+      for (const variable of templateVariables(raw.goal)) {
+        if (!env.declared.has(variable) && !scope.indices.has(variable)) {
+          env.errors.push({ path: jsonPath([...stepAt, 'goal']), message: `template variable "${variable}" is not declared under vars` });
+        }
+      }
+    }
+    if ((raw.kind === 'fill' || raw.kind === 'download' || raw.kind === 'agent') && typeof raw.value === 'string') {
+      for (const variable of templateVariables(raw.value)) {
+        if (!env.declared.has(variable) && !scope.indices.has(variable)) {
+          env.errors.push({ path: jsonPath([...stepAt, 'value']), message: `template variable "${variable}" is not declared under vars` });
+        }
+      }
+    }
+  });
+}
+
 /**
  * Checks that span several parts of the document. They run on the raw input so
  * they still report when the structural schema also fails.
@@ -175,202 +628,208 @@ function crossFieldErrors(input: Record<string, unknown>): ValidationError[] {
     }
   }
 
-  const hasTables = input.tables !== undefined;
-  if (hasTables && (input.fields !== undefined || input.item !== undefined)) {
-    const both = [input.fields !== undefined ? 'fields' : null, input.item !== undefined ? 'item' : null].filter(Boolean).join(' and ');
-    errors.push({ path: '$.tables', message: `a recipe declares either tables or top level item and fields, not both (found tables and ${both})` });
+  // Legacy keys rejected explicitly
+  if (input.sequence !== undefined) {
+    errors.push({
+      path: '$.sequence',
+      message: 'sequence is not a top-level key in schema version 3; place steps directly under top-level steps',
+    });
   }
-  if (!hasTables && input.item !== undefined && input.fields === undefined) {
-    errors.push({ path: '$.fields', message: 'a recipe with an item block needs at least one field' });
+  if (input.pagination !== undefined) {
+    errors.push({
+      path: '$.pagination',
+      message: 'pagination is not a top-level key in schema version 3; add a { "kind": "paginate", ... } step under steps',
+    });
   }
-  for (const key of ['steps', 'pagination'] as const) {
-    if (input[key] !== undefined) {
-      errors.push({
-        path: jsonPath([key]),
-        message:
-          key === 'steps'
-            ? 'steps are not a top level key in schema version 2; put them in a flow under flows and place it in sequence'
-            : 'pagination is not a top level key in schema version 2; it lives in the sequence as a paginate block',
-      });
-    }
-  }
-  const nested = (owner: unknown, at: (string | number)[], what: string) => {
-    if (isRecord(owner) && isRecord(owner.frame) && owner.frame.frame !== undefined) {
-      errors.push({ path: jsonPath([...at, 'frame', 'frame']), message: `${what} has a frame inside its frame; nested iframes are not supported` });
-    }
-  };
-  if (input.tables === undefined) nested(input, [], 'the recipe');
-  if (Array.isArray(input.tables)) {
-    input.tables.forEach((table, index) => nested(table, ['tables', index], `table "${isRecord(table) && typeof table.name === 'string' ? table.name : `#${index}`}"`));
-  }
-  if (Array.isArray(input.flows)) {
-    input.flows.forEach((flow, f) => {
-      if (!isRecord(flow)) return;
-      const name = typeof flow.name === 'string' ? flow.name : `#${f}`;
-      if (isRecord(flow.trigger)) nested(flow.trigger.appears, ['flows', f, 'trigger', 'appears'], `the trigger of flow "${name}"`);
-      if (Array.isArray(flow.steps)) {
-        flow.steps.forEach((step, index) => nested(isRecord(step) ? step.target : undefined, ['flows', f, 'steps', index, 'target'], `flow "${name}" step ${index}`));
+
+  // Named lists
+  const lists = new Map<string, Record<string, unknown>>();
+  if (Array.isArray(input.lists)) {
+    const seenLists = new Map<string, number>();
+    input.lists.forEach((list, index) => {
+      if (!isRecord(list)) return;
+      const name = typeof list.name === 'string' ? list.name : `#${index}`;
+      checkNestedFrame(list, ['lists', index], `list "${name}"`, errors);
+      if (typeof list.name === 'string') {
+        if (seenLists.has(list.name)) {
+          errors.push({
+            path: jsonPath(['lists', index, 'name']),
+            message: `duplicate list name "${list.name}" (first declared at ${jsonPath(['lists', seenLists.get(list.name)!])})`,
+          });
+        } else {
+          seenLists.set(list.name, index);
+          lists.set(list.name, list);
+        }
       }
     });
   }
-  if (Array.isArray(input.sequence)) {
-    input.sequence.forEach((block, index) => {
-      if (isRecord(block) && isRecord(block.paginate)) nested(block.paginate.target, ['sequence', index, 'paginate', 'target'], 'the paginate target');
+
+  // Tables vs shorthand
+  const hasTables = input.tables !== undefined;
+  if (hasTables && (input.fields !== undefined || input.item !== undefined || input.list !== undefined)) {
+    const both = [
+      input.fields !== undefined ? 'fields' : null,
+      input.item !== undefined ? 'item' : null,
+      input.list !== undefined ? 'list' : null,
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    errors.push({ path: '$.tables', message: `a recipe declares either tables or top level item/list and fields, not both (found tables and ${both})` });
+  }
+  if (!hasTables && input.list !== undefined && input.item !== undefined) {
+    errors.push({ path: '$.item', message: 'a recipe cannot declare both top-level list and item' });
+  }
+  if (!hasTables && (input.item !== undefined || input.list !== undefined) && input.fields === undefined) {
+    errors.push({ path: '$.fields', message: 'a recipe with an item or list block needs at least one field' });
+  }
+  if (!hasTables && typeof input.list === 'string' && !lists.has(input.list)) {
+    errors.push({ path: '$.list', message: `unknown list "${input.list}"` });
+  }
+  if (input.tables === undefined) checkNestedFrame(input, [], 'the recipe', errors);
+
+  const tables = new Map<string, Record<string, unknown>>();
+  if (!hasTables && Array.isArray(input.fields)) {
+    const listBacked = input.item !== undefined || input.list !== undefined;
+    errors.push(...fieldErrors(input.fields, listBacked, ['fields'], declared));
+    tables.set('items', {
+      name: 'items',
+      ...(input.item !== undefined ? { item: input.item } : {}),
+      ...(input.list !== undefined ? { list: input.list } : {}),
+      fields: input.fields,
     });
   }
-  if (Array.isArray(input.fields)) errors.push(...fieldErrors(input.fields, input.item !== undefined, ['fields'], declared));
   if (Array.isArray(input.tables)) {
-    const names = new Map<string, number>();
+    const seenTables = new Map<string, number>();
     input.tables.forEach((table, index) => {
       if (!isRecord(table)) return;
+      const label = typeof table.name === 'string' ? table.name : `#${index}`;
+      checkNestedFrame(table, ['tables', index], `table "${label}"`, errors);
+      if (typeof table.list === 'string' && !lists.has(table.list)) {
+        errors.push({ path: jsonPath(['tables', index, 'list']), message: `table "${label}" references unknown list "${table.list}"` });
+      }
       if (typeof table.name === 'string') {
-        if (names.has(table.name)) {
+        if (seenTables.has(table.name)) {
           errors.push({
             path: jsonPath(['tables', index, 'name']),
-            message: `duplicate table name "${table.name}" (first declared at ${jsonPath(['tables', names.get(table.name)!])})`,
+            message: `duplicate table name "${table.name}" (first declared at ${jsonPath(['tables', seenTables.get(table.name)!])})`,
           });
         } else {
-          names.set(table.name, index);
+          seenTables.set(table.name, index);
+          tables.set(table.name, table);
         }
       }
       if (Array.isArray(table.fields)) {
-        const label = typeof table.name === 'string' ? table.name : `#${index}`;
-        errors.push(...fieldErrors(table.fields, table.item !== undefined, ['tables', index, 'fields'], declared, label));
+        const listBacked = table.item !== undefined || table.list !== undefined;
+        errors.push(...fieldErrors(table.fields, listBacked, ['tables', index, 'fields'], declared, label));
       }
     });
   }
 
-  errors.push(...flowErrors(input, declared, secrets, pathVars));
-  errors.push(...sequenceErrors(input));
-  errors.push(...captureErrors(input));
-
-  return errors;
-}
-
-const flowName = (flow: unknown, index: number): string => (isRecord(flow) && typeof flow.name === 'string' ? flow.name : `#${index}`);
-
-/** Flow checks: unique names, retries only on reactive flows, and the per-kind step rules. */
-function flowErrors(
-  input: Record<string, unknown>,
-  declared: ReadonlySet<string>,
-  secrets: ReadonlySet<string>,
-  pathVars: ReadonlySet<string>,
-): ValidationError[] {
-  const errors: ValidationError[] = [];
-  if (!Array.isArray(input.flows)) return errors;
-  const names = new Map<string, number>();
-  input.flows.forEach((flow, f) => {
-    if (!isRecord(flow)) return;
-    const name = flowName(flow, f);
-    if (typeof flow.name === 'string') {
-      if (names.has(flow.name)) {
-        errors.push({ path: jsonPath(['flows', f, 'name']), message: `duplicate flow name "${flow.name}" (first declared at ${jsonPath(['flows', names.get(flow.name)!])})` });
-      } else {
-        names.set(flow.name, f);
-      }
-    }
-    if (flow.trigger === undefined) {
-      for (const key of ['maxRetries', 'recover'] as const) {
-        if (flow[key] !== undefined) errors.push({ path: jsonPath(['flows', f, key]), message: `flow "${name}" sets ${key} but has no trigger; only reactive flows retry or recover` });
-      }
-    }
-    if (!Array.isArray(flow.steps)) return;
-    const seenIds = new Map<string, number>();
-    flow.steps.forEach((step, index) => {
-      if (!isRecord(step) || typeof step.kind !== 'string') return;
-      const kind = step.kind;
-      const at = (...rest: (string | number)[]) => jsonPath(['flows', f, 'steps', index, ...rest]);
-      const what = `flow "${name}" step ${index} (${kind})`;
-      if (typeof step.id === 'string') {
-        if (seenIds.has(step.id)) {
-          errors.push({ path: at('id'), message: `duplicate step id "${step.id}" in flow "${name}" (first declared at step ${seenIds.get(step.id)!})` });
+  // Flows map and header checks
+  const flows = new Map<string, { flow: Record<string, unknown>; index: number }>();
+  if (Array.isArray(input.flows)) {
+    const seenFlows = new Map<string, number>();
+    input.flows.forEach((flow, f) => {
+      if (!isRecord(flow)) return;
+      const name = typeof flow.name === 'string' ? flow.name : `#${f}`;
+      if (typeof flow.name === 'string') {
+        if (seenFlows.has(flow.name)) {
+          errors.push({
+            path: jsonPath(['flows', f, 'name']),
+            message: `duplicate flow name "${flow.name}" (first declared at ${jsonPath(['flows', seenFlows.get(flow.name)!])})`,
+          });
         } else {
-          seenIds.set(step.id, index);
+          seenFlows.set(flow.name, f);
+          flows.set(flow.name, { flow, index: f });
         }
       }
-      if (kind !== 'fill' && step.pickOption !== undefined) {
-        errors.push({ path: at('pickOption'), message: `${what} sets pickOption, which only fill steps take` });
-      }
-      if (kind === 'agent' && step.generatedBy !== undefined) {
-        errors.push({ path: at('generatedBy'), message: `${what} sets generatedBy, which agent steps cannot have` });
-      }
-      if (['click', 'fill', 'await-user'].includes(kind) && step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target` });
-      if (['fill', 'press'].includes(kind) && step.value === undefined) errors.push({ path: at('value'), message: `${what} needs a value` });
-      if (kind === 'wait') {
-        const until = step.until;
-        if (until === undefined) {
-          if (step.target === undefined && !(typeof step.value === 'string' && /^\d+$/.test(step.value))) {
-            errors.push({ path: at(), message: `${what} needs a target or a value in milliseconds` });
-          } else if (step.target !== undefined && step.value !== undefined) {
-            errors.push({ path: at('value'), message: `${what} cannot set both target and value` });
+      if (flow.trigger === undefined) {
+        for (const key of ['maxRetries', 'recover'] as const) {
+          if (flow[key] !== undefined) {
+            errors.push({ path: jsonPath(['flows', f, key]), message: `flow "${name}" sets ${key} but has no trigger; only reactive flows retry or recover` });
           }
-        } else if (until === 'appears' || until === 'disappears') {
-          if (step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target for until ${until}` });
-          if (step.value !== undefined) errors.push({ path: at('value'), message: `${what} cannot set value with until ${until}` });
-        } else if (until === 'networkidle') {
-          if (step.target !== undefined) errors.push({ path: at('target'), message: `${what} cannot set target with until networkidle` });
-          if (step.value !== undefined) errors.push({ path: at('value'), message: `${what} cannot set value with until networkidle` });
-        } else if (until === 'response') {
-          if (step.target !== undefined) errors.push({ path: at('target'), message: `${what} cannot set target with until response` });
-          if (typeof step.value !== 'string' || step.value === '') {
-            errors.push({ path: at('value'), message: `${what} needs a response URL regex in value` });
-          } else {
-            try {
-              new RegExp(step.value);
-            } catch (error) {
-              errors.push({ path: at('value'), message: `${what} has invalid response regex: ${error instanceof Error ? error.message : String(error)}` });
-            }
-          }
-        } else {
-          errors.push({ path: at('until'), message: `${what} accepts until: appears, disappears, networkidle, or response` });
         }
-      }
-      if (kind === 'await-user' && step.until !== 'appears' && step.until !== 'disappears') {
-        errors.push({ path: at('until'), message: `${what} needs until: appears or disappears` });
-      }
-      if (kind !== 'wait' && kind !== 'await-user' && kind !== 'agent' && step.until !== undefined) {
-        errors.push({ path: at('until'), message: `${what} sets until, which only wait, await-user, and agent steps take` });
-      }
-      if (kind === 'agent') {
-        if (step.until !== undefined && step.until !== 'download' && step.until !== 'appears' && step.until !== 'disappears') {
-          errors.push({ path: at('until'), message: `${what} accepts until: download, appears, or disappears` });
+      } else if (isRecord(flow.trigger) && isRecord(flow.trigger.appears)) {
+        checkNestedFrame(flow.trigger.appears, ['flows', f, 'trigger', 'appears'], `the trigger of flow "${name}"`, errors);
+        if (flow.trigger.appears.within !== undefined) {
+          errors.push({
+            path: jsonPath(['flows', f, 'trigger', 'appears', 'within']),
+            message: `the trigger of flow "${name}" cannot set within (triggers have no loop scope)`,
+          });
         }
-        const watches = step.until === 'appears' || step.until === 'disappears';
-        if (watches && step.target === undefined) errors.push({ path: at('target'), message: `${what} needs a target for until ${step.until}` });
-        if (!watches && step.target !== undefined) errors.push({ path: at('target'), message: `${what} declares a target; an agent step has a target only with until appears or disappears` });
-        if (typeof step.goal !== 'string' || step.goal.trim() === '') errors.push({ path: at('goal'), message: `${what} needs a goal` });
-      } else {
-        for (const key of ['goal', 'llm', 'maxTurns', 'scope', 'submit'] as const) {
-          if (step[key] !== undefined) errors.push({ path: at(key), message: `${what} sets ${key}, which only agent steps take` });
-        }
-      }
-      if (kind === 'agent' && typeof step.goal === 'string') {
-        for (const variable of templateVariables(step.goal)) {
-          if (!declared.has(variable)) errors.push({ path: at('goal'), message: `template variable "${variable}" is not declared under vars` });
-        }
-      }
-      if ((kind === 'fill' || kind === 'download' || kind === 'agent') && typeof step.value === 'string') {
-        for (const variable of templateVariables(step.value)) {
-          if (!declared.has(variable)) errors.push({ path: at('value'), message: `template variable "${variable}" is not declared under vars` });
-        }
-      }
-      if (isRecord(step.target) && Array.isArray(step.target.selectors)) {
-        step.target.selectors.forEach((cand, cIndex) => {
-          if (!isRecord(cand) || typeof cand.value !== 'string') return;
-          for (const variable of templateVariables(cand.value)) {
-            const cPath = at('target', 'selectors', cIndex, 'value');
-            if (!declared.has(variable)) {
-              errors.push({ path: cPath, message: `${what} target selector uses undeclared variable "${variable}"` });
-            } else if (secrets.has(variable)) {
-              errors.push({ path: cPath, message: `${what} target selector cannot use secret variable "${variable}"` });
-            } else if (pathVars.has(variable)) {
-              errors.push({ path: cPath, message: `${what} target selector cannot use path variable "${variable}"` });
-            }
-          }
-        });
       }
     });
-  });
+  }
+
+  const env: TreeValidationEnv = {
+    declared,
+    secrets,
+    pathVars,
+    lists,
+    tables,
+    flows,
+    errors,
+    extractedTables: new Set(),
+    usedFlows: new Set(),
+    urlPaginateCount: 0,
+  };
+
+  // Pass 1: per-step syntax checks on top-level steps and every flow's steps
+  if (Array.isArray(input.steps)) {
+    const seenIds = new Map<string, string>();
+    input.steps.forEach((step, i) => {
+      if (isRecord(step)) checkStepSyntax(step, ['steps', i], `${i + 1}`, 'steps', env, seenIds);
+    });
+  }
+  if (Array.isArray(input.flows)) {
+    input.flows.forEach((flow, f) => {
+      if (!isRecord(flow) || !Array.isArray(flow.steps)) return;
+      const name = typeof flow.name === 'string' ? flow.name : `#${f}`;
+      const seenIds = new Map<string, string>();
+      flow.steps.forEach((step, i) => {
+        if (isRecord(step)) checkStepSyntax(step, ['flows', f, 'steps', i], `${i + 1}`, `flow "${name}"`, env, seenIds);
+      });
+    });
+  }
+
+  // Pass 2: scope, extract reachability, url-paginate, and call cycle checks starting from top-level steps
+  if (Array.isArray(input.steps)) {
+    checkStepScope(input.steps, ['steps'], '', 'steps', env, EMPTY_SCOPE, 0, false, []);
+  }
+  // Reactive flows execute at arbitrary checkpoints with empty loop scope
+  if (Array.isArray(input.flows)) {
+    input.flows.forEach((flow, f) => {
+      if (!isRecord(flow) || flow.trigger === undefined) return;
+      const name = typeof flow.name === 'string' ? flow.name : `#${f}`;
+      checkStepScope(flow.steps, ['flows', f, 'steps'], '', `flow "${name}"`, env, EMPTY_SCOPE, 0, true, [name]);
+    });
+  }
+  // Also check cycle detection on uncalled reusable flows so isolated cycles don't slip past
+  if (Array.isArray(input.flows)) {
+    input.flows.forEach((flow, f) => {
+      if (!isRecord(flow) || flow.trigger !== undefined) return;
+      const name = typeof flow.name === 'string' ? flow.name : `#${f}`;
+      if (!env.usedFlows.has(name)) {
+        checkStepScope(flow.steps, ['flows', f, 'steps'], '', `flow "${name}"`, env, EMPTY_SCOPE, 0, true, [name]);
+      }
+    });
+  }
+
+  // Every declared table must be extracted at least once from steps (directly or via call)
+  if (Array.isArray(input.steps)) {
+    for (const name of tables.keys()) {
+      if (!env.extractedTables.has(name)) {
+        errors.push({ path: '$.steps', message: `table "${name}" is never extracted; add an extract step for it` });
+      }
+    }
+    for (const [name, entry] of flows) {
+      if (entry.flow.trigger === undefined && !env.usedFlows.has(name)) {
+        errors.push({ path: '$.steps', message: `reusable flow "${name}" is never used; add a call step for it or give it a trigger` });
+      }
+    }
+  }
+
+  // Reserved downloads table check
   if (hasDownloadStep(input) && Array.isArray(input.tables)) {
     input.tables.forEach((table, index) => {
       if (isRecord(table) && table.name === DOWNLOADS_TABLE) {
@@ -378,31 +837,45 @@ function flowErrors(
       }
     });
   }
+
+  errors.push(...captureErrors(input));
+
   return errors;
 }
 
 /** The output table that lists files saved by `download` steps. */
 export const DOWNLOADS_TABLE = 'downloads';
 
-/** Whether any flow of a recipe document has an enabled `download` step. */
+/** Whether any enabled step in `steps` or `flows` is a `download` step (or `agent` with `until: "download"`). */
 export function hasDownloadStep(input: unknown): boolean {
-  if (!isRecord(input) || !Array.isArray(input.flows)) return false;
-  return input.flows.some((flow) => isRecord(flow) && Array.isArray(flow.steps) && flow.steps.some((step) => isRecord(step) && step.disabled !== true && (step.kind === 'download' || (step.kind === 'agent' && step.until === 'download'))));
+  if (!isRecord(input)) return false;
+  const isDownload = (step: Record<string, unknown>) =>
+    step.kind === 'download' || (step.kind === 'agent' && step.until === 'download');
+  if (rawStepsSome(input.steps, isDownload)) return true;
+  if (Array.isArray(input.flows)) {
+    return input.flows.some((flow) => isRecord(flow) && rawStepsSome(flow.steps, isDownload));
+  }
+  return false;
 }
 
-/** Whether any flow of a recipe document has an enabled `agent` step. */
+/** Whether any enabled step in `steps` or `flows` is an `agent` step. */
 export function hasAgentStep(input: unknown): boolean {
-  if (!isRecord(input) || !Array.isArray(input.flows)) return false;
-  return input.flows.some((flow) => isRecord(flow) && Array.isArray(flow.steps) && flow.steps.some((step) => isRecord(step) && step.disabled !== true && step.kind === 'agent'));
+  if (!isRecord(input)) return false;
+  const isAgent = (step: Record<string, unknown>) => step.kind === 'agent';
+  if (rawStepsSome(input.steps, isAgent)) return true;
+  if (Array.isArray(input.flows)) {
+    return input.flows.some((flow) => isRecord(flow) && rawStepsSome(flow.steps, isAgent));
+  }
+  return false;
 }
 
 /** Capture checks: the regex compiles, names are unique and clash with no table or `downloads`. */
 function captureErrors(input: Record<string, unknown>): ValidationError[] {
   const errors: ValidationError[] = [];
-  const hasSequence = Array.isArray(input.sequence) && input.sequence.length > 0;
+  const hasSteps = Array.isArray(input.steps) && input.steps.length > 0;
   const hasCaptures = Array.isArray(input.captures) && input.captures.length > 0;
-  if (!hasSequence && !hasCaptures && (input.sequence === undefined || Array.isArray(input.sequence))) {
-    errors.push({ path: '$.sequence', message: 'a sequence needs at least one block' });
+  if (!hasSteps && !hasCaptures && (input.steps === undefined || Array.isArray(input.steps))) {
+    errors.push({ path: '$.steps', message: 'steps needs at least one step' });
   }
   if (!Array.isArray(input.captures)) return errors;
   const tables = new Set<string>();
@@ -437,80 +910,6 @@ export function regexProblem(source: string): string | undefined {
   }
 }
 
-/** Sequence checks: blocks name known called flows and tables, each table once, one paginate block at the top level, everything used. */
-function sequenceErrors(input: Record<string, unknown>): ValidationError[] {
-  const errors: ValidationError[] = [];
-  if (!Array.isArray(input.sequence)) return errors;
-  const flows = new Map<string, Record<string, unknown>>();
-  if (Array.isArray(input.flows)) for (const flow of input.flows) if (isRecord(flow) && typeof flow.name === 'string' && !flows.has(flow.name)) flows.set(flow.name, flow);
-  const tables = new Map<string, Record<string, unknown>>();
-  if (Array.isArray(input.tables)) {
-    for (const table of input.tables) if (isRecord(table) && typeof table.name === 'string' && !tables.has(table.name)) tables.set(table.name, table);
-  } else if (input.fields !== undefined) {
-    tables.set('items', { name: 'items', ...(input.item !== undefined ? { item: input.item } : {}) });
-  }
-  const extracted = new Map<string, string>();
-  const flaggedFirst = new Set<string>();
-  const usedFlows = new Set<string>();
-  let paginates = 0;
-
-  const visit = (block: unknown, at: (string | number)[], inside: boolean) => {
-    if (!isRecord(block)) return;
-    const path = jsonPath(at);
-    if (typeof block.flow === 'string') {
-      const flow = flows.get(block.flow);
-      if (!flow) errors.push({ path, message: `block names unknown flow "${block.flow}"` });
-      else if (flow.trigger !== undefined) errors.push({ path, message: `flow "${block.flow}" is reactive; it runs when its trigger appears and cannot be placed in the sequence` });
-      usedFlows.add(block.flow);
-    } else if (typeof block.extract === 'string') {
-      if (!tables.has(block.extract)) errors.push({ path, message: `block extracts unknown table "${block.extract}"` });
-      const first = extracted.get(block.extract);
-      if (first !== undefined) {
-        errors.push({ path, message: `table "${block.extract}" is extracted more than once (first at ${first})` });
-        if (!flaggedFirst.has(block.extract)) {
-          flaggedFirst.add(block.extract);
-          errors.push({ path: first, message: `table "${block.extract}" is extracted more than once (again at ${path})` });
-        }
-      } else extracted.set(block.extract, path);
-    } else if (isRecord(block.paginate)) {
-      if (inside) {
-        errors.push({ path, message: 'a paginate block cannot be inside another paginate block' });
-        return;
-      }
-      paginates++;
-      if (paginates > 1) errors.push({ path, message: 'a sequence has at most one paginate block' });
-      const settings = block.paginate;
-      if ((settings.kind === 'next' || settings.kind === 'more') && settings.target === undefined) {
-        errors.push({ path: jsonPath([...at, 'paginate', 'target']), message: `the paginate block of kind ${settings.kind} needs a target` });
-      }
-      if (settings.kind === 'url' && settings.param === undefined) {
-        errors.push({ path: jsonPath([...at, 'paginate', 'param']), message: 'the paginate block of kind url needs a param' });
-      }
-      if (settings.timeoutMs !== undefined && (typeof settings.timeoutMs !== 'number' || !Number.isInteger(settings.timeoutMs) || settings.timeoutMs <= 0)) {
-        errors.push({ path: jsonPath([...at, 'paginate', 'timeoutMs']), message: 'paginate timeoutMs must be a positive integer' });
-      }
-      const inner = Array.isArray(settings.do) ? settings.do : [];
-      inner.forEach((child, i) => visit(child, [...at, 'paginate', 'do', i], true));
-      if (typeof settings.table === 'string') {
-        const table = tables.get(settings.table);
-        const inDo = inner.some((child) => isRecord(child) && child.extract === settings.table);
-        if (!table) errors.push({ path: jsonPath([...at, 'paginate', 'table']), message: `the driving table "${settings.table}" is not a table of the recipe` });
-        else if (table.item === undefined) errors.push({ path: jsonPath([...at, 'paginate', 'table']), message: `the driving table "${settings.table}" has no item block` });
-        else if (!inDo) errors.push({ path: jsonPath([...at, 'paginate', 'table']), message: `the driving table "${settings.table}" is not extracted in the paginate block's do` });
-      }
-    }
-  };
-  input.sequence.forEach((block, index) => visit(block, ['sequence', index], false));
-
-  for (const name of tables.keys()) {
-    if (!extracted.has(name)) errors.push({ path: '$.sequence', message: `table "${name}" is never extracted; add an extract block for it` });
-  }
-  for (const [name, flow] of flows) {
-    if (flow.trigger === undefined && !usedFlows.has(name)) errors.push({ path: '$.sequence', message: `called flow "${name}" is never used; add a flow block for it or give it a trigger` });
-  }
-  return errors;
-}
-
 /** Validate a parsed recipe document, collecting every error instead of stopping at the first. */
 export function validateRecipe(input: unknown): ValidationResult {
   if (!isRecord(input)) {
@@ -522,23 +921,54 @@ export function validateRecipe(input: unknown): ValidationResult {
   return { ok: true, recipe: parsed.data, errors: [] };
 }
 
-/** Variables referenced by a recipe outside its `url` template (in step values, goals, and target selectors). */
+/** Variables referenced by a recipe outside its `url` template (excluding loop-bound index variables). */
 export function nonUrlRecipeVariables(recipe: Recipe): Set<string> {
   const used = new Set<string>();
-  for (const flow of recipe.flows) {
-    for (const step of flow.steps) {
+  const declaredNames = new Set(recipe.vars.map((v) => v.name));
+
+  const addIfRecipeVar = (name: string, boundIndices: ReadonlySet<string>) => {
+    if (!boundIndices.has(name) && declaredNames.has(name)) used.add(name);
+  };
+
+  const visitSteps = (steps: readonly Step[], boundIndices: ReadonlySet<string>) => {
+    for (const step of steps) {
       if (step.disabled) continue;
-      if (step.goal) for (const v of templateVariables(step.goal)) used.add(v);
-      if (step.value) for (const v of templateVariables(step.value)) used.add(v);
-      if (step.target) {
-        for (const cand of step.target.selectors) {
-          for (const v of templateVariables(cand.value)) used.add(v);
+      if (step.kind === 'each') {
+        const next = step.index ? new Set([...boundIndices, step.index]) : boundIndices;
+        visitSteps(step.do, next);
+      } else if (step.kind === 'if') {
+        visitSteps(step.then, boundIndices);
+        if (step.else) visitSteps(step.else, boundIndices);
+      } else if (step.kind === 'paginate') {
+        if (step.target) {
+          for (const cand of step.target.selectors) {
+            for (const v of templateVariables(cand.value)) addIfRecipeVar(v, boundIndices);
+          }
+        }
+        visitSteps(step.do, boundIndices);
+      } else if (step.kind !== 'extract' && step.kind !== 'call') {
+        if (step.goal) for (const v of templateVariables(step.goal)) addIfRecipeVar(v, boundIndices);
+        if (step.value) for (const v of templateVariables(step.value)) addIfRecipeVar(v, boundIndices);
+        if (step.target && isSelectorTarget(step.target)) {
+          for (const cand of step.target.selectors) {
+            for (const v of templateVariables(cand.value)) addIfRecipeVar(v, boundIndices);
+          }
         }
       }
     }
+  };
+
+  visitSteps(recipe.steps, new Set());
+  for (const flow of recipe.flows) {
+    visitSteps(flow.steps, new Set());
   }
   for (const table of tablesOf(recipe)) {
     for (const field of table.fields) {
+      if (field.value) {
+        for (const v of templateVariables(field.value)) {
+          if (declaredNames.has(v)) used.add(v);
+        }
+      }
       if (field.type === 'recipe' && field.vars) {
         for (const binding of Object.values(field.vars)) {
           if (typeof binding === 'object' && 'var' in binding) used.add(binding.var);

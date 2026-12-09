@@ -157,7 +157,7 @@ describe('runner steps', () => {
           { name: 'setup', steps: [{ kind: 'click', target: { selectors: [css('#accept')] }, optional: true }] },
           { name: 'products-tab', steps: [{ kind: 'click', target: { selectors: [css('#tab')] } }] },
         ],
-        sequence: [{ flow: 'setup' }, { paginate: { kind: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 3, do: [{ flow: 'products-tab' }, { extract: 'items' }] } }],
+        steps: [{ kind: 'call', flow: 'setup' }, { kind: 'paginate', mode: 'url', param: { name: 'page', start: 1, step: 1 }, limit: 3, do: [{ kind: 'call', flow: 'products-tab' }, { kind: 'extract', table: 'items' }] }],
       }),
     );
     const t = setup({ [page(1)]: tabbed(1), [page(2)]: tabbed(2), [page(3)]: tabbed(3) }, recipe);
@@ -187,19 +187,19 @@ describe('runner steps', () => {
     expect(result.report.healed).toBe(1);
     expect(t.log.of('field.healed')[0]).toMatchObject({ target: 'setup:0' });
     expect(saved).toHaveLength(1);
-    expect(saved[0]!.flows[0]!.steps[0]!.target!.selectors[0]).not.toEqual(css('#accept'));
+    expect((saved[0]!.flows[0]!.steps[0] as { target: { selectors: unknown[] } }).target.selectors[0]).not.toEqual(css('#accept'));
     expect(saved[0]!.flows[0]!.steps[1]).toEqual(recipe.flows[0]!.steps[1]);
   });
 });
 
 function recipeInput(steps: StepInput[], extra: Partial<RecipeInput> = {}): RecipeInput {
-  return recipe({ url: PAGE, vars: [], flows: [{ name: 'setup', steps }], sequence: [{ flow: 'setup' }, { extract: 'items' }], ...extra });
+  return recipe({ url: PAGE, vars: [], flows: [{ name: 'setup', steps }], steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }], ...extra });
 }
 
 describe('runner download steps', () => {
   const EXPORT = 'https://docs.test/d/1Qi/export/pdf';
   const deck = (steps: StepInput[], extra: Partial<RecipeInput> = {}): Recipe =>
-    loadRecipe({ schemaVersion: 2, name: 'deck', url: 'https://docs.test/d/{id}/export/pdf', vars: [{ name: 'id', type: 'string' }], flows: [{ name: 'fetch', steps }], sequence: [{ flow: 'fetch' }], ...extra });
+    loadRecipe({ schemaVersion: 3, name: 'deck', url: 'https://docs.test/d/{id}/export/pdf', vars: [{ name: 'id', type: 'string' }], flows: [{ name: 'fetch', steps }], steps: [{ kind: 'call', flow: 'fetch' }], ...extra });
   const exportPage: FakePage = { dom: h('html', {}), download: { name: 'deck.pdf', bytes: 2048 } };
 
   it('takes the download the recipe URL started with a targetless step, saved under the step value', async () => {
@@ -232,7 +232,7 @@ describe('runner download steps', () => {
     const t = setup({ [PAGE]: { dom: catalog(cards(1)) } }, withSteps([{ kind: 'download' }]), { timeoutMs: 50 });
     const result = await t.runner.run();
     expect(result).toMatchObject({ ok: false, reason: 'missing-required', fields: ['setup:0'] });
-    if (!result.ok) expect(result.message).toMatch(/step 0 \(download\) of flow "setup" saw no download/);
+    if (!result.ok) expect(result.message).toMatch(/step setup\.1 \(download\) of flow "setup" saw no download/);
   });
 
   it('skips an optional download step that sees no download', async () => {

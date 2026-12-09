@@ -23,7 +23,7 @@ const button = (id: string) => ({ selectors: [css(`#${id}`)] });
 const click = (id: string, extra: Record<string, unknown> = {}) => ({ kind: 'click' as const, target: button(id), ...extra });
 
 function load(input: Omit<RecipeInput, 'schemaVersion' | 'name' | 'url' | 'vars'> & Partial<RecipeInput>): Recipe {
-  return loadRecipe({ schemaVersion: 2, name: 'spa', url: PAGE, vars: [], ...input } as RecipeInput);
+  return loadRecipe({ schemaVersion: 3, name: 'spa', url: PAGE, vars: [], ...input } as RecipeInput);
 }
 
 function setup(pages: Record<string, FakePage>, recipe: Recipe, extra: Partial<RunOptions> = {}) {
@@ -53,7 +53,7 @@ describe('sequence execution', () => {
     const recipe = load({
       tables: spaTables,
       flows: [{ name: 'open-detail', steps: [click('details')] }],
-      sequence: [{ extract: 'summary' }, { flow: 'open-detail' }, { extract: 'details' }],
+      steps: [{ kind: 'extract', table: 'summary' }, { kind: 'call', flow: 'open-detail' }, { kind: 'extract', table: 'details' }],
     });
     const t = setup({ [PAGE]: spa() }, recipe);
     const result = await t.runner.run();
@@ -69,7 +69,7 @@ describe('sequence execution', () => {
 
   it('succeeds without rows for a recipe that only runs flows', async () => {
     const form = page(h('input', { id: 'q' }), h('button', { id: 'submit' }, 'Send'));
-    const recipe = load({ flows: [{ name: 'submit-form', steps: [{ kind: 'fill', target: button('q'), value: 'hello' }, click('submit')] }], sequence: [{ flow: 'submit-form' }] });
+    const recipe = load({ flows: [{ name: 'submit-form', steps: [{ kind: 'fill', target: button('q'), value: 'hello' }, click('submit')] }], steps: [{ kind: 'call', flow: 'submit-form' }] });
     const t = setup({ [PAGE]: { dom: form } }, recipe);
     const result = await t.runner.run();
     expect(result).toMatchObject({ ok: true, rows: [] });
@@ -92,7 +92,7 @@ describe('sequence execution', () => {
       item: { selectors: [testid('product-card')] },
       fields: [{ name: 'title', type: 'text', selectors: [css('h2')] }],
       flows: [{ name: 'products-tab', steps: [click('products')] }],
-      sequence: [{ paginate: { kind: 'next', target: button('next'), limit: 3, do: [{ flow: 'products-tab' }, { extract: 'items' }] } }],
+      steps: [{ kind: 'paginate', mode: 'next', target: button('next'), limit: 3, do: [{ kind: 'call', flow: 'products-tab' }, { kind: 'extract', table: 'items' }] }],
     });
     const t = setup({ [PAGE]: pageOf(1), [`${PAGE}?p=2`]: pageOf(2), [`${PAGE}?p=3`]: pageOf(3) }, recipe);
     const result = await t.runner.run();
@@ -119,7 +119,7 @@ describe('sequence execution', () => {
         { name: 'products', item: { selectors: [testid('product-card')] }, fields: [{ name: 'title', type: 'text', selectors: [css('h2')], key: true }] },
         { name: 'after', fields: [field('heading', '#h')] },
       ],
-      sequence: [{ extract: 'before' }, { paginate: { kind: 'url', param: { name: 'n', start: 1, step: 1 }, limit: 2, do: [{ extract: 'products' }] } }, { extract: 'after' }],
+      steps: [{ kind: 'extract', table: 'before' }, { kind: 'paginate', mode: 'url', param: { name: 'n', start: 1, step: 1 }, limit: 2, do: [{ kind: 'extract', table: 'products' }] }, { kind: 'extract', table: 'after' }],
     });
     const t = setup({ [at(1)]: { dom: site(1) }, [at(2)]: { dom: site(2) } }, recipe);
     const result = await t.runner.run();
@@ -140,7 +140,7 @@ describe('sequence execution', () => {
         { name: 'products', item: { selectors: [testid('product-card')] }, fields: [{ name: 'title', type: 'text', selectors: [css('h2')], key: true }] },
         { name: 'questions', item: { selectors: [testid('question')] }, fields: [{ name: 'q', type: 'text', selectors: [css('h3')], key: true }] },
       ],
-      sequence: [{ paginate: { kind: 'more', target: button('more'), table: 'questions', limit: 2, do: [{ extract: 'products' }, { extract: 'questions' }] } }],
+      steps: [{ kind: 'paginate', mode: 'more', target: button('more'), driving: 'questions', limit: 2, do: [{ kind: 'extract', table: 'products' }, { kind: 'extract', table: 'questions' }] }],
     });
     const t = setup({ [PAGE]: { dom: render(3), render, more: [6] } }, recipe);
     const result = await t.runner.run();
@@ -173,7 +173,7 @@ describe('reactive flows', () => {
       item: { selectors: [testid('product-card')] },
       fields: [{ name: 'title', type: 'text', selectors: [css('h2')], key: true }],
       flows,
-      sequence: [{ paginate: { kind: 'url', param: { name: 'n', start: 1, step: 1 }, limit, do: [{ extract: 'items' }] } }],
+      steps: [{ kind: 'paginate', mode: 'url', param: { name: 'n', start: 1, step: 1 }, limit, do: [{ kind: 'extract', table: 'items' }] }],
     });
   const cookieBanner = { name: 'cookie-banner', trigger: { appears: button('consent') }, steps: [click('consent')] };
 
@@ -226,7 +226,7 @@ describe('reactive flows', () => {
         { name: 'setup', steps: [{ kind: 'wait', value: '1' }, { kind: 'wait', value: '1' }] },
         { name: 'login-wall', trigger: { appears: button('login') }, steps: [click('login')] },
       ],
-      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     });
     const t = setup({ [PAGE]: stuck }, recipe);
     const result = await t.runner.run();
@@ -254,7 +254,7 @@ describe('reactive flows', () => {
       item: { selectors: [testid('product-card')] },
       fields: [{ name: 'title', type: 'text', selectors: [css('h2')] }],
       flows: [{ name: 'opener', steps: [click('open')] }, cookieBanner],
-      sequence: [{ flow: 'opener' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'opener' }, { kind: 'extract', table: 'items' }],
     });
     const t = setup({ [PAGE]: main, [POPUP]: popup }, recipe);
     const result = await t.runner.run();
@@ -286,7 +286,7 @@ describe('recovery', () => {
     const recipe = load({
       tables: [{ name: 'results', item: { selectors: [css('li.row')] }, fields: [field('name', 'span')] }],
       flows: [{ name: 'reach-report', steps: [click('report')] }],
-      sequence: [{ flow: 'reach-report' }, { extract: 'results' }],
+      steps: [{ kind: 'call', flow: 'reach-report' }, { kind: 'extract', table: 'results' }],
     });
     const t = setup({ [PAGE]: spaPage() }, recipe, { guards: { enabled: true, timeoutMs: 5_000, pollMs: 1 } });
     t.runner.emitter.on('guard.raised', () => {
@@ -306,7 +306,7 @@ describe('recovery', () => {
     const recipe = load({
       item: { selectors: [testid('product-card')] },
       fields: [{ name: 'title', type: 'text', selectors: [css('h2')], key: true }],
-      sequence: [{ paginate: { kind: 'next', target: button('next'), limit: 'all', do: [{ extract: 'items' }] } }],
+      steps: [{ kind: 'paginate', mode: 'next', target: button('next'), limit: 'all', do: [{ kind: 'extract', table: 'items' }] }],
     });
     const t = setup({ [PAGE]: list(1), [at(2)]: list(2), [at(3)]: { dom: loginForm(), redirect: LOGIN }, [LOGIN]: { dom: loginForm() } }, recipe, {
       guards: { enabled: true, timeoutMs: 5_000, pollMs: 1 },
@@ -345,7 +345,7 @@ describe('recovery', () => {
         { name: 'reach-report', steps: [click('report', { optional: true })] },
         { name: 'login-wall', trigger: { appears: button('login') }, recover: true, steps: [click('login')] },
       ],
-      sequence: [{ flow: 'reach-report' }, { extract: 'results' }],
+      steps: [{ kind: 'call', flow: 'reach-report' }, { kind: 'extract', table: 'results' }],
     });
     const t = setup({ [PAGE]: spaPage }, recipe);
     const result = await t.runner.run();
@@ -393,7 +393,7 @@ describe('await-user', () => {
       item: { selectors: [testid('product-card')] },
       fields: [{ name: 'title', type: 'text', selectors: [css('h2')] }],
       flows: [{ name: 'login', steps: [{ kind: 'await-user', target: button('login'), until: 'disappears', label: 'Log in to SOL', ...step }] }],
-      sequence: [{ flow: 'login' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'login' }, { kind: 'extract', table: 'items' }],
     });
 
   it('waits for the user, with attention, notification, and banner, and completes once the condition holds', async () => {
@@ -476,7 +476,7 @@ describe('await-user', () => {
       dom: page(h('form', { method: 'post' }, h('button', { id: 'place' }, 'Place order'))),
       on: { click: (el) => (el?.attrs.id === 'place' ? page(h('p', { class: 'done' }, 'Order placed')) : undefined) },
     });
-    const order = () => load({ flows: [{ name: 'buy', steps: [{ kind: 'agent', goal: 'Order it', label: 'Order' }] }], sequence: [{ flow: 'buy' }] });
+    const order = () => load({ flows: [{ name: 'buy', steps: [{ kind: 'agent', goal: 'Order it', label: 'Order' }] }], steps: [{ kind: 'call', flow: 'buy' }] });
     const llm = () => new MockLlm({ responses: [{ reply: JSON.stringify({ action: 'click', ref: 'e1' }) }, { reply: JSON.stringify({ action: 'done' }) }] });
 
     it('holds attention until Continue allows the submit, then clicks', async () => {
@@ -532,7 +532,7 @@ describe('await-user', () => {
       item: { selectors: [testid('product-card')] },
       fields: [{ name: 'title', type: 'text', selectors: [css('h2')] }],
       flows: [{ name: 'login', steps: [click('login'), { kind: 'await-user', target: button('login'), until: 'disappears', window: 'popup', label: 'Log in to SOL' }] }],
-      sequence: [{ flow: 'login' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'login' }, { kind: 'extract', table: 'items' }],
     });
     const t = setup({ [PAGE]: main, [POPUP]: popup }, r, { guards: { enabled: true, timeoutMs: 5_000, pollMs: 5, banner: b.handler } });
     const shownOn: string[] = [];
@@ -568,7 +568,7 @@ describe('optional tables', () => {
           fields: [{ name: 'label', type: 'text', scope: 'item', selectors: [css('span')], optional: true }],
         },
       ],
-      sequence: [{ extract: 'page' }, { extract: 'options' }],
+      steps: [{ kind: 'extract', table: 'page' }, { kind: 'extract', table: 'options' }],
     });
     const t = setup({ [PAGE]: { dom } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
     const result = await t.runner.run();
@@ -592,7 +592,7 @@ describe('optional tables', () => {
           fields: [{ name: 'price', type: 'text', scope: 'item', selectors: [css('.price')] }],
         },
       ],
-      sequence: [{ extract: 'offers' }],
+      steps: [{ kind: 'extract', table: 'offers' }],
     });
     const t = setup({ [PAGE]: { dom } }, recipe);
     const result = await t.runner.run();
@@ -633,7 +633,7 @@ describe('failure-time guard recovery', () => {
           fields: [{ name: 'title', type: 'text', scope: 'item', selectors: [css('h2.title')] }],
         },
       ],
-      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     });
     const t = setup({ [PAGE]: { dom: cleanDom() } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
     t.runner.emitter.on('step.replayed', (e) => {
@@ -675,7 +675,7 @@ describe('failure-time guard recovery', () => {
           fields: [{ name: 'title', type: 'text', scope: 'item', selectors: [css('h2.title')] }],
         },
       ],
-      sequence: [{ extract: 'items' }],
+      steps: [{ kind: 'extract', table: 'items' }],
     });
     const t = setup({ [PAGE]: { dom: cleanDom() } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
     // Swap in the challenge right after initial load guard passes and extraction starts.
@@ -700,7 +700,7 @@ describe('failure-time guard recovery', () => {
     const recipe = load({
       flows: [{ name: 'setup', steps: [{ kind: 'click', target: { selectors: [css('#missing-btn')] } }] }],
       tables: [{ name: 'items', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [css('h2.title')] }] }],
-      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     });
     const t = setup({ [PAGE]: { dom: missingBtnDom } }, recipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
     const result = await t.runner.run();
@@ -722,7 +722,7 @@ describe('failure-time guard recovery', () => {
         },
       ],
       tables: [{ name: 'items', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [css('h2')] }] }],
-      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     });
     const t2 = setup({ [PAGE]: { dom: clean() } }, loopRecipe, { guards: { enabled: true, timeoutMs: 2_000, pollMs: 1 } });
     t2.runner.emitter.on('step.replayed', (e) => {

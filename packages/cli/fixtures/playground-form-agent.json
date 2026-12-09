@@ -1,9 +1,16 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "name": "playground-form-agent",
   "description": "Send a contact form and stop once the thank-you banner shows",
   "url": "{url}",
-  "vars": [{ "name": "url", "type": "string", "raw": true, "description": "address of the contact form" }],
+  "vars": [
+    {
+      "name": "url",
+      "type": "string",
+      "raw": true,
+      "description": "address of the contact form"
+    }
+  ],
   "flows": [
     {
       "name": "send",
@@ -14,11 +21,24 @@
           "scope": "site",
           "submit": "allow",
           "until": "appears",
-          "target": { "selectors": [{ "strategy": "css", "value": ".thanks", "stability": "medium" }] },
+          "target": {
+            "selectors": [
+              {
+                "strategy": "css",
+                "value": ".thanks",
+                "stability": "medium"
+              }
+            ]
+          },
           "maxTurns": 8
         }
       ]
     }
   ],
-  "sequence": [{ "flow": "send" }]
+  "steps": [
+    {
+      "kind": "call",
+      "flow": "send"
+    }
+  ]
 }

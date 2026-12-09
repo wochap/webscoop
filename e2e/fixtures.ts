@@ -100,7 +100,7 @@ const fill = (selector: string, value: string): FormStep => ({ kind: 'fill', tar
 /** The forms page recipe: it fills every kind on the forms page from variables, submits, and extracts the echo. */
 export function formsRecipe(port: number): RecipeInput {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'forms',
     url: `http://127.0.0.1:${port}/forms`,
     vars: [
@@ -138,7 +138,7 @@ export function formsRecipe(port: number): RecipeInput {
       },
     ],
     fields: [{ name: 'echo', type: 'text', scope: 'page', selectors: [{ strategy: 'css', value: '#echo', stability: 'medium' }] }],
-    sequence: [{ flow: 'fill-form' }, { extract: 'items' }],
+    steps: [{ kind: 'call', flow: 'fill-form' }, { kind: 'extract', table: 'items' }],
     // The password input would read as a login wall.
     guards: [{ kind: 'login', enabled: false }],
   } as RecipeInput;

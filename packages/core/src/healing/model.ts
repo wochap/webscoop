@@ -180,6 +180,11 @@ const STEP_TARGETS: Record<StepKind, string> = {
   'await-user': 'element that appears or disappears once the user is done',
   download: 'button or link the user clicks to download a file',
   agent: 'element the model acts on',
+  extract: 'table extracted at this step',
+  each: 'repeated list iterated by this loop',
+  if: 'condition evaluated to choose a branch',
+  paginate: 'pagination control for advancing pages',
+  call: 'reusable flow invoked at this step',
 };
 
 function describeTarget(target: HealTarget): string[] {

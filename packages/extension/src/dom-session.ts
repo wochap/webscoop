@@ -392,6 +392,32 @@ export class ContentDomSession {
         return elA === elB;
       }
 
+      case 'isEnabled': {
+        const { el } = this.requireInScopeElement(op.domRefId, op.scope);
+        let cur: Element | null = el;
+        while (cur) {
+          if (cur.hasAttribute('disabled')) {
+            if (cur === el) return false;
+            if (cur.tagName.toLowerCase() === 'fieldset') {
+              const firstLegend = cur.querySelector(':scope > legend');
+              if (!firstLegend || !firstLegend.contains(el)) return false;
+            }
+          }
+          if ((cur.getAttribute('aria-disabled') ?? '').toLowerCase() === 'true') return false;
+          cur = cur.parentElement;
+        }
+        return true;
+      }
+
+      case 'matches': {
+        const { el } = this.requireInScopeElement(op.domRefId, op.scope);
+        try {
+          return el.matches(op.selector);
+        } catch {
+          return false;
+        }
+      }
+
       case 'geometry': {
         const { el } = this.requireInScopeElement(op.domRefId, op.scope);
         const rect = el.getBoundingClientRect();

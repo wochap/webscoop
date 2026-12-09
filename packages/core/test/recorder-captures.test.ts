@@ -8,7 +8,7 @@ const PLAYLIST = 'http://localhost:4777/stream/42/playlist.m3u8';
 const PLAYER = 'http://localhost:4777/video/player?id=42';
 
 const lesson: RecipeInput = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'lesson-video',
   url: 'http://127.0.0.1:4777/video?id={id}',
   vars: [{ name: 'id', type: 'string', default: '42' }],
@@ -28,7 +28,7 @@ describe('draft captures', () => {
     expect(flowsOnly(draft)).toBe(true);
     expect(draft.sequence.custom).toBe(false);
     const back = draftToRecipe(draft);
-    expect(back).toMatchObject({ captures: lesson.captures, sequence: [] });
+    expect(back).toMatchObject({ captures: lesson.captures, steps: [] });
     expect(back.tables).toBeUndefined();
     expect(back.fields).toBeUndefined();
     expect(validateRecipe(back).ok).toBe(true);

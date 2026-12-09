@@ -1,8 +1,24 @@
 import type { RecordedAgentAction } from '../agent/loop';
 import type { AttentionOutcome, FlowKind, PageReport, Row, RunEmitter, RunEvents, RunReport } from '../events';
-import { countItems, extractTable, resolvePaginationTarget, type ResolvedSelectors, type TableExtraction } from '../extract';
+import {
+  countItems,
+  extractTable,
+  resolveFramedTarget,
+  resolveListElements,
+  type ResolvedSelectors,
+  type TableExtraction,
+} from '../extract';
 import { RunFailure } from '../failure';
-import { awaitUserLabel, runFlow, type AwaitUserRequest, type ConfirmSubmitRequest, type StepCache } from '../flows/replay';
+import { evaluateCondition } from '../flows/conditions';
+import {
+  awaitUserLabel,
+  executeActionStep,
+  type AwaitUserRequest,
+  type ConfirmSubmitRequest,
+  type FlowContext,
+  type StepCache,
+} from '../flows/replay';
+import { EMPTY_EXEC_SCOPE, lookupLoopElement, withLoopBinding, type ExecScope, type ResolvedList } from '../flows/scope';
 import { targetPresent, type RunWindows } from '../flows/windows';
 import type { AttentionLease } from '../guards/attention';
 import type { AttentionKind, GuardBannerHandler, GuardBannerHooks, GuardBannerInfo } from '../guards/banner';
@@ -11,16 +27,28 @@ import { detect, guardContext, LOGIN_URL_PATTERN, type GuardDetector, type Guard
 import { Recheck, waitForClear, type WaitResult } from '../guards/wait';
 import { defaultLadder } from '../healing/ladder';
 import type { Promotion } from '../healing/promote';
-import { isHealed, type Resolver } from '../healing/types';
+import { isHealed, type HealTarget, type Resolver } from '../healing/types';
 import { NoopNotify, type FilePort, type LlmPort, type NotifyPort, type PageInfo, type SavedDownload, type Session } from '../ports';
 import { Dedup, evaluateStop, type PageSummary } from '../pagination/dedup';
+import { createStrategy } from '../pagination/strategies';
 import type { PagerContext, PageStrategy, StopReason } from '../pagination/types';
-import type { AgentSubmit, Block, Flow, InnerBlock, Paginate, Recipe, RecipeTable, SelectorCandidate } from '../recipe/schema';
-import { drivingTable, isReactive, maxRetriesOf } from '../recipe/sequence';
-import { primaryTableIndex, tablesOf } from '../recipe/tables';
+import {
+  isSelectorTarget,
+  type AgentSubmit,
+  type Flow,
+  type PaginateStep,
+  type Recipe,
+  type RecipeTable,
+  type SelectorCandidate,
+  type Step,
+} from '../recipe/schema';
+import { drivingTarget, isReactive, maxRetriesOf, paginateOf, paginationFromStep } from '../recipe/sequence';
+import { isListBacked, listByName, primaryTableIndex, tablesOf } from '../recipe/tables';
 
 /** Maximum failure-time guard recovery retries per flow or extraction on one page. */
 const MAX_FAILURE_GUARD_RETRIES = 2;
+/** Maximum runtime nested `call` depth. */
+const MAX_CALL_DEPTH = 32;
 
 /** What the interpreter needs from the runner that owns the run. */
 export interface SequenceHost {
@@ -32,12 +60,13 @@ export interface SequenceHost {
   windows: RunWindows;
   strategy: PageStrategy;
   vars?: Readonly<Record<string, string>>;
+  overrideUrl?: string;
   files?: FilePort;
   timeoutMs: number;
   limit: number | 'all';
   cap: number;
   delayMs: number;
-  /** False runs no flow, called or reactive. */
+  /** False skips `call` steps and reactive flows; top-level control flow and `extract` still run. */
   flowsEnabled: boolean;
   detectors: GuardDetector[];
   budget: GuardBudget;
@@ -74,8 +103,11 @@ interface TableState {
   table: RecipeTable;
   /** Selectors the table settled on: undefined before its first extraction, null while it still has to be resolved. */
   resolved: ResolvedSelectors | null | undefined;
-  /** Item tables only: rows seen on earlier pages. */
+  /** Deduplication tracker for list-backed tables and `Per extract` tables with a `key` field. */
   dedup: Dedup | null;
+  /** Monotonic row count emitted on `emittedPage` for `Per extract` tables (`!isListBacked`). */
+  emittedPage: number;
+  emittedCount: number;
 }
 
 /** One extraction: the table as found, and its rows after dedup, not yet emitted. */
@@ -84,22 +116,39 @@ interface Extracted {
   fresh: { kept: Row[]; dropped: number; commit(): void };
 }
 
-/** The part of the sequence that ran since the last navigation the runner made itself, for recovery. */
+/** The part of the run that ran since the last navigation the runner made itself, for recovery. */
 interface Batch {
   url: string;
   /** Called flows of the batch that completed, in order. */
   flowsRun: string[];
 }
 
+interface PaginateBuffer {
+  drivingTable: string | null;
+  fromIndex?: number;
+  collected: Extracted[];
+  directOnly: boolean;
+}
+
+interface RunStepsContext {
+  owner: string;
+  origin: Session;
+  scope: ExecScope;
+  pathPrefix: string;
+  mark: number;
+  flowEntry?: RunReport['flows'][number];
+  paginateBuffer?: PaginateBuffer;
+}
+
 /**
- * Runs a recipe's sequence on an open window: called flows, extractions, and
- * the paginate block's page loop, with guards, reactive flows at every
- * checkpoint, and recovery of the page state after an interruption.
+ * Unified recursive step-tree interpreter: executes actions, `extract`, `each`,
+ * `if`/`else`, `paginate`, and `call` steps with guards, reactive checkpoints,
+ * shared named-list healing, and pagination cursors.
  */
 export class SequenceRun {
   private readonly tables: TableState[];
   private readonly multi: boolean;
-  /** The table the report's top level `item` and `fields` mirror: the driving table, else the first item table, else the first. */
+  /** The table the report's top level `item` and `fields` mirror: the driving table, else the first list-backed table, else the first. */
   private readonly mirror: string | undefined;
   /** The table whose absence on its first extraction fails the run; other lists may be absent. */
   private readonly lead: string | null;
@@ -107,50 +156,63 @@ export class SequenceRun {
   private readonly reactive: Flow[];
   private readonly retries = new Map<string, number>();
   private readonly cache: StepCache = new Map();
+  private readonly listCache = new Map<string, ResolvedList>();
   private page = 1;
   private info!: PageInfo;
   private batch: Batch;
-  /** The paginate block running now, for recovery. */
-  private paginating: Paginate | null = null;
+  /** Active stack of running `paginate` steps (supports nested `paginate` inside loops). */
+  private readonly paginateStack: PaginateStep[] = [];
   /** A reactive flow is running: no trigger fires until it ends. */
   private reacting = false;
-  private targetSelectors: { selectors: SelectorCandidate[]; frame?: SelectorCandidate[] } | null = null;
+  private lastStopReason: StopReason = 'none';
+  private ranPaginate = false;
 
   constructor(private readonly host: SequenceHost) {
     const { recipe } = host;
     const tables = tablesOf(recipe);
-    this.tables = tables.map((table) => ({ table, resolved: undefined, dedup: table.item ? new Dedup(table) : null }));
+    this.tables = tables.map((table) => ({
+      table,
+      resolved: undefined,
+      dedup: isListBacked(table) || table.fields.some((f) => f.key === true) ? new Dedup(table) : null,
+      emittedPage: 0,
+      emittedCount: 0,
+    }));
     this.multi = tables.length > 1;
-    const paginate = recipe.sequence.find((b): b is Extract<Block, { paginate: Paginate }> => 'paginate' in b)?.paginate;
-    const driving = paginate ? drivingTable(paginate, tables) : null;
+    const firstPaginate = paginateOf(recipe);
+    const driving = firstPaginate ? drivingTarget(firstPaginate, recipe.lists, tables) : null;
+    const drivingTableName = driving?.kind === 'table' ? driving.name : null;
     const primary = primaryTableIndex(tables);
-    this.lead = driving ?? (primary >= 0 ? tables[primary]!.name : null);
+    this.lead = drivingTableName ?? (primary >= 0 ? tables[primary]!.name : null);
     this.mirror = this.lead ?? tables[0]?.name;
     this.flows = new Map(recipe.flows.map((f) => [f.name, f]));
     this.reactive = recipe.flows.filter(isReactive);
     this.batch = { url: host.strategy.url, flowsRun: [] };
   }
 
-  /** Navigate to the first page, check its guards, then run every block of the sequence. Returns why the page loop ended. */
+  /** Navigate to the first page, check its guards, then execute the top-level `steps` tree. */
   async run(): Promise<StopReason> {
     const { host } = this;
     host.transition('navigating');
-    this.info = await host.strategy.first(this.pager());
+    this.info = await host.strategy.first(this.rootPager());
     this.batch = { url: host.strategy.url, flowsRun: [] };
     await this.loaded(this.info);
 
-    let reason: StopReason = 'none';
-    for (const block of host.recipe.sequence) {
-      if ('paginate' in block) reason = await this.paginate(block.paginate);
-      else await this.inner(block, null);
-    }
-    if (!host.recipe.sequence.some((b) => 'paginate' in b)) {
+    this.lastStopReason = 'none';
+    this.ranPaginate = false;
+    await this.runSteps(host.recipe.steps, {
+      owner: '<steps>',
+      origin: host.windows.main,
+      scope: EMPTY_EXEC_SCOPE,
+      pathPrefix: '',
+      mark: host.windows.mark(),
+    });
+
+    if (!this.ranPaginate) {
       const entry = host.report.pages.find((p) => p.page === this.page);
       if (entry) host.emitter.emit('page.done', { page: this.page, rows: entry.rows });
-      // Without pagination the run is one page, with rows or not.
-      host.report.pageCount = 1;
+      host.report.pageCount = Math.max(host.report.pageCount, 1);
     }
-    return reason;
+    return this.lastStopReason;
   }
 
   /** Report a settled main window page, check its load guards, then let reactive flows look at it. */
@@ -164,53 +226,238 @@ export class SequenceRun {
     await this.checkpoint();
   }
 
-  /** A flow or extract block, outside or inside the paginate block. */
-  private async inner(block: InnerBlock, driving: { name: string | null; fromIndex?: number } | null): Promise<Extracted | null> {
-    if ('flow' in block) {
-      await this.calledFlow(block.flow);
-      return null;
+  /** Execute a list of unified steps recursively in `ctx`, returning the latest (possibly refreshed) scope. */
+  private async runSteps(steps: readonly Step[], ctx: RunStepsContext): Promise<ExecScope> {
+    const { host } = this;
+    const { recipe } = host;
+
+    for (const [index, step] of steps.entries()) {
+      if (host.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+      const stepPath = ctx.pathPrefix ? `${ctx.pathPrefix}.${index + 1}` : `${index + 1}`;
+
+      if (step.disabled) {
+        const report = {
+          flow: ctx.owner,
+          index,
+          kind: step.kind,
+          ...(step.label ? { label: step.label } : {}),
+          page: this.page,
+          outcome: 'skipped' as const,
+          heal: null,
+          candidate: null,
+          notes: ['disabled'],
+        };
+        ctx.flowEntry?.steps.push(report);
+        host.report.steps.push(report);
+        host.emitter.emit('step.skipped', { page: this.page, step: report });
+        continue;
+      }
+
+      switch (step.kind) {
+        case 'extract': {
+          const buf = ctx.paginateBuffer;
+          const fromIndex = buf && buf.drivingTable === step.table ? buf.fromIndex : undefined;
+          const extracted = await this.extract(step.table, fromIndex, ctx.scope);
+          if (buf?.directOnly) {
+            buf.collected.push(extracted);
+          } else {
+            await this.emit(extracted);
+          }
+          break;
+        }
+
+        case 'call': {
+          await this.calledFlow(step.flow, ctx.scope, ctx.origin, stepPath);
+          break;
+        }
+
+        case 'each': {
+          await this.runEach(step, stepPath, ctx);
+          break;
+        }
+
+        case 'if': {
+          await this.checkpoint();
+          if (host.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+          const passed = await evaluateCondition(ctx.origin, recipe, step.condition, {
+            scope: ctx.scope,
+            vars: host.vars,
+            listCache: this.listCache,
+            frameTimeoutMs: host.timeoutMs,
+          });
+          if (passed) {
+            ctx.scope = await this.runSteps(step.then, { ...ctx, pathPrefix: stepPath });
+          } else if (step.else && step.else.length > 0) {
+            ctx.scope = await this.runSteps(step.else, { ...ctx, pathPrefix: `${stepPath}.else` });
+          }
+          break;
+        }
+
+        case 'paginate': {
+          const reason = await this.paginate(step, ctx.scope, ctx.origin, stepPath);
+          this.ranPaginate = true;
+          this.lastStopReason = reason;
+          break;
+        }
+
+        default: {
+          // Leaf action step: click, fill, press, wait, await-user, download, agent.
+          host.transition('stepping');
+          const flowCtx = this.buildFlowContext(ctx.scope, stepPath, ctx.flowEntry);
+          const res = await executeActionStep(recipe, ctx.owner, step, index, ctx.origin, flowCtx, ctx.mark);
+          if (res.info) {
+            this.info = res.info;
+            host.report.finalUrl = res.info.url;
+          }
+          // Refresh bound loop elements after DOM-mutating actions so subsequent steps see live nodes.
+          if (
+            ctx.scope.refresh &&
+            (step.kind === 'click' || step.kind === 'fill' || step.kind === 'press' || step.kind === 'agent' || step.kind === 'wait')
+          ) {
+            ctx.scope = await ctx.scope.refresh();
+          }
+          break;
+        }
+      }
     }
-    const fromIndex = driving && driving.name === block.extract ? driving.fromIndex : undefined;
-    const extracted = await this.extract(block.extract, fromIndex);
-    if (!driving) await this.emit(extracted);
-    return extracted;
+    return ctx.scope;
   }
 
-  private pager(): PagerContext {
+  private async runEach(step: Extract<Step, { kind: 'each' }>, stepPath: string, ctx: RunStepsContext): Promise<void> {
+    const { host } = this;
+    const { recipe } = host;
+    const listSpec = step.list !== undefined ? listByName(recipe, step.list) : step.item;
+    if (!listSpec) {
+      throw new RunFailure('invalid-input', `each step ${stepPath} references unknown list "${step.list}"`);
+    }
+
+    let withinRef = undefined;
+    if (step.within !== undefined) {
+      withinRef = lookupLoopElement(ctx.scope, step.within);
+      if (!withinRef) {
+        if (step.optional) return;
+        throw new RunFailure('missing-required', `each step ${stepPath} references unbound loop variable "${step.within}"`, [step.within]);
+      }
+    }
+
+    const resolveWith = (within: typeof withinRef) =>
+      resolveListElements(ctx.origin, recipe, listSpec, {
+        ...(within ? { within } : {}),
+        listCache: this.listCache,
+        ladder: defaultLadder({ enabled: host.healing.enabled, extra: host.healing.resolvers }),
+        promote: host.healing.enabled,
+        onHealed: host.onHealed(this.page),
+        frameTimeoutMs: host.timeoutMs,
+      });
+
+    const startIndex =
+      step.list !== undefined && ctx.scope.drivingCursor?.list === step.list ? ctx.scope.drivingCursor.fromIndex : 0;
+
+    const initialRefs = await resolveWith(withinRef);
+    if (initialRefs.length === 0) {
+      if (step.optional || startIndex > 0) return;
+      throw new RunFailure('missing-required', `required each step ${stepPath} matched 0 elements`, [step.list ?? step.as]);
+    }
+
+    for (let i = startIndex; ; i++) {
+      if (host.signal?.aborted) throw new RunFailure('aborted', 'run was interrupted');
+      // Refresh parent scope on subsequent iterations in case an earlier iteration re-rendered the DOM.
+      const iterParentScope = i === startIndex ? ctx.scope : ctx.scope.refresh ? await ctx.scope.refresh() : ctx.scope;
+      const iterWithin = step.within !== undefined ? lookupLoopElement(iterParentScope, step.within) : undefined;
+      const refs = i === startIndex ? initialRefs : await resolveWith(iterWithin);
+      if (i >= refs.length) break;
+      const ref = refs[i]!;
+      const makeChildScope = (parent: ExecScope, currentRef: typeof ref): ExecScope => {
+        const bound = withLoopBinding(parent, step.as, currentRef, step.index, i);
+        const child: ExecScope = {
+          ...bound,
+          drivingCursor: undefined,
+          refresh: async () => {
+            const refreshedParent = parent.refresh ? await parent.refresh() : parent;
+            const refreshedWithin = step.within !== undefined ? lookupLoopElement(refreshedParent, step.within) : undefined;
+            const refreshedRefs = await resolveWith(refreshedWithin);
+            return makeChildScope(refreshedParent, refreshedRefs[i] ?? currentRef);
+          },
+        };
+        return child;
+      };
+      await this.runSteps(step.do, {
+        ...ctx,
+        scope: makeChildScope(iterParentScope, ref),
+        pathPrefix: stepPath,
+        paginateBuffer: undefined,
+      });
+    }
+  }
+
+  private buildFlowContext(
+    scope: ExecScope,
+    stepPath: string,
+    flowEntry?: RunReport['flows'][number],
+  ): FlowContext {
+    const { host } = this;
+    const page = this.page;
+    return {
+      page,
+      windows: host.windows,
+      ...(host.vars ? { vars: host.vars } : {}),
+      ...(host.files ? { files: host.files } : {}),
+      timeoutMs: host.timeoutMs,
+      ladder: defaultLadder({ enabled: host.healing.enabled, extra: host.healing.resolvers }),
+      promote: host.healing.enabled,
+      onHealed: host.onHealed(page),
+      cache: this.cache,
+      sleep: (ms) => host.sleep(ms),
+      checkpoint: () => this.checkpoint(),
+      awaitUser: (request) => this.awaitUser(request),
+      confirmSubmit: (request) => this.confirmSubmit(request),
+      ...(host.submitPolicy ? { submitPolicy: host.submitPolicy } : {}),
+      ...(host.onDownloadTaken
+        ? { onDownloadTaken: (download: SavedDownload, step: { flow: string; index: number; label?: string }) => host.onDownloadTaken!(page, download, step) }
+        : {}),
+      ...(host.llmFor ? { llmFor: host.llmFor } : {}),
+      ...(host.signal ? { signal: host.signal } : {}),
+      scope,
+      stepPath,
+      onStepStart: (step) => host.emitter.emit('step.started', { page, ...step }),
+      onAgentTurn: (who, turn) => host.emitter.emit('agent.action', { page, ...who, turn }),
+      ...(host.onAgentRecorded ? { onAgentRecorded: host.onAgentRecorded } : {}),
+      onEvent: (step) => {
+        if (step.agent) {
+          host.emitter.emit('agent.ended', {
+            page,
+            flow: step.flow,
+            index: step.index,
+            ...(step.label ? { label: step.label } : {}),
+            turns: step.agent.turns,
+            end: step.agent.end,
+          });
+        }
+        flowEntry?.steps.push(step);
+        host.report.steps.push(step);
+        if (step.outcome === 'healed') host.report.healed++;
+        if (step.outcome === 'skipped') host.emitter.emit('step.skipped', { page, step });
+        else if (step.outcome !== 'failed') host.emitter.emit('step.replayed', { page, step });
+      },
+      // A step that navigated the main window lands on a new page, which may be walled.
+      onNavigated: async (at) => {
+        this.info = at;
+        host.report.finalUrl = at.url;
+        await this.guardLoad(at.url);
+        return this.info;
+      },
+    };
+  }
+
+  private rootPager(): PagerContext {
     const { host } = this;
     const live = host.windows.main;
-    const timeoutMs = this.paginating?.timeoutMs ?? host.timeoutMs;
     return {
       session: live,
       recipe: host.recipe,
-      timeoutMs,
-      target: async () => {
-        const { recipe, healing } = host;
-        if (this.targetSelectors) return (await resolvePaginationTarget(live, recipe, { timeoutMs, reuse: this.targetSelectors })).ref;
-        // First use: the healing ladder, like a field; later pages reuse what it settled on.
-        const result = await resolvePaginationTarget(live, recipe, {
-          ladder: defaultLadder({ enabled: healing.enabled, extra: healing.resolvers }),
-          promote: healing.enabled,
-          timeoutMs,
-        });
-        host.report.pagination = {
-          candidate: result.ref ? (result.selectors[0] ?? null) : null,
-          outcome: result.outcome,
-          ...(result.notes.length > 0 ? { notes: result.notes } : {}),
-          ...(result.frame ? { frame: result.frame.report } : {}),
-        };
-        if (isHealed(result.outcome)) host.report.healed++;
-        if (isHealed(result.frame?.outcome)) host.report.healed++;
-        if (result.frame?.promotion) host.onHealed(this.page)(result.frame.promotion);
-        if (result.promotion) host.onHealed(this.page)(result.promotion);
-        if (result.ref) this.targetSelectors = { selectors: result.selectors, ...(result.frame ? { frame: result.frame.selectors } : {}) };
-        return result.ref;
-      },
-      count: async () => {
-        const name = this.paginating ? drivingTable(this.paginating, this.tables.map((t) => t.table)) : this.lead;
-        const state = this.tables.find((t) => t.table.name === name);
-        return countItems(live, state?.table ?? null, state?.resolved);
-      },
+      timeoutMs: host.timeoutMs,
+      target: async () => null,
+      count: async () => 1,
       advancing: () => host.emitter.emit('page.advanced', { page: this.page + 1, kind: host.strategy.kind }),
       sleep: (ms) => host.sleep(ms),
     };
@@ -218,14 +465,20 @@ export class SequenceRun {
 
   // Flows
 
-  /** Run a called flow from the sequence, unless flows are off. */
-  private async calledFlow(name: string): Promise<void> {
+  /** Run a reusable flow invoked by a `call` step, unless flows are disabled. */
+  private async calledFlow(name: string, scope: ExecScope, origin: Session, stepPath: string): Promise<void> {
     if (!this.host.flowsEnabled) return;
+    if (scope.flowStack.includes(name) || scope.flowStack.length >= MAX_CALL_DEPTH) {
+      throw new RunFailure('flow-loop', `cyclic or deeply nested call to flow "${name}" at step ${stepPath}`, [name]);
+    }
     const flow = this.flows.get(name)!;
+    const childScope: ExecScope = { ...scope, flowStack: [...scope.flowStack, name] };
     for (let attempt = 0; ; attempt++) {
       try {
-        await this.runFlow(flow, 'called', this.host.windows.main);
-        this.batch.flowsRun.push(name);
+        await this.runFlowTree(flow, 'called', origin, childScope);
+        if (scope.elements.size === 0 && scope.flowStack.length === 0) {
+          this.batch.flowsRun.push(name);
+        }
         return;
       } catch (error) {
         if (!(error instanceof RunFailure) || error.reason !== 'missing-required' || attempt >= MAX_FAILURE_GUARD_RETRIES) {
@@ -237,55 +490,30 @@ export class SequenceRun {
     }
   }
 
-  private async runFlow(flow: Flow, kind: FlowKind, origin: Session): Promise<void> {
+  private async runFlowTree(flow: Flow, kind: FlowKind, origin: Session, scope: ExecScope): Promise<void> {
     const { host } = this;
     const page = this.page;
     const window = kind === 'reactive' ? await origin.url().catch(() => '') : undefined;
     host.emitter.emit('flow.started', { flow: flow.name, kind, page, ...(window !== undefined ? { window } : {}) });
-    const entry = { name: flow.name, kind, page, outcome: 'ok' as 'ok' | 'failed', ...(window !== undefined ? { window } : {}), steps: [] as RunReport['steps'] };
+    const entry = {
+      name: flow.name,
+      kind,
+      page,
+      outcome: 'ok' as 'ok' | 'failed',
+      ...(window !== undefined ? { window } : {}),
+      steps: [] as RunReport['steps'],
+    };
     host.report.flows.push(entry);
     host.transition('stepping');
     try {
-      const result = await runFlow(host.recipe, flow, origin, {
-        page,
-        windows: host.windows,
-        ...(host.vars ? { vars: host.vars } : {}),
-        ...(host.files ? { files: host.files } : {}),
-        timeoutMs: host.timeoutMs,
-        ladder: defaultLadder({ enabled: host.healing.enabled, extra: host.healing.resolvers }),
-        promote: host.healing.enabled,
-        onHealed: host.onHealed(page),
-        cache: this.cache,
-        sleep: (ms) => host.sleep(ms),
-        checkpoint: () => this.checkpoint(),
-        awaitUser: (request) => this.awaitUser(request),
-        confirmSubmit: (request) => this.confirmSubmit(request),
-        ...(host.submitPolicy ? { submitPolicy: host.submitPolicy } : {}),
-        ...(host.onDownloadTaken ? { onDownloadTaken: (download: SavedDownload, step: { flow: string; index: number; label?: string }) => host.onDownloadTaken!(page, download, step) } : {}),
-        ...(host.llmFor ? { llmFor: host.llmFor } : {}),
-        onStepStart: (step) => host.emitter.emit('step.started', { page, ...step }),
-        onAgentTurn: (who, turn) => host.emitter.emit('agent.action', { page, ...who, turn }),
-        ...(host.onAgentRecorded ? { onAgentRecorded: host.onAgentRecorded } : {}),
-        onEvent: (step) => {
-          if (step.agent) host.emitter.emit('agent.ended', { page, flow: step.flow, index: step.index, ...(step.label ? { label: step.label } : {}), turns: step.agent.turns, end: step.agent.end });
-          entry.steps.push(step);
-          host.report.steps.push(step);
-          if (step.outcome === 'healed') host.report.healed++;
-          if (step.outcome === 'skipped') host.emitter.emit('step.skipped', { page, step });
-          else if (step.outcome !== 'failed') host.emitter.emit('step.replayed', { page, step });
-        },
-        // A step that navigated the main window lands on a new page, which may be walled.
-        onNavigated: async (at) => {
-          this.info = at;
-          host.report.finalUrl = at.url;
-          await this.guardLoad(at.url);
-          return this.info;
-        },
+      await this.runSteps(flow.steps, {
+        owner: flow.name,
+        origin,
+        scope,
+        pathPrefix: flow.name,
+        mark: host.windows.mark(),
+        flowEntry: entry,
       });
-      if (result.info) {
-        this.info = result.info;
-        host.report.finalUrl = result.info.url;
-      }
     } catch (error) {
       entry.outcome = 'failed';
       host.emitter.emit('flow.done', { flow: flow.name, kind, page, outcome: 'failed' });
@@ -314,7 +542,7 @@ export class SequenceRun {
         const from = this.host.state();
         this.reacting = true;
         try {
-          await this.runFlow(flow, 'reactive', window);
+          await this.runFlowTree(flow, 'reactive', window, { ...EMPTY_EXEC_SCOPE, flowStack: [flow.name] });
         } finally {
           this.reacting = false;
         }
@@ -328,7 +556,7 @@ export class SequenceRun {
   // Extraction
 
   /** Extract one table on the main window's current page, after its guards. The rows are deduplicated, not emitted. */
-  private async extract(name: string, fromIndex: number | undefined): Promise<Extracted> {
+  private async extract(name: string, fromIndex: number | undefined, scope: ExecScope): Promise<Extracted> {
     const { host } = this;
     const { recipe } = host;
     await this.checkpoint();
@@ -339,23 +567,28 @@ export class SequenceRun {
     const live = host.windows.main;
     const page = this.page;
     const label = this.multi ? { label: name } : {};
+    const indexOffset = !isListBacked(state.table) && state.emittedPage === page ? state.emittedCount : 0;
     const run = (): Promise<TableExtraction> =>
       extractTable(live, recipe, state.table, {
         pageUrl: this.info.url,
         page,
         frameTimeoutMs: host.timeoutMs,
+        scope,
+        ...(host.vars ? { vars: host.vars } : {}),
+        listCache: this.listCache,
+        indexOffset,
         ...label,
-        ...(state.resolved ? { resolved: state.resolved } : {
-          // A table not settled yet goes through the ladder; a settled one reuses its selectors.
-          ladder: defaultLadder({ enabled: host.healing.enabled, extra: [...host.healing.resolvers, ...(host.repick && !state.table.optional ? [host.repick(page)] : [])] }),
-          promote: host.healing.enabled,
-          onHealed: host.onHealed(page),
-        }),
+        ...(state.resolved
+          ? { resolved: state.resolved }
+          : {
+              ladder: defaultLadder({ enabled: host.healing.enabled, extra: [...host.healing.resolvers, ...(host.repick && !state.table.optional ? [host.repick(page)] : [])] }),
+              promote: host.healing.enabled,
+              onHealed: host.onHealed(page),
+            }),
         ...(fromIndex !== undefined ? { fromIndex } : {}),
       });
     let found = await run();
     let loadRetries = 0;
-    // Nothing resolved on a short or errored page: an interstitial, not a redesign.
     const laterPage = state.resolved !== undefined;
     const zeroCtx = (at: PageInfo, extraction: TableExtraction) =>
       guardContext({ session: live, recipe, info: at, intendedUrl: this.batch.url, extraction: { tables: [extraction], promotions: [], resolved: [] }, laterPage });
@@ -377,7 +610,23 @@ export class SequenceRun {
       const match = await detect(host.detectors, 'extract', zeroCtx(this.info, found));
       if (!match) break;
       await this.pauseGuard(match, async (settled) =>
-        detect(this.only(match.kind), 'extract', zeroCtx(settled, await extractTable(live, recipe, state.table, { pageUrl: settled.url, page, frameTimeoutMs: host.timeoutMs, ...label, ...(state.resolved ? { resolved: state.resolved } : {}) }))),
+        detect(
+          this.only(match.kind),
+          'extract',
+          zeroCtx(
+            settled,
+            await extractTable(live, recipe, state.table, {
+              pageUrl: settled.url,
+              page,
+              frameTimeoutMs: host.timeoutMs,
+              scope,
+              ...(host.vars ? { vars: host.vars } : {}),
+              listCache: this.listCache,
+              ...label,
+              ...(state.resolved ? { resolved: state.resolved } : {}),
+            }),
+          ),
+        ),
       );
       host.transition('extracting');
       found = await run();
@@ -398,7 +647,6 @@ export class SequenceRun {
     const first = state.resolved === undefined;
     const isNew = !state.resolved;
     if (isNew && (first || found.resolved)) {
-      // First time the table resolves: report how.
       const table = report.tables.find((t) => t.name === found.name)!;
       table.item = found.item;
       table.fields = found.fields;
@@ -431,7 +679,6 @@ export class SequenceRun {
         report.warnings.push(`${at}optional table yielded no rows on page ${page}`);
       }
     } else if (first && found.name !== this.lead && (names.includes('item') || names.includes('within'))) {
-      // A secondary list absent from the page is normal: no rows for it, not a failure.
       report.warnings.push(`${at}the item container matched no element on page ${page}; the table yields no rows`);
       names = names.filter((name) => name !== 'item' && name !== 'within');
     }
@@ -454,7 +701,6 @@ export class SequenceRun {
         throw new RunFailure('missing-required', `${at}every row on page ${page} was dropped for missing required field${dropped.length > 1 ? 's' : ''} ${dropped.join(', ')}`, dropped);
       }
     } else {
-      // A later page with no items is the end of the list, not a failure; a field gone from every item is.
       const gone = names.filter((name) => name !== 'item' && name !== 'within');
       if (gone.length > 0) {
         throw new RunFailure('missing-required', `${at}required field${gone.length > 1 ? 's' : ''} ${gone.join(', ')} matched no element on page ${page}`, gone);
@@ -479,11 +725,17 @@ export class SequenceRun {
       extraDropped = enriched.droppedCount;
       report.warnings.push(...enriched.warnings);
     }
+    const perExtract = !isListBacked(state.table);
+    if (state.emittedPage !== page) {
+      state.emittedPage = page;
+      state.emittedCount = 0;
+    }
     kept.forEach((row, at) => {
-      row._index = at;
+      row._index = perExtract ? state.emittedCount + at : at;
       host.rows.push(row);
       host.emitter.emit('row.emitted', { page, table: found.name, row });
     });
+    state.emittedCount += kept.length;
     const table = report.tables.find((t) => t.name === found.name)!;
     table.rowCount += kept.length;
     table.duplicateCount = state.dedup?.duplicates ?? 0;
@@ -504,48 +756,163 @@ export class SequenceRun {
 
   // Pagination
 
-  /** The page loop: run `do` on each page, then advance, until a stop rule, the limit, or the cap. */
-  private async paginate(block: Paginate): Promise<StopReason> {
+  /** Execute a `paginate` step with local pagination state (supporting nested `paginate` inside loops). */
+  private async paginate(
+    step: PaginateStep,
+    scope: ExecScope,
+    origin: Session,
+    stepPath: string,
+  ): Promise<StopReason> {
     const { host } = this;
-    const { strategy } = host;
+    const { recipe } = host;
+    const isTopLevel = this.paginateStack.length === 0 && scope.elements.size === 0 && scope.flowStack.length === 0;
+    const strategy: PageStrategy =
+      isTopLevel && step.mode === host.strategy.kind
+        ? host.strategy
+        : createStrategy(recipe, paginationFromStep(step), host.vars, host.overrideUrl);
+    const limit = isTopLevel ? host.limit : step.limit;
+    const delayMs = isTopLevel ? host.delayMs : step.delayMs;
+    const timeoutMs = step.timeoutMs ?? host.timeoutMs;
     const tables = this.tables.map((t) => t.table);
-    const driving = drivingTable(block, tables);
-    this.paginating = block;
+    const driving = drivingTarget(step, recipe.lists, tables);
+    const drivingTableName = driving?.kind === 'table' ? driving.name : null;
+    const drivingListName = driving?.kind === 'list' ? driving.name : null;
+    const directOnly = !step.do.some((s) => s.kind === 'each' || s.kind === 'if' || s.kind === 'paginate');
+
+    let targetSelectors: { selectors: SelectorCandidate[]; frame?: SelectorCandidate[] } | null = null;
+    const pager: PagerContext = {
+      session: origin,
+      recipe,
+      timeoutMs,
+      target: async () => {
+        const stored = step.target;
+        if (!stored) return null;
+        const { healing } = host;
+        const target: HealTarget = {
+          kind: 'pagination',
+          selectors: stored.selectors,
+          ...(stored.fingerprint ? { fingerprint: stored.fingerprint } : {}),
+        };
+        const frame: (HealTarget & { kind: 'frame' }) | null = stored.frame
+          ? { kind: 'frame', of: 'pagination', selectors: stored.frame.selectors, ...(stored.frame.fingerprint ? { fingerprint: stored.frame.fingerprint } : {}) }
+          : null;
+        if (targetSelectors) {
+          return (await resolveFramedTarget(origin, recipe, target, frame, { timeoutMs, reuse: targetSelectors })).ref;
+        }
+        const result = await resolveFramedTarget(origin, recipe, target, frame, {
+          ladder: defaultLadder({ enabled: healing.enabled, extra: healing.resolvers }),
+          promote: healing.enabled,
+          timeoutMs,
+        });
+        host.report.pagination = {
+          candidate: result.ref ? (result.selectors[0] ?? null) : null,
+          outcome: result.outcome,
+          ...(result.notes.length > 0 ? { notes: result.notes } : {}),
+          ...(result.frame ? { frame: result.frame.report } : {}),
+        };
+        if (isHealed(result.outcome)) host.report.healed++;
+        if (isHealed(result.frame?.outcome)) host.report.healed++;
+        if (result.frame?.promotion) host.onHealed(this.page)(result.frame.promotion);
+        if (result.promotion) host.onHealed(this.page)(result.promotion);
+        if (result.ref) targetSelectors = { selectors: result.selectors, ...(result.frame ? { frame: result.frame.selectors } : {}) };
+        return result.ref;
+      },
+      count: async () => {
+        if (drivingListName) {
+          const listDef = listByName(recipe, drivingListName);
+          if (!listDef) return 0;
+          const refs = await resolveListElements(origin, recipe, listDef, {
+            listCache: this.listCache,
+            frameTimeoutMs: timeoutMs,
+          });
+          return refs.length;
+        }
+        const state = this.tables.find((t) => t.table.name === (drivingTableName ?? this.lead));
+        return countItems(origin, state?.table ?? null, state?.resolved, recipe, this.listCache);
+      },
+      advancing: () => host.emitter.emit('page.advanced', { page: this.page + 1, kind: strategy.kind }),
+      sleep: (ms) => host.sleep(ms),
+    };
+
+    this.paginateStack.push(step);
     let previous: PageSummary | null = null;
     let fromIndex: number | undefined;
+    let localPage = 1;
     try {
       for (;;) {
-        const extracted: Extracted[] = [];
-        for (const inner of block.do) {
-          const result = await this.inner(inner, { name: driving, ...(fromIndex !== undefined ? { fromIndex } : {}) });
-          if (result) extracted.push(result);
-        }
+        const rowsBefore = host.rows.length;
+        const pageScope: ExecScope =
+          drivingListName !== null && fromIndex !== undefined
+            ? { ...scope, drivingCursor: { list: drivingListName, fromIndex } }
+            : scope;
+        const paginateBuffer: PaginateBuffer | undefined = directOnly
+          ? { drivingTable: drivingTableName, ...(fromIndex !== undefined ? { fromIndex } : {}), collected: [], directOnly: true }
+          : undefined;
+
+        await this.runSteps(step.do, {
+          owner: '<steps>',
+          origin,
+          scope: pageScope,
+          pathPrefix: stepPath,
+          mark: host.windows.mark(),
+          ...(paginateBuffer ? { paginateBuffer } : {}),
+        });
+
         const page = this.page;
-        const lead = extracted.find((e) => e.found.name === driving);
-        const dedup = this.tables.find((t) => t.table.name === driving)?.dedup;
-        // Without a driving table every page counts as one item, so only the limit, the cap, or a missing target stop the run.
-        const summary: PageSummary =
-          lead && dedup
-            ? { page, url: this.info.url, firstKey: lead.found.firstRow ? dedup.keyOf(lead.found.firstRow) : null, raw: lead.found.containerCount, kept: lead.fresh.kept.length }
-            : { page, url: this.info.url, firstKey: null, raw: 1, kept: 1 };
-        const verdict = evaluateStop({ current: summary, previous, kind: strategy.kind, stopRules: block.stopRules, limit: host.limit, cap: host.cap });
+        let summary: PageSummary;
+        if (paginateBuffer) {
+          const lead = paginateBuffer.collected.find((e) => e.found.name === drivingTableName);
+          const dedup = this.tables.find((t) => t.table.name === drivingTableName)?.dedup;
+          summary =
+            lead && dedup
+              ? {
+                  page: localPage,
+                  url: this.info.url,
+                  firstKey: lead.found.firstRow ? dedup.keyOf(lead.found.firstRow) : null,
+                  raw: lead.found.containerCount,
+                  kept: lead.fresh.kept.length,
+                }
+              : { page: localPage, url: this.info.url, firstKey: null, raw: 1, kept: 1 };
+        } else {
+          const emittedHere = host.rows.length - rowsBefore;
+          const totalCount = drivingListName ? await pager.count() : emittedHere;
+          const newCount = fromIndex !== undefined ? Math.max(0, totalCount - fromIndex) : totalCount;
+          summary = {
+            page: localPage,
+            url: this.info.url,
+            firstKey: null,
+            raw: drivingListName ? newCount : Math.max(1, emittedHere),
+            kept: drivingListName ? Math.max(newCount, emittedHere) : Math.max(1, emittedHere),
+          };
+        }
+
+        const verdict = evaluateStop({
+          current: summary,
+          previous,
+          kind: strategy.kind,
+          stopRules: step.stopRules,
+          limit,
+          cap: host.cap,
+        });
         if (!verdict.discard) {
-          for (const e of extracted) await this.emit(e);
+          if (paginateBuffer) {
+            for (const e of paginateBuffer.collected) await this.emit(e);
+          }
           const entry = host.report.pages.find((p) => p.page === page);
           host.emitter.emit('page.done', { page, rows: entry?.rows ?? 0 });
         }
         if (verdict.reason) return verdict.reason;
 
-        if (host.delayMs > 0) await host.sleep(host.delayMs);
+        if (delayMs > 0) await host.sleep(delayMs);
         host.transition('paginating');
-        const advance = await strategy.next(this.pager(), page);
+        const advance = await strategy.next(pager, localPage);
         if (advance.kind === 'stop') return advance.reason;
         previous = summary;
+        localPage++;
         this.page++;
         if (advance.kind === 'page') {
           fromIndex = undefined;
           host.transition('navigating');
-          // Only a page the runner navigated to itself starts a new batch.
           if (strategy.kind === 'url') this.batch = { url: advance.url ?? advance.info.url, flowsRun: [] };
           await this.loaded(advance.info);
         } else {
@@ -553,7 +920,7 @@ export class SequenceRun {
         }
       }
     } finally {
-      this.paginating = null;
+      this.paginateStack.pop();
     }
   }
 
@@ -563,12 +930,6 @@ export class SequenceRun {
     return this.host.detectors.filter((d) => d.kind === kind);
   }
 
-  /**
-   * Load-phase guards on the main window's current page: pause until none
-   * matches. `landing` is the page a step navigated to in the middle of a flow:
-   * after the guard clears the run goes back there instead of recovering, since
-   * the flow goes on from its next step.
-   */
   private async guardLoad(landing?: string): Promise<void> {
     const { host } = this;
     if (host.detectors.length === 0) return;
@@ -577,7 +938,6 @@ export class SequenceRun {
       const ctx = (info: PageInfo) => guardContext({ session: live, recipe: host.recipe, info, intendedUrl: landing ?? this.batch.url });
       const match = await detect(host.detectors, 'load', ctx(this.info));
       if (!match) return;
-      // A recovery that navigated has checked the new page's guards already.
       if (await this.pauseGuard(match, (settled) => detect(this.only(match.kind), 'load', ctx(settled)), landing)) return;
       host.report.finalUrl = this.info.url;
       host.emitter.emit('page.loaded', { page: this.page, url: this.info.url, title: this.info.title, status: this.info.status });
@@ -592,7 +952,6 @@ export class SequenceRun {
     return this.info;
   }
 
-  /** Re-check load-phase guards when a required flow step or extraction fails; true when a guard matched and recovered. */
   private async guardOnFailure(): Promise<boolean> {
     const { host } = this;
     if (host.detectors.length === 0) return false;
@@ -606,11 +965,6 @@ export class SequenceRun {
     return true;
   }
 
-  /**
-   * Pause on a guard until it clears, then restore the page state, or go back
-   * to `landing` for a guard raised on the page a step navigated to. True when
-   * a recovery navigated.
-   */
   private async pauseGuard(match: GuardMatch, check: (info: PageInfo) => Promise<GuardMatch | null>, landing?: string): Promise<boolean> {
     const { host } = this;
     const live = host.windows.main;
@@ -620,7 +974,6 @@ export class SequenceRun {
     try {
       let cleared = false;
       if (lease.waited) {
-        // Another run held attention; its user may have cleared this guard too.
         const url = landing ?? this.batch.url;
         const reloaded = await live.goto(url, { timeoutMs: host.timeoutMs }).catch(() => null);
         const settled = reloaded ?? (await live.settle({ timeoutMs: host.timeoutMs }).catch(() => null));
@@ -632,7 +985,6 @@ export class SequenceRun {
       lease.release();
     }
     if (landing !== undefined) {
-      // The user may end up elsewhere, such as the home page after logging in; a login URL is never a page to go back to.
       if (!sameUrl(this.info.url, landing) && !LOGIN_URL_PATTERN.test(pathOf(landing))) this.info = await live.goto(landing, { timeoutMs: host.timeoutMs });
       host.transition(from);
       return false;
@@ -642,7 +994,6 @@ export class SequenceRun {
     return navigated;
   }
 
-  /** The guard pause proper, once the run holds attention. */
   private async guardHeld(match: GuardMatch, check: (info: PageInfo) => Promise<GuardMatch | null>, lease: AttentionLease): Promise<void> {
     const { host } = this;
     const { kind, reason } = match;
@@ -672,24 +1023,23 @@ export class SequenceRun {
     this.info = result.info;
   }
 
-  /** An `await-user` step: hold the user's attention until its condition holds, on the run's budget or the step's own timeout. */
   private async awaitUser(request: AwaitUserRequest): Promise<void> {
     const { host } = this;
     const { step, window, label } = request;
     if (!(await request.stillNeeded())) return;
     const lease = await host.acquireAttention();
     try {
-      // Another run held attention; a shared login may already satisfy the condition.
       if (lease.waited && !(await request.stillNeeded())) return;
       const page = this.page;
       const url = await window.url().catch(() => this.info.url);
       host.needAttention({ reason: 'await-user', page, url, label, flow: request.flow });
       const budget = step.timeoutMs !== undefined ? new GuardBudget(step.timeoutMs) : host.budget;
+      const firstCand = step.target && isSelectorTarget(step.target) ? step.target.selectors[0] : undefined;
       const result = await this.hold({
         kind: 'await-user',
         label,
         ...(step.until ? { until: step.until } : {}),
-        ...(step.target?.selectors[0] ? { target: { strategy: step.target.selectors[0].strategy, value: step.target.selectors[0].value } } : {}),
+        ...(firstCand ? { target: { strategy: firstCand.strategy, value: firstCand.value } } : {}),
         reason: `waiting for you: ${label}`,
         window,
         url,
@@ -697,7 +1047,6 @@ export class SequenceRun {
         lease,
         notify: `${label} (page ${page})`,
         check: async () => ((await request.stillNeeded()) ? true : null),
-        // The condition needs no settled page, and the step's window may close once the user is done.
         settle: async () => this.info,
         abortMessage: `the run was aborted while it waited for the user (${label})`,
       });
@@ -711,7 +1060,6 @@ export class SequenceRun {
     }
   }
 
-  /** An `agent` step's submit: hold the user's attention until they allow it (Continue), on the run's budget. */
   private async confirmSubmit(request: ConfirmSubmitRequest): Promise<void> {
     const { host } = this;
     const { window, line, url } = request;
@@ -728,7 +1076,6 @@ export class SequenceRun {
         budget: host.budget,
         lease,
         notify: `allow the agent to submit ${line}? (page ${page})`,
-        // Nothing on the page clears it: only Continue does.
         check: async () => true,
         clearOnContinue: true,
         settle: async () => this.info,
@@ -747,11 +1094,6 @@ export class SequenceRun {
     }
   }
 
-  /**
-   * Hold the user's attention: focus the window, notify, show the banner, and
-   * wait until `check` clears, Continue re-checks at once, Abort ends the run,
-   * or the budget runs out. Reactive flows get a checkpoint on every tick.
-   */
   private async hold(opts: {
     kind: AttentionKind;
     label?: string;
@@ -764,7 +1106,6 @@ export class SequenceRun {
     lease: AttentionLease;
     notify: string;
     check: (info: PageInfo) => Promise<unknown>;
-    /** Clear on the first Continue instead of re-checking. */
     clearOnContinue?: boolean;
     settle?: () => Promise<PageInfo>;
     abortMessage: string;
@@ -798,7 +1139,6 @@ export class SequenceRun {
       };
       offSignal = lease.onSignal((sent) => (sent === 'continue' ? onContinue() : onAbort()));
       if (banner && !budget.exhausted) {
-        // Without a banner the wait still works; polling alone clears it.
         hooks = await banner
           .show(window, {
             kind: opts.kind,
@@ -840,18 +1180,12 @@ export class SequenceRun {
     }
   }
 
-  /**
-   * Restore the state the sequence had built at the current point: go back to
-   * where the batch began and replay the called flows it ran. Skipped when no
-   * flow ran and the main window is already there. On page 2 or later of
-   * `next` or `more` pagination the state cannot be rebuilt: the run fails
-   * with `pagination-lost`. True when it navigated.
-   */
   async recover(): Promise<boolean> {
     const { host } = this;
-    const kind = this.paginating?.kind;
-    if ((kind === 'next' || kind === 'more') && this.page >= 2) {
-      throw new RunFailure('pagination-lost', `the page state of page ${this.page} cannot be rebuilt after an interruption, since ${kind} pagination reached it by clicking; rows of earlier pages are kept`);
+    const activePaginate = this.paginateStack[this.paginateStack.length - 1];
+    const mode = activePaginate?.mode;
+    if ((mode === 'next' || mode === 'more') && this.page >= 2) {
+      throw new RunFailure('pagination-lost', `the page state of page ${this.page} cannot be rebuilt after an interruption, since ${mode} pagination reached it by clicking; rows of earlier pages are kept`);
     }
     const live = host.windows.main;
     const flows = [...this.batch.flowsRun];
@@ -861,7 +1195,7 @@ export class SequenceRun {
     const info = await live.goto(this.batch.url, { timeoutMs: host.timeoutMs });
     this.batch.flowsRun = [];
     await this.loaded(info);
-    for (const name of flows) await this.calledFlow(name);
+    for (const name of flows) await this.calledFlow(name, EMPTY_EXEC_SCOPE, live, `recover:${name}`);
     return true;
   }
 }

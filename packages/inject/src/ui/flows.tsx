@@ -43,6 +43,11 @@ const KIND_ICON: Record<StepKind, IconName> = {
   'await-user': 'hand',
   download: 'download-simple',
   agent: 'sparkle',
+  extract: 'table',
+  each: 'rows',
+  if: 'check',
+  paginate: 'arrow-right',
+  call: 'play',
 };
 
 /** Kinds whose value the user edits, with the placeholder the input shows. */
@@ -82,9 +87,16 @@ const STEP_KIND_HINT: Record<StepKind, string> = {
   'await-user': 'wait for user',
   download: 'save file',
   agent: 'LLM goal',
+  extract: 'extract table',
+  each: 'loop over list',
+  if: 'conditional branch',
+  paginate: 'walk pages',
+  call: 'call reusable flow',
 };
 
-const STEP_KIND_OPTIONS: readonly DropdownOption<StepKind>[] = STEP_KINDS.map((k) => ({
+const ACTION_KINDS: readonly StepKind[] = ['click', 'fill', 'press', 'wait', 'await-user', 'download', 'agent'];
+
+const STEP_KIND_OPTIONS: readonly DropdownOption<StepKind>[] = ACTION_KINDS.map((k) => ({
   value: k,
   glyph: <Icon name={KIND_ICON[k]} size={12} />,
   name: k,

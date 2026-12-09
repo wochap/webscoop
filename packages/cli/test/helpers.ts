@@ -195,7 +195,7 @@ export async function shopHome(config?: unknown, extra: Partial<RecipeInput> = {
   const dir = await tempDir();
   await mkdir(join(dir, 'recipes'), { recursive: true });
   const recipe: RecipeInput = {
-    schemaVersion: 2, sequence: [{ extract: 'items' }],
+    schemaVersion: 3, steps: [{ kind: 'extract', table: 'items' }],
     name: 'shop',
     url: SHOP_PAGE,
     item: { selectors: [{ strategy: 'css', value: '.card', stability: 'medium' }] },

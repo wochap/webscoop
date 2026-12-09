@@ -11,12 +11,12 @@ const CONTROLS = ['pdf-plain', 'pdf-download-attr', 'pdf-blank', 'pdf-open', 'pd
 
 const clickRecipe = (port: number, id: string): RecipeInput =>
   ({
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: id,
     url: `http://127.0.0.1:${port}/pdf-links`,
     vars: [],
     flows: [{ name: 'open', steps: [{ kind: 'click', target: { selectors: [{ strategy: 'id', value: id, stability: 'stable' }] } }] }],
-    sequence: [{ flow: 'open' }],
+    steps: [{ kind: 'call', flow: 'open' }],
   }) as RecipeInput;
 
 for (const id of CONTROLS) {
@@ -32,12 +32,12 @@ for (const id of CONTROLS) {
 
 test('download mode saves a PDF the recipe URL points at', async ({ scoop }) => {
   await scoop.writeRecipe({
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'pdf-url',
     url: `http://127.0.0.1:${scoop.playground.port}/pdf`,
     vars: [],
     flows: [{ name: 'fetch', steps: [{ kind: 'download' }] }],
-    sequence: [{ flow: 'fetch' }],
+    steps: [{ kind: 'call', flow: 'fetch' }],
   } as RecipeInput);
   const dir = join(scoop.home, 'out');
   const result = await scoop.run(['run', 'pdf-url', '--download-dir', dir]);

@@ -15,7 +15,7 @@ interface LoggedEvent {
 function eventsRecipe(port: number): RecipeInput {
   const css = (value: string) => ({ selectors: [{ strategy: 'css' as const, value, stability: 'medium' as const }] });
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'input-events',
     url: `http://127.0.0.1:${port}/input-events`,
     flows: [
@@ -27,7 +27,7 @@ function eventsRecipe(port: number): RecipeInput {
         ],
       },
     ],
-    sequence: [{ flow: 'search' }, { extract: 'items' }],
+    steps: [{ kind: 'call', flow: 'search' }, { kind: 'extract', table: 'items' }],
     fields: [
       { name: 'result', type: 'text', scope: 'page', ...css('#result') },
       { name: 'events', type: 'text', scope: 'page', ...css('#events') },

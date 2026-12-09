@@ -13,7 +13,7 @@ const sel = (strategy: 'css' | 'testid', value: string) => ({ strategy, value, s
 
 function recipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'shop',
     url: PAGE,
     item: { selectors: [sel('testid', 'card')] },
@@ -27,7 +27,7 @@ function recipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
         ],
       },
     ],
-    sequence: [{ flow: 'setup' }, { extract: 'items' }],
+    steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     ...overrides,
   };
 }
@@ -70,7 +70,7 @@ describe('secret variables', () => {
     const io = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir, PATH: process.env.PATH }, browser: new FakeBrowser({ [PAGE]: shop(1) }) });
     const code = await main(['run', 'shop', '--report', '--var-command', 'pass=echo hunter2'], io);
     expect(code).not.toBe(ExitCode.Ok);
-    expect(io.err()).toContain('required step 0 (fill) of flow "setup" found no element (value from variable pass)');
+    expect(io.err()).toContain('required step setup.1 (fill) of flow "setup" found no element (value from variable pass)');
     expect(io.err()).not.toContain('hunter2');
     const text = await readFile(payload, 'utf8');
     expect(text).toContain('run.failed');
@@ -138,7 +138,7 @@ describe('webscoop run and test with flows', () => {
     const dir = await home();
     const t = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, browser: new FakeBrowser({ [PAGE]: shop(2) }) });
     expect(await main(['run', 'shop', '--no-guards'], t)).toBe(ExitCode.Unresolved);
-    expect(t.err()).toContain('run failed (missing-required): required step 0 (click) of flow "setup" found no element');
+    expect(t.err()).toContain('run failed (missing-required): required step setup.1 (click) of flow "setup" found no element');
   });
 
   it('asks for a step variable before opening the browser', async () => {

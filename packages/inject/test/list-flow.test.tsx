@@ -152,8 +152,8 @@ describe('banners for picks outside the list', () => {
 describe('old mixed tables', () => {
   it('marks a page field of a list and moves it to a page table', () => {
     const recipe = loadRecipe({
-      schemaVersion: 2,
-      sequence: [{ extract: 'products' }],
+      schemaVersion: 3,
+      steps: [{ kind: 'extract', table: 'products' }],
       name: 'mixed',
       url: MIXED,
       tables: [

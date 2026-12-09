@@ -1,4 +1,4 @@
-import type { Recipe, RecipeVar, SelectorCandidate, Step, Target } from '../recipe/schema';
+import type { ActionStep, Recipe, RecipeVar, SelectorCandidate, Step, Target } from '../recipe/schema';
 import type { AnnotatedNode } from '../selectors/annotated';
 import { fingerprint } from '../selectors/fingerprint';
 import { generate } from '../selectors/generate';
@@ -60,7 +60,7 @@ export interface CompileOptions {
   /** Source `agent` step id to stamp onto `generatedBy`. */
   agentStepId: string;
   /** Source `agent` step (provides `window`, `until`, and download `value`). */
-  agentStep: Step;
+  agentStep: ActionStep;
   /** Recipe variable declarations (for restoring non-secret `{var}` placeholders). */
   recipeVars?: readonly RecipeVar[];
   /** Resolved run variable values (for restoring non-secret `{var}` placeholders). */

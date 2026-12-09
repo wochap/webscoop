@@ -120,7 +120,7 @@ describe('config browser block', () => {
 
 function shopRecipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
   return {
-    schemaVersion: 2, sequence: [{ extract: 'items' }],
+    schemaVersion: 3, steps: [{ kind: 'extract', table: 'items' }],
     name: 'shop',
     url: PAGE,
     fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }] }],

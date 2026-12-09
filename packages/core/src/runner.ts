@@ -14,10 +14,11 @@ import { TimeoutError, type BrowserPort, type ElementRef, type FilePort, type Li
 import { DEFAULT_MAX_SUB_RECIPE_DEPTH, type AgentSubmit, type Fingerprint, type Recipe, type RecipeTable, type SelectorCandidate } from './recipe/schema';
 import { paginationOf } from './recipe/sequence';
 import { tablesOf } from './recipe/tables';
+import { nonUrlRecipeVariables } from './recipe/validate';
 import { createStrategy } from './pagination/strategies';
 import { DEFAULT_PAGE_CAP, PaginationInputError, type PageStrategy } from './pagination/types';
 import { quietly, SequenceRun, type RunStateName } from './sequence';
-import { fillText, interpolateSelectors, MissingVariableError } from './template';
+import { MissingVariableError } from './template';
 
 export type RunState = RunStateName;
 
@@ -367,13 +368,13 @@ export class Runner {
       let strategy: PageStrategy;
       try {
         strategy = createStrategy(recipe, pagination, this.opts.vars, this.opts.overrideUrl);
-        // Step values, agent goals, and parameterized step target selectors need their variables too.
-        for (const flow of recipe.flows) for (const step of flow.steps) {
-          if (step.disabled) continue;
-          if ((step.kind === 'fill' || step.kind === 'download' || step.kind === 'agent') && step.value) fillText(step.value, recipe.vars, this.opts.vars);
-          if (step.kind === 'agent' && step.goal) fillText(step.goal, recipe.vars, this.opts.vars);
-          if (step.target) interpolateSelectors(step.target.selectors, recipe.vars, this.opts.vars);
+        // Step values, agent goals, field values, and parameterized step target selectors need their recipe vars too.
+        const missing: string[] = [];
+        for (const name of nonUrlRecipeVariables(recipe)) {
+          const val = this.opts.vars?.[name] ?? recipe.vars.find((v) => v.name === name)?.default;
+          if (val === undefined) missing.push(name);
         }
+        if (missing.length > 0) throw new MissingVariableError(missing);
       } catch (error) {
         if (error instanceof MissingVariableError || error instanceof PaginationInputError) {
           throw new RunFailure('invalid-input', error.message, error.names);
@@ -576,6 +577,7 @@ export class Runner {
         windows,
         strategy,
         ...(this.opts.vars ? { vars: this.opts.vars } : {}),
+        ...(this.opts.overrideUrl !== undefined ? { overrideUrl: this.opts.overrideUrl } : {}),
         ...(this.opts.files ? { files: this.opts.files } : {}),
         ...(this.opts.llmFor ? { llmFor: this.opts.llmFor } : {}),
         ...(this.opts.submitPolicy ? { submitPolicy: this.opts.submitPolicy } : {}),

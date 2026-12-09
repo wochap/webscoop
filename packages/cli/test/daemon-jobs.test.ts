@@ -303,7 +303,7 @@ describe('await-user in the daemon', () => {
   const loginPage = () => h('html', {}, h('body', {}, h('button', { id: 'login' }, 'Log in')));
   const awaitRecipe = {
     flows: [{ name: 'login', steps: [{ kind: 'await-user' as const, target: loginButton, until: 'disappears' as const, label: 'Log in to SOL' }] }],
-    sequence: [{ flow: 'login' }, { extract: 'items' }],
+    steps: [{ kind: 'call', flow: 'login' }, { kind: 'extract', table: 'items' }],
   };
   const logInAll = (browser: FakeBrowser) => {
     browser.setPage(SHOP_PAGE, shopCards(1));
@@ -346,7 +346,7 @@ describe('await-user in the daemon', () => {
 describe('submit confirmations in the daemon', () => {
   const checkoutRecipe = {
     flows: [{ name: 'buy', steps: [{ kind: 'agent' as const, goal: 'Place the order', label: 'Order' }] }],
-    sequence: [{ flow: 'buy' }, { extract: 'items' }],
+    steps: [{ kind: 'call', flow: 'buy' }, { kind: 'extract', table: 'items' }],
   };
   const checkout = () => ({
     dom: h('html', {}, h('body', {}, h('form', { method: 'post' }, h('button', { id: 'place' }, 'Place order')))),

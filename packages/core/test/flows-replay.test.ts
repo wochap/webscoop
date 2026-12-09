@@ -9,6 +9,7 @@ import {
   runFlow,
   RunFailure,
   RunWindows,
+  type ActionStep,
   type FlowContext,
   type Promotion,
   type Recipe,
@@ -29,10 +30,10 @@ function gated(): SerializedElement {
   return h('html', {}, h('body', {}, h('div', { id: 'modal' }, h('button', { id: 'accept', class: 'consent' }, 'Accept all'))));
 }
 
-type StepInput = Omit<Step, 'window' | 'optional' | 'disabled'> & Partial<Pick<Step, 'window' | 'optional' | 'disabled'>>;
+type StepInput = Omit<ActionStep, 'window' | 'optional' | 'disabled'> & Partial<Pick<ActionStep, 'window' | 'optional' | 'disabled'>>;
 
 function withSteps(steps: StepInput[], extra: Partial<RecipeInput> = {}): Recipe {
-  return loadRecipe(recipe({ url: PAGE, vars: [{ name: 'q', type: 'string' }], flows: [{ name: 'setup', steps }], sequence: [{ flow: 'setup' }, { extract: 'items' }], ...extra }));
+  return loadRecipe(recipe({ url: PAGE, vars: [{ name: 'q', type: 'string' }], flows: [{ name: 'setup', steps }], steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }], ...extra }));
 }
 
 /** Run the recipe's first flow on a session, as the runner would. */

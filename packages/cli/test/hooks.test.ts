@@ -162,7 +162,7 @@ describe('HookRunner', () => {
 
 function recipe(): RecipeInput {
   return {
-    schemaVersion: 2, sequence: [{ extract: 'items' }],
+    schemaVersion: 3, steps: [{ kind: 'extract', table: 'items' }],
     name: 'shop',
     url: 'https://shop.test/c/{category}',
     vars: [{ name: 'category', type: 'string', default: 'shoes' }],

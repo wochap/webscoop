@@ -61,7 +61,7 @@ describe('AbortSignal propagation', () => {
             ],
           },
         ],
-        sequence: [{ flow: 'setup' }, { extract: 'items' }],
+        steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
       }) as RecipeInput,
     );
     const abort = new AbortController();

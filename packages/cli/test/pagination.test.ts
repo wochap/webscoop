@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadRecipe, saveRecipe, type RecipeInput, type RunReport } from '@webscoop/core';
+import { loadRecipe, saveRecipe, type PaginateStep, type RecipeInput, type RunReport } from '@webscoop/core';
 import { FakeBrowser, h } from '@webscoop/core/testing';
 import { describe, expect, it } from 'vitest';
 import { ExitCode, main } from '../src';
@@ -11,11 +11,11 @@ import { tempDir, testIo } from './helpers';
 const DISPLAY = { WAYLAND_DISPLAY: 'wayland-1' };
 const BASE = 'https://shop.test/list';
 
-type Settings = Omit<Extract<NonNullable<RecipeInput['sequence']>[number], { paginate: unknown }>['paginate'], 'do'>;
+type Settings = Omit<Partial<PaginateStep>, 'kind' | 'mode' | 'do'> & { mode: PaginateStep['mode'] };
 
 function recipe(pagination: Settings): RecipeInput {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'shop',
     url: `${BASE}?page={n}`,
     vars: [{ name: 'n', type: 'string' }],
@@ -24,7 +24,7 @@ function recipe(pagination: Settings): RecipeInput {
       { name: 'title', type: 'text', scope: 'item', selectors: [{ strategy: 'css', value: 'h2', stability: 'medium' }] },
       { name: 'link', type: 'url', scope: 'item', selectors: [{ strategy: 'css', value: 'a', stability: 'medium' }], key: true },
     ],
-    sequence: [{ paginate: { ...pagination, do: [{ extract: 'items' }] } }],
+    steps: [{ kind: 'paginate', limit: 1, stopRules: [], delayMs: 0, ...pagination, do: [{ kind: 'extract', table: 'items' }] }],
   };
 }
 
@@ -55,7 +55,7 @@ async function home(r: RecipeInput) {
   return dir;
 }
 
-const URL_KIND = { kind: 'url' as const, param: { name: 'n', start: 1, step: 1 } };
+const URL_KIND = { mode: 'url' as const, param: { name: 'n', start: 1, step: 1 } };
 
 describe('pagination flags', () => {
   it('parses --pages and --max-pages', () => {

@@ -339,14 +339,14 @@ describe('step targets', () => {
         { name: 'setup', steps: [{ kind: 'wait', value: '100' }, { kind: 'click', target: { selectors: accept } }] },
         { name: 'consent', steps: [{ kind: 'wait', value: '100' }, { kind: 'click', target: { selectors: accept, frame: { selectors: [css('iframe')] } }, optional: true }] },
       ],
-      sequence: [{ flow: 'setup' }, { flow: 'consent' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'setup' }, { kind: 'call', flow: 'consent' }, { kind: 'extract', table: 'items' }],
     });
 
   it('applies a step promotion to the step of its flow and leaves the other steps alone', () => {
     const before = withFlows();
     const selectors = [testid('accept-all')];
     const after = applyPromotions(before, [{ target: stepTarget(true), outcome: { kind: 'fuzzy', score: 0.8 }, oldPrimary: accept[0]!, newPrimary: selectors[0]!, selectors }]);
-    expect(after.flows[1]!.steps[1]).toEqual({ ...before.flows[1]!.steps[1], target: { ...before.flows[1]!.steps[1]!.target, selectors } });
+    expect(after.flows[1]!.steps[1]).toEqual({ ...before.flows[1]!.steps[1], target: { ...(before.flows[1]!.steps[1] as { target: object }).target, selectors } });
     expect(after.flows[1]!.steps[0]).toEqual(before.flows[1]!.steps[0]);
     expect(after.flows[0]).toEqual(before.flows[0]);
     expect(after.fields).toEqual(before.fields);
@@ -357,7 +357,7 @@ describe('step targets', () => {
     const selectors = [css('iframe#consent')];
     const target: HealTarget = { kind: 'frame', of: 'step', flow: 'consent', index: 1, selectors: [css('iframe')] };
     const after = applyPromotions(before, [{ target, outcome: { kind: 'fuzzy', score: 0.8 }, oldPrimary: css('iframe'), newPrimary: selectors[0]!, selectors }]);
-    expect(after.flows[1]!.steps[1]!.target!.frame).toEqual({ selectors });
+    expect((after.flows[1]!.steps[1] as { target: { frame: unknown } }).target.frame).toEqual({ selectors });
     expect(after.flows[0]).toEqual(before.flows[0]);
   });
 
@@ -386,12 +386,12 @@ describe('pagination target', () => {
     const next = [css('a.next')];
     const before = loadRecipe({
       ...saveRecipeInput(fingerprintedRecipe()),
-      sequence: [{ paginate: { kind: 'next', target: { selectors: next }, limit: 'all', do: [{ extract: 'items' }] } }],
+      steps: [{ kind: 'paginate', mode: 'next', target: { selectors: next }, limit: 'all', do: [{ kind: 'extract', table: 'items' }] }],
     });
     const selectors = [testid('pager-next')];
     const after = applyPromotions(before, [{ target: { kind: 'pagination', selectors: next }, outcome: { kind: 'fuzzy', score: 0.8 }, oldPrimary: next[0]!, newPrimary: selectors[0]!, selectors }]);
     expect(paginateOf(after)!.target).toEqual({ selectors });
-    expect(paginateOf(after)!.do).toEqual([{ extract: 'items' }]);
+    expect(paginateOf(after)!.do).toEqual([{ kind: 'extract', table: 'items' }]);
     expect(paginateOf(before)!.target).toEqual({ selectors: next });
   });
 });

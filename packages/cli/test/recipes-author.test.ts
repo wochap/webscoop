@@ -8,7 +8,7 @@ import { main } from '../src/main';
 import { testIo } from './helpers';
 
 const VALID_RECIPE = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'news',
   description: 'Front page headlines',
   url: 'https://example.com/news',
@@ -20,11 +20,11 @@ const VALID_RECIPE = {
       selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }],
     },
   ],
-  sequence: [{ extract: 'items' }],
+  steps: [{ kind: 'extract', table: 'items' }],
 };
 
 const INVALID_RECIPE = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'Bad Name',
   url: 'https://example.com/{missing_var}',
   fields: [
@@ -35,7 +35,7 @@ const INVALID_RECIPE = {
       selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }],
     },
   ],
-  sequence: [{ extract: 'items' }],
+  steps: [{ kind: 'extract', table: 'items' }],
 };
 
 let dir: string | undefined;
@@ -76,7 +76,8 @@ describe('webscoop recipes subcommands', () => {
     expect(parsed.type).toBe('object');
     expect(parsed.properties).toHaveProperty('schemaVersion');
     expect(parsed.properties).toHaveProperty('flows');
-    expect(parsed.properties).toHaveProperty('sequence');
+    expect(parsed.properties).toHaveProperty('steps');
+    expect(parsed.properties).toHaveProperty('lists');
     expect(parsed.properties).toHaveProperty('tables');
     expect(parsed.properties).toHaveProperty('captures');
   });

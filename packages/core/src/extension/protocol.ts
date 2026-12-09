@@ -66,6 +66,8 @@ export type ExtensionRpcOp =
   | { method: 'resolveDomRef'; scope: ExtensionScope; boundOrigin: string; domRefId: string }
   | { method: 'read'; scope: ExtensionScope; boundOrigin: string; domRefId: string; mode: 'text' | 'html' | 'outer' | 'value'; attr?: string }
   | { method: 'same'; boundOrigin: string; a: string; b: string }
+  | { method: 'isEnabled'; scope: ExtensionScope; boundOrigin: string; domRefId: string }
+  | { method: 'matches'; scope: ExtensionScope; boundOrigin: string; domRefId: string; selector: string }
   | { method: 'geometry'; scope: ExtensionScope; boundOrigin: string; domRefId: string }
   | { method: 'click'; scope: ExtensionScope; boundOrigin: string; domRefId: string; visual?: boolean; label?: string }
   | { method: 'fill'; scope: ExtensionScope; boundOrigin: string; domRefId: string; value: string; visual?: boolean; label?: string }
@@ -89,6 +91,8 @@ export type ExtensionRpcResultMap = {
   resolveDomRef: ExtensionResolvedRef | null;
   read: string;
   same: boolean;
+  isEnabled: boolean;
+  matches: boolean;
   geometry: Geometry;
   click: void;
   fill: void;

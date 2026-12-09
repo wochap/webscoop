@@ -14,6 +14,7 @@ import {
   saveRecipe,
   unfreezeAgentStep,
   validateRecipe,
+  type ActionStep,
   type LlmPort,
   type RecipeInput,
   type RecordedAgentAction,
@@ -28,7 +29,7 @@ const CSS = (value: string) => [{ strategy: 'css' as const, value, stability: 's
 
 function baseRecipe(steps: RecipeInput['flows'] extends (infer F)[] | undefined ? (F extends { steps: infer S } ? S : never) : never): RecipeInput {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'freeze-test',
     url: 'https://example.com/page',
     vars: [
@@ -36,7 +37,7 @@ function baseRecipe(steps: RecipeInput['flows'] extends (infer F)[] | undefined 
       { name: 'password', type: 'string', secret: true },
     ],
     flows: [{ name: 'main', steps }],
-    sequence: [{ flow: 'main' }],
+    steps: [{ kind: 'call', flow: 'main' }],
   };
 }
 
@@ -201,23 +202,23 @@ describe('runAgent action recording and deterministic freeze compiler', () => {
     const recipe = loadRecipe(baseRecipe([{ kind: 'agent', goal: 'Search for {query} with {password}' }]));
     const compiled = compileAgentActions(result.recorded, {
       agentStepId: 'agent-1',
-      agentStep: recipe.flows[0]!.steps[0]!,
+      agentStep: recipe.flows[0]!.steps[0]! as ActionStep,
       recipeVars: recipe.vars,
       resolvedVars: { query: 'cats', password: 's3cr3t' },
-    });
+    }) as ActionStep[];
 
     expect(compiled).toHaveLength(3);
     expect(compiled[0]!.kind).toBe('fill');
     expect(compiled[0]!.value).toBe('{query}');
     expect(compiled[0]!.generatedBy).toBe('agent-1');
-    expect(compiled[0]!.target?.selectors.length).toBeGreaterThan(0);
-    expect(compiled[0]!.target?.fingerprint?.tag).toBe('input');
+    expect(compiled[0]!.target && 'selectors' in compiled[0]!.target && compiled[0]!.target.selectors.length).toBeGreaterThan(0);
+    expect(compiled[0]!.target && 'selectors' in compiled[0]!.target && compiled[0]!.target.fingerprint?.tag).toBe('input');
 
     expect(compiled[1]!.kind).toBe('fill');
     expect(compiled[1]!.value).toBe('{password}');
 
     expect(compiled[2]!.kind).toBe('click');
-    expect(compiled[2]!.target?.selectors.some((s) => s.strategy === 'testid' && s.value === 'search-btn')).toBe(true);
+    expect(compiled[2]!.target && 'selectors' in compiled[2]!.target && compiled[2]!.target.selectors.some((s) => s.strategy === 'testid' && s.value === 'search-btn')).toBe(true);
   });
 
   it('compiles download-triggering click to download, drops scroll, and fails on back', () => {
@@ -226,7 +227,7 @@ describe('runAgent action recording and deterministic freeze compiler', () => {
     if (body.type !== 'element') throw new Error('expected element');
     const linkNode = body.children[0]!;
     if (linkNode.type !== 'element') throw new Error('expected element');
-    const agentStep: Step = {
+    const agentStep: ActionStep = {
       kind: 'agent',
       goal: 'Download PDF',
       until: 'download',
@@ -241,11 +242,11 @@ describe('runAgent action recording and deterministic freeze compiler', () => {
       { action: 'wait', ms: 250 },
       { action: 'click', node: linkNode, triggeredDownload: true },
     ];
-    const compiled = compileAgentActions(trace, { agentStepId: 'agent-1', agentStep });
+    const compiled = compileAgentActions(trace, { agentStepId: 'agent-1', agentStep }) as ActionStep[];
     expect(compiled.map((s) => s.kind)).toEqual(['wait', 'download']);
     expect(compiled[0]!.value).toBe('250');
     expect(compiled[1]!.value).toBe('report.pdf');
-    expect(compiled[1]!.target?.selectors.some((s) => s.strategy === 'id' && s.value === 'dl')).toBe(true);
+    expect(compiled[1]!.target && 'selectors' in compiled[1]!.target && compiled[1]!.target.selectors.some((s) => s.strategy === 'id' && s.value === 'dl')).toBe(true);
 
     expect(() => compileAgentActions([{ action: 'back' }], { agentStepId: 'agent-1', agentStep })).toThrow(FreezeError);
   });
@@ -275,14 +276,15 @@ describe('runAgent action recording and deterministic freeze compiler', () => {
     expect(refrozen.removedCount).toBe(2);
     expect(refrozen.insertedCount).toBe(1);
     expect(refrozen.recipe.flows[0]!.steps).toHaveLength(3);
-    expect(refrozen.recipe.flows[0]!.steps[1]!.target?.selectors[0]?.value).toBe('#c');
-    expect(refrozen.recipe.flows[0]!.steps[2]!.target?.selectors[0]?.value).toBe('#manual');
+    const sel0 = (s: Step) => ('target' in s && s.target && 'selectors' in s.target ? s.target.selectors[0]?.value : undefined);
+    expect(sel0(refrozen.recipe.flows[0]!.steps[1]!)).toBe('#c');
+    expect(sel0(refrozen.recipe.flows[0]!.steps[2]!)).toBe('#manual');
 
     const unfrozen = unfreezeAgentStep(refrozen.recipe, 'main', 0);
     expect(unfrozen.removedCount).toBe(1);
     expect(unfrozen.recipe.flows[0]!.steps).toHaveLength(2);
     expect(unfrozen.recipe.flows[0]!.steps[0]!.disabled).toBeUndefined();
-    expect(unfrozen.recipe.flows[0]!.steps[1]!.target?.selectors[0]?.value).toBe('#manual');
+    expect(sel0(unfrozen.recipe.flows[0]!.steps[1]!)).toBe('#manual');
   });
 
   it('preserves id, disabled, and generatedBy through recorder draft round-trip and allows deleting the source agent step', () => {

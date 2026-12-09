@@ -418,6 +418,40 @@ describe('ContentDomSession scope pruning and DOM execution', () => {
     ).rejects.toThrow(/timed out/i);
   });
 
+  it('evaluates isEnabled and matches RPCs', async () => {
+    const { session } = createDom(`<!doctype html>
+      <html><body>
+        <button id="ok" class="sku">Blue</button>
+        <button id="sold" class="sku sold-out" disabled>Red</button>
+        <button id="aria" class="sku" aria-disabled="true">Green</button>
+      </body></html>`);
+    const scope = { kind: 'all' as const };
+    const [ok] = (await session.execute({
+      method: 'resolve',
+      scope,
+      boundOrigin: ORIGIN,
+      candidate: { strategy: 'css', value: '#ok', stability: 'stable' },
+    })) as ExtensionResolvedRef[];
+    const [sold] = (await session.execute({
+      method: 'resolve',
+      scope,
+      boundOrigin: ORIGIN,
+      candidate: { strategy: 'css', value: '#sold', stability: 'stable' },
+    })) as ExtensionResolvedRef[];
+    const [aria] = (await session.execute({
+      method: 'resolve',
+      scope,
+      boundOrigin: ORIGIN,
+      candidate: { strategy: 'css', value: '#aria', stability: 'stable' },
+    })) as ExtensionResolvedRef[];
+
+    expect(await session.execute({ method: 'isEnabled', scope, boundOrigin: ORIGIN, domRefId: ok!.domRefId })).toBe(true);
+    expect(await session.execute({ method: 'isEnabled', scope, boundOrigin: ORIGIN, domRefId: sold!.domRefId })).toBe(false);
+    expect(await session.execute({ method: 'isEnabled', scope, boundOrigin: ORIGIN, domRefId: aria!.domRefId })).toBe(false);
+    expect(await session.execute({ method: 'matches', scope, boundOrigin: ORIGIN, domRefId: sold!.domRefId, selector: '.sold-out' })).toBe(true);
+    expect(await session.execute({ method: 'matches', scope, boundOrigin: ORIGIN, domRefId: ok!.domRefId, selector: '.sold-out' })).toBe(false);
+  });
+
   it('rejects any RPC with ORIGIN_CHANGED when document origin mismatches boundOrigin', async () => {
     const { session } = createDom('<html><body><p>Hello</p></body></html>');
     await expect(

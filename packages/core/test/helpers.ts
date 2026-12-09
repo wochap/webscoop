@@ -1,5 +1,5 @@
 import { h, iframe } from '../src/testing';
-import type { RecipeInput, SelectorCandidate } from '../src';
+import type { PaginateStep, RecipeInput, SelectorCandidate, Step } from '../src';
 
 export const PAGE = 'https://shop.test/c/electronics';
 
@@ -46,27 +46,40 @@ export function cards(n: number, extra: (i: number) => Partial<CardSpec> = () =>
 export const css = (value: string): SelectorCandidate => ({ strategy: 'css', value, stability: 'medium' });
 export const testid = (value: string): SelectorCandidate => ({ strategy: 'testid', value, stability: 'stable' });
 
-/** The sequence that extracts every table once, in order. */
-export function extractAll(input: Pick<RecipeInput, 'tables' | 'fields'>): RecipeInput['sequence'] {
-  if (input.tables) return input.tables.map((t) => ({ extract: t.name }));
-  return input.fields ? [{ extract: 'items' }] : [];
+/** The steps that extract every table once, in order. */
+export function extractAll(input: Pick<RecipeInput, 'tables' | 'fields'>): Step[] {
+  if (input.tables) return input.tables.map((t) => ({ kind: 'extract', table: t.name }));
+  return input.fields ? [{ kind: 'extract', table: 'items' }] : [];
 }
 
-/** The input with a sequence extracting every table, unless it has one. */
-export function sequenced(input: Omit<RecipeInput, 'sequence'> & { sequence?: RecipeInput['sequence'] }): RecipeInput {
-  return { ...input, sequence: input.sequence ?? extractAll(input) } as RecipeInput;
+/** The input with steps extracting every table, unless it has steps. */
+export function sequenced(input: Omit<RecipeInput, 'steps'> & { steps?: RecipeInput['steps'] }): RecipeInput {
+  return { ...input, steps: input.steps ?? extractAll(input) } as RecipeInput;
 }
 
-type PaginateInput = Omit<Extract<NonNullable<RecipeInput['sequence']>[number], { paginate: unknown }>['paginate'], 'do'> & { do?: Extract<NonNullable<RecipeInput['sequence']>[number], { paginate: unknown }>['paginate']['do'] };
+type PaginateInput = Omit<Partial<PaginateStep>, 'kind' | 'mode' | 'do'> & {
+  mode: PaginateStep['mode'];
+  do?: Step[];
+};
 
-/** A sequence of one paginate block, extracting `items` (or the given blocks) on every page. */
-export function paged(settings: PaginateInput, before: RecipeInput['sequence'] = []): RecipeInput['sequence'] {
-  return [...before, { paginate: { do: [{ extract: 'items' }], ...settings } }];
+/** A step tree with one paginate step, extracting `items` (or the given steps) on every page. */
+export function paged(settings: PaginateInput, before: Step[] = []): Step[] {
+  return [
+    ...before,
+    {
+      kind: 'paginate',
+      limit: 1,
+      stopRules: [],
+      delayMs: 0,
+      do: [{ kind: 'extract', table: 'items' }],
+      ...settings,
+    },
+  ];
 }
 
 export function recipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
   return sequenced({
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'shop',
     url: 'https://shop.test/c/{category}',
     vars: [{ name: 'category', type: 'string', default: 'electronics' }],
@@ -107,7 +120,7 @@ export function mixedPage(products: CardSpec[], questions: string[], category = 
 
 /** Tables `page` (the heading), `products` (cards, keyed by url), and `questions`; scopes left to their defaults. */
 export function tablesRecipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
-  const { item: _item, fields: _fields, sequence: _sequence, ...rest } = recipe();
+  const { item: _item, fields: _fields, steps: _steps, ...rest } = recipe();
   return sequenced({
     ...rest,
     tables: [

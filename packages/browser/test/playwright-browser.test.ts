@@ -788,7 +788,7 @@ describe.skipIf(!hasDisplay)('PlaywrightSession wait primitives (integration)', 
       expect(await session.isVisible!((await session.resolve(c('id', 'search')))[0]!)).toBe(true);
 
       const recipe = loadRecipe({
-        schemaVersion: 2,
+        schemaVersion: 3,
         name: 'spinner-test',
         url: `${base}/`,
         flows: [
@@ -801,7 +801,7 @@ describe.skipIf(!hasDisplay)('PlaywrightSession wait primitives (integration)', 
             ],
           },
         ],
-        sequence: [{ flow: 'search' }],
+        steps: [{ kind: 'call', flow: 'search' }],
       });
       const result = await runFlow(recipe, recipe.flows[0]!, session, {
         page: 1,

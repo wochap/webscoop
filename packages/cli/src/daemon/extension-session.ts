@@ -145,6 +145,25 @@ export class RemoteExtensionSession implements InteractiveSession {
     });
   }
 
+  async isEnabled(ref: ElementRef): Promise<boolean> {
+    return await this.ctx.callRpc({
+      method: 'isEnabled',
+      scope: this.ctx.getScope(),
+      boundOrigin: this.ctx.getOrigin(),
+      domRefId: this.domRefIdOf(ref),
+    });
+  }
+
+  async matches(ref: ElementRef, selector: string): Promise<boolean> {
+    return await this.ctx.callRpc({
+      method: 'matches',
+      scope: this.ctx.getScope(),
+      boundOrigin: this.ctx.getOrigin(),
+      domRefId: this.domRefIdOf(ref),
+      selector,
+    });
+  }
+
   async snapshot(within?: ElementRef): Promise<SerializedNode> {
     const withinDomRefId = within ? this.domRefIdOf(within) : undefined;
     return await this.ctx.callRpc({

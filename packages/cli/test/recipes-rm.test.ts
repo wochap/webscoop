@@ -11,11 +11,11 @@ import { testIo } from './helpers';
 
 const RECIPE = (name: string) =>
   JSON.stringify({
-    schemaVersion: 2,
+    schemaVersion: 3,
     name,
     url: `https://example.com/${name}`,
     fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }] }],
-    sequence: [{ extract: 'items' }],
+    steps: [{ kind: 'extract', table: 'items' }],
   });
 
 let dir: string | undefined;

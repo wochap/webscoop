@@ -18,12 +18,12 @@ interface DownloadRow {
 test('a recipe whose URL downloads saves the file with a targetless download step and prints its row', async ({ scoop }) => {
   const port = scoop.playground.port;
   await scoop.writeRecipe({
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'export-url',
     url: `http://127.0.0.1:${port}/files/report.csv`,
     vars: [{ name: 'id', type: 'string' }],
     flows: [{ name: 'fetch', steps: [{ kind: 'download', value: '{id}.csv' }] }],
-    sequence: [{ flow: 'fetch' }],
+    steps: [{ kind: 'call', flow: 'fetch' }],
   } as RecipeInput);
   const dir = join(scoop.home, 'out');
   const result = await scoop.run(['run', 'export-url', '--var', 'id=r1', '--download-dir', dir]);
@@ -37,12 +37,12 @@ test('a recipe whose URL downloads saves the file with a targetless download ste
 test('a download step clicks a link and saves what it downloads, next to an earlier file of the same name', async ({ scoop }) => {
   const port = scoop.playground.port;
   await scoop.writeRecipe({
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'download-link',
     url: `http://127.0.0.1:${port}/files`,
     vars: [],
     flows: [{ name: 'fetch', steps: [{ kind: 'download', target: { selectors: [{ strategy: 'id', value: 'download-report', stability: 'stable' }] } }] }],
-    sequence: [{ flow: 'fetch' }],
+    steps: [{ kind: 'call', flow: 'fetch' }],
   } as RecipeInput);
   const dir = join(scoop.home, 'out');
   const first = await scoop.run(['run', 'download-link', '--download-dir', dir]);

@@ -15,7 +15,7 @@ function gatedRecipe(scoop: Scoop, name: string, gate: string, steps: StepInput[
   recipe.url = `${recipe.url}&gate=${gate}`;
   if (steps.length > 0) {
     recipe.flows = [{ name: 'setup', steps }];
-    recipe.sequence = [{ flow: 'setup' }, { extract: 'items' }];
+    recipe.sequence = [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }];
   }
   return recipe;
 }
@@ -44,7 +44,7 @@ test('gate=cookie: browse mode records the consent click into a setup flow; the 
   await expect.poll(() => r.page.locator('article').count()).toBe(24);
   const state = await r.until((s) => (stepsOf(s) === 1 ? s : undefined));
   expect(state.host!.draft.flows.map((f) => f.name)).toEqual(['setup']);
-  expect(state.host!.draft.sequence.blocks).toEqual([{ flow: 'setup' }, { extract: 'items' }]);
+  expect(state.host!.draft.sequence.blocks).toEqual([{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }]);
   expect(state.host!.draft.flows[0]!.steps[0]).toMatchObject({ kind: 'click', window: 'same', optional: false });
   expect(state.host!.draft.flows[0]!.steps[0]!.target!.fingerprint).toMatchObject({ tag: 'button', textSample: 'Accept all' });
 
@@ -123,7 +123,7 @@ test('gate=tabs with paginate=url: a flow inside the paginate block opens the ta
   recipe.url = recipe.url.replace('&page={page}', '&gate=tabs&page={page}');
   recipe.flows = [{ name: 'products-tab', steps: [{ kind: 'click', target: { selectors: [{ strategy: 'role', value: 'tab|Products', stability: 'stable' }] } }] }];
   const block = recipe.sequence![0] as Extract<NonNullable<RecipeInput['sequence']>[number], { paginate: unknown }>;
-  recipe.sequence = [{ paginate: { ...block.paginate, do: [{ flow: 'products-tab' }, { extract: 'items' }] } }];
+  recipe.sequence = [{ kind: 'paginate', ...block.paginate, do: [{ kind: 'call', flow: 'products-tab' }, { kind: 'extract', table: 'items' }] }];
   await scoop.writeRecipe(recipe);
   const run = await scoop.run(['run', 'tabs-shop', '--pages', '3']);
   expect(run.code, run.stderr).toBe(0);

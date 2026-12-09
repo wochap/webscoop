@@ -18,13 +18,14 @@ import {
   paginationOf,
   tablesOf,
   type PageSummary,
-  type Paginate,
+  type PaginateStep,
   type Recipe,
   type RecipeInput,
   type Row,
   type SelectorCandidate,
   type SerializedElement,
   type Session,
+  type Step,
 } from '../src';
 import { FakeBrowser, h } from '../src/testing';
 import { card, css, recipe as baseRecipe, testid, type CardSpec } from './helpers';
@@ -63,23 +64,29 @@ const nextLink = (href: string | null, cls = 'next') =>
   h('nav', { class: 'pager' }, href === null ? h('a', { class: cls, 'aria-disabled': 'true' }, 'Next') : h('a', { class: cls, href, rel: 'next' }, 'Next'));
 
 /** Paginate settings as these tests write them; kind `none` stands for no paginate block. */
-type PaginationInput = Omit<Paginate, 'do' | 'kind' | 'limit' | 'stopRules' | 'delayMs'> & { kind: Paginate['kind'] | 'none'; limit?: Paginate['limit']; stopRules?: Paginate['stopRules']; delayMs?: number };
+type PaginationInput = Omit<PaginateStep, 'kind' | 'mode' | 'do' | 'limit' | 'stopRules' | 'delayMs'> & {
+  kind: PaginateStep['mode'] | 'none';
+  limit?: PaginateStep['limit'];
+  stopRules?: PaginateStep['stopRules'];
+  delayMs?: number;
+};
 
-/** The sequence: one paginate block extracting the tables on every page, or the extracts alone for kind `none`. */
-function sequenceFor(pagination: PaginationInput, tables: string[]): RecipeInput['sequence'] {
-  const extracts = tables.map((extract) => ({ extract }));
+/** The steps: one paginate step extracting the tables on every page, or the extracts alone for kind `none`. */
+function sequenceFor(pagination: PaginationInput, tables: string[]): Step[] {
+  const extracts: Step[] = tables.map((table) => ({ kind: 'extract', table }));
   if (pagination.kind === 'none') return extracts;
-  return [{ paginate: { ...(pagination as Omit<PaginationInput, 'kind'> & { kind: Paginate['kind'] }), do: extracts } }];
+  const { kind: mode, ...rest } = pagination;
+  return [{ kind: 'paginate', mode, limit: 1, stopRules: [], delayMs: 0, ...rest, do: extracts }];
 }
 
 function pagedRecipe(pagination: PaginationInput, overrides: Partial<RecipeInput> = {}): Recipe {
-  const { sequence: _sequence, ...base } = baseRecipe();
+  const { steps: _steps, ...base } = baseRecipe();
   return loadRecipe({
     ...base,
     url: `${BASE}?page={n}`,
     vars: [{ name: 'n', type: 'string' }],
     fields: base.fields!.map((f) => (f.name === 'url' ? { ...f, attr: 'href', key: true } : f)),
-    sequence: sequenceFor(pagination, ['items']),
+    steps: sequenceFor(pagination, ['items']),
     ...overrides,
   });
 }
@@ -557,7 +564,7 @@ describe('tables across pages', () => {
   }
 
   function tablesPaged(pagination: PaginationInput, tables?: RecipeInput['tables']): Recipe {
-    const { item: _item, fields: _fields, sequence: _sequence, ...base } = baseRecipe();
+    const { item: _item, fields: _fields, steps: _steps, ...base } = baseRecipe();
     const list = tables ?? [
         { name: 'page', fields: [{ name: 'heading', type: 'text', selectors: [testid('category')] }] },
         {
@@ -575,7 +582,7 @@ describe('tables across pages', () => {
       url: `${BASE}?page={n}`,
       vars: [{ name: 'n', type: 'string' }],
       tables: list,
-      sequence: sequenceFor(pagination, list.map((t) => t.name)),
+      steps: sequenceFor(pagination, list.map((t) => t.name)),
     });
   }
 

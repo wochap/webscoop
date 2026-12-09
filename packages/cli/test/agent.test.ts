@@ -10,13 +10,13 @@ const DISPLAY = { WAYLAND_DISPLAY: 'wayland-1' };
 const URL_ = 'https://h.test/report';
 
 const grab = (extra: Record<string, unknown> = {}): RecipeInput => ({
-  schemaVersion: 2,
+  schemaVersion: 3,
   name: 'grab-pdf',
   description: 'download the PDF a page offers',
   url: '{url}',
   vars: [{ name: 'url', type: 'string', raw: true }],
   flows: [{ name: 'grab', steps: [{ kind: 'agent', goal: 'Download the PDF', until: 'download', ...extra }] }],
-  sequence: [{ flow: 'grab' }],
+  steps: [{ kind: 'call', flow: 'grab' }],
 });
 
 const page = (): FakePage => ({
@@ -141,7 +141,7 @@ describe('recipes --json for agent recipes', () => {
   });
 
   it('leaves both keys out of a recipe without them', async () => {
-    const dir = await setup([click], { ...grab(), flows: [], sequence: [], captures: [{ name: 'videos', match: 'x' }] } as RecipeInput);
+    const dir = await setup([click], { ...grab(), flows: [], steps: [], captures: [{ name: 'videos', match: 'x' }] } as RecipeInput);
     const io = testIo({ env: { WEBSCOOP_HOME: dir } });
     expect(await main(['recipes', '--json'], io)).toBe(ExitCode.Ok);
     const [entry] = JSON.parse(io.out());

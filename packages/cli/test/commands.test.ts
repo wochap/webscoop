@@ -13,7 +13,7 @@ const PAGE = 'https://shop.test/c/shoes';
 
 function recipe(overrides: Partial<RecipeInput> = {}): RecipeInput {
   return {
-    schemaVersion: 2, sequence: [{ extract: 'items' }],
+    schemaVersion: 3, steps: [{ kind: 'extract', table: 'items' }],
     name: 'shop',
     url: 'https://shop.test/c/{category}',
     vars: [{ name: 'category', type: 'string', default: 'shoes' }],
@@ -484,7 +484,7 @@ describe('webscoop recipes', () => {
       description: 'Bing web search results for a query\nOne row per organic result',
       url: 'https://bing.com/search?q={query}',
       vars: [{ name: 'query', type: 'string', description: 'search terms' }],
-      sequence: [{ extract: 'results' }],
+      steps: [{ kind: 'extract', table: 'results' }],
       tables: [
         {
           name: 'results',
@@ -631,7 +631,7 @@ describe('captures in recipes and test', () => {
   const VIDEO = 'https://learn.test/v/42';
   const PLAYLIST = 'https://cdn.test/0999851b/playlist.m3u8';
   const lesson: RecipeInput = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'lesson-video',
     url: 'https://learn.test/v/{id}',
     vars: [{ name: 'id', type: 'string' }],

@@ -119,6 +119,8 @@ describe('Runner', () => {
           resolve: async () => [],
           read: async () => '',
           same: async () => false,
+          isEnabled: async () => true,
+          matches: async () => false,
           snapshot: async () => ({ type: 'text', text: '' }),
           frameRoot: async () => null,
           click: async () => {},
@@ -185,7 +187,7 @@ describe('Runner downloads', () => {
     });
     const emitter = new RunEmitter();
     const log = recordEvents(emitter);
-    const input = recipe({ url: PAGE, vars: [], flows: [{ name: 'get', steps: [{ kind: 'click', target: { selectors: [css('#csv')] } }] }], sequence: [{ flow: 'get' }, { extract: 'items' }] });
+    const input = recipe({ url: PAGE, vars: [], flows: [{ name: 'get', steps: [{ kind: 'click', target: { selectors: [css('#csv')] } }] }], steps: [{ kind: 'call', flow: 'get' }, { kind: 'extract', table: 'items' }] });
     const result = await runRecipe({ recipe: loadRecipe(input), browser, profileDir: '/p', emitter, openOptions: { downloadDir: '/dl' } });
     expect(result.ok).toBe(true);
     expect(log.of('download.saved')).toEqual([{ page: 1, file: '/dl/a.csv', name: 'a.csv', url: 'https://shop.test/a.csv', bytes: 5, step: null }]);

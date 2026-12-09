@@ -28,7 +28,7 @@ import { tier0Snapshot } from './snapshot';
 const MIXED = 'http://127.0.0.1:4777/catalog?mixed=1';
 const css = (value: string) => ({ strategy: 'css' as const, value, stability: 'medium' as const });
 const field = (name: string, value = `.${name}`): NewField => ({ name, type: 'text', scope: 'page', selectors: [css(value)] });
-const draftField = (name: string, value = `.${name}`): DraftField => ({ ...field(name, value), optional: false, key: false, count: null, sample: null });
+const draftField = (name: string, value = `.${name}`): DraftField => ({ ...field(name, value), scope: 'page', optional: false, key: false, count: null, sample: null });
 
 function newDraft(): Draft {
   return emptyDraft({ name: 'shop-catalog', url: MIXED, vars: [] });
@@ -149,14 +149,14 @@ describe('draft reducer: tables', () => {
 
   it('round-trips the tables form', () => {
     const input: RecipeInput = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'results',
       url: MIXED,
       tables: [
         { name: 'page', fields: [{ name: 'heading', type: 'text', selectors: [css('h1')] }] },
         { name: 'products', item: { selectors: [css('.card')] }, fields: [{ name: 'title', type: 'text', selectors: [css('h2')] }] },
       ],
-      sequence: [{ extract: 'page' }, { extract: 'products' }],
+      steps: [{ kind: 'extract', table: 'page' }, { kind: 'extract', table: 'products' }],
     };
     const draft = draftFromRecipe(loadRecipe(input));
     expect(draft).toMatchObject({ form: 'tables', activeTable: 0 });
@@ -460,9 +460,9 @@ describe('RecorderController: tables', () => {
 
   it('moves a misplaced page field of a loaded mixed table and saves an untouched one unchanged', async () => {
     const recipe = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'mixed',
-      sequence: [{ extract: 'products' }],
+      steps: [{ kind: 'extract', table: 'products' }],
       url: MIXED,
       tables: [
         {
@@ -591,10 +591,10 @@ describe('RecorderController: tables', () => {
 
   it('starts a re-pick of a field in the second table with that table active', () => {
     const recipe = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'results',
       url: MIXED,
-      sequence: [{ extract: 'page' }, { extract: 'questions' }],
+      steps: [{ kind: 'extract', table: 'page' }, { kind: 'extract', table: 'questions' }],
       tables: [
         { name: 'page', fields: [{ name: 'title', type: 'text', selectors: [css('h1')] }] },
         { name: 'questions', item: { selectors: [css('.mixed-questions')] }, fields: [{ name: 'title', type: 'text', selectors: [css('.gone')] }] },

@@ -451,8 +451,8 @@ describe('Scheduler cooldowns', () => {
   const walledPage = () => h('html', {}, h('body', {}, h('iframe', { src: 'https://challenges.test/turnstile' })));
   const shopRecipe = () =>
     loadRecipe({
-      schemaVersion: 2,
-      sequence: [{ extract: 'items' }],
+      schemaVersion: 3,
+      steps: [{ kind: 'extract', table: 'items' }],
       name: 'shop',
       url: PAGE,
       item: { selectors: [{ strategy: 'css', value: '.card', stability: 'medium' }] },

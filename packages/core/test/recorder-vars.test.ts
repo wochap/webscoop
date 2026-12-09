@@ -58,7 +58,7 @@ describe('draft variable actions', () => {
   });
 
   it('round-trips a raw variable through the draft and save', () => {
-    const recipe = loadRecipe({ schemaVersion: 2, name: 'search', url: 'https://www.google.com/search?q={q}', vars: [{ name: 'q', type: 'string', raw: true, default: 'a+b' }], flows: [{ name: 'f', steps: [{ kind: 'fill', target: { selectors: [{ strategy: 'css', value: '#p', stability: 'medium' }] }, value: 'x' }] }], sequence: [{ flow: 'f' }] });
+    const recipe = loadRecipe({ schemaVersion: 3, name: 'search', url: 'https://www.google.com/search?q={q}', vars: [{ name: 'q', type: 'string', raw: true, default: 'a+b' }], flows: [{ name: 'f', steps: [{ kind: 'fill', target: { selectors: [{ strategy: 'css', value: '#p', stability: 'medium' }] }, value: 'x' }] }], steps: [{ kind: 'call', flow: 'f' }] });
     const draft = draftFromRecipe(recipe);
     expect(draft.vars).toEqual([{ name: 'q', value: 'a+b', raw: true }]);
     expect(draftToRecipe(draft).vars).toEqual([{ name: 'q', type: 'string', raw: true, default: 'a+b' }]);

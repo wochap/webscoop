@@ -88,7 +88,7 @@ describe('CaptureSet', () => {
 });
 
 function recipe(captures: unknown[]): RecipeInput {
-  return { schemaVersion: 2, name: 'lesson-video', url: PAGE, captures } as RecipeInput;
+  return { schemaVersion: 3, name: 'lesson-video', url: PAGE, captures } as RecipeInput;
 }
 
 function browserWith(requests: FakeRequest[]) {
@@ -158,7 +158,7 @@ describe('Runner captures', () => {
     const input = {
       ...recipe([{ name: 'videos', match: 'playlist' }]),
       flows: [{ name: 'open', steps: [{ kind: 'click', target: { selectors: [{ strategy: 'id', value: 'open', stability: 'stable' }] } }] }],
-      sequence: [{ flow: 'open' }],
+      steps: [{ kind: 'call', flow: 'open' }],
     } as RecipeInput;
     const emitter = new RunEmitter();
     const log = recordEvents(emitter);

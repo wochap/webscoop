@@ -576,6 +576,36 @@ export class FakeSession implements Session {
     return true;
   }
 
+  async isEnabled(ref: ElementRef): Promise<boolean> {
+    this.assertOpen();
+    const node = (ref as FakeRef).node;
+    if ('disabled' in node.el.attrs) return false;
+    if ((node.el.attrs['aria-disabled'] ?? '').toLowerCase() === 'true') return false;
+    let cur: DomNode | null = node.parent;
+    let prev: DomNode = node;
+    while (cur) {
+      if ((cur.el.attrs['aria-disabled'] ?? '').toLowerCase() === 'true') return false;
+      if (cur.el.tag === 'fieldset' && 'disabled' in cur.el.attrs) {
+        const firstLegend = cur.children.find((c) => c.el.tag === 'legend');
+        if (!firstLegend || prev !== firstLegend) return false;
+      }
+      prev = cur;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
+  async matches(ref: ElementRef, selector: string): Promise<boolean> {
+    this.assertOpen();
+    const node = (ref as FakeRef).node;
+    try {
+      const test = compileCss(selector);
+      return test(node, null);
+    } catch {
+      return false;
+    }
+  }
+
   async waitForNetworkIdle(timeoutMs: number): Promise<void> {
     this.assertOpen();
     const delay = this.browser.pages.get(this.currentUrl)?.networkIdleDelayMs ?? 0;

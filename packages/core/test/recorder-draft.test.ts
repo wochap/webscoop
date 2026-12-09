@@ -21,7 +21,7 @@ describe('draft reducer', () => {
   });
 
   it('keeps browser.profile through load, the protocol schema, save, and the humanize toggle', () => {
-    const loaded = validateRecipe({ schemaVersion: 2, name: 'shop', url: 'https://acme.com/', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }] }], sequence: [{ extract: 'items' }], browser: { profile: 'personal' } });
+    const loaded = validateRecipe({ schemaVersion: 3, name: 'shop', url: 'https://acme.com/', fields: [{ name: 'title', type: 'text', scope: 'page', selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }] }], steps: [{ kind: 'extract', table: 'items' }], browser: { profile: 'personal' } });
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const draft = DraftSchema.parse(draftFromRecipe(loaded.recipe));
@@ -130,13 +130,13 @@ describe('draft descriptions', () => {
 
   it('round-trips recipe, table, and variable descriptions', () => {
     const loaded = validateRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'bing-search',
       description: 'Bing web search results\nfor a query',
       url: 'https://bing.com/search?q={query}',
       vars: [{ name: 'query', type: 'string', description: 'search terms' }],
       tables: [{ name: 'results', description: 'one row per result', fields: [{ name: 'title', type: 'text', selectors }] }],
-      sequence: [{ extract: 'results' }],
+      steps: [{ kind: 'extract', table: 'results' }],
     });
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -148,7 +148,7 @@ describe('draft descriptions', () => {
   });
 
   it('loads a shorthand recipe with no table description and saves it as shorthand', () => {
-    const loaded = validateRecipe({ schemaVersion: 2, name: 'shop', description: 'shop', url: 'https://acme.com/', fields: [{ name: 'title', type: 'text', scope: 'page', selectors }], sequence: [{ extract: 'items' }] });
+    const loaded = validateRecipe({ schemaVersion: 3, name: 'shop', description: 'shop', url: 'https://acme.com/', fields: [{ name: 'title', type: 'text', scope: 'page', selectors }], steps: [{ kind: 'extract', table: 'items' }] });
     if (!loaded.ok) throw new Error('invalid');
     const draft = draftFromRecipe(loaded.recipe);
     expect(draft.tables[0]!.description).toBeUndefined();
@@ -170,7 +170,7 @@ describe('draft descriptions', () => {
 
   it('keeps submit on agent steps through load, edit, and save, and omits ask on save', () => {
     const loaded = validateRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'agent-submit',
       url: 'https://acme.com/',
       flows: [
@@ -184,7 +184,7 @@ describe('draft descriptions', () => {
         },
       ],
       fields: [{ name: 'title', type: 'text', scope: 'page', selectors }],
-      sequence: [{ flow: 'checkout' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'checkout' }, { kind: 'extract', table: 'items' }],
     });
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -195,11 +195,11 @@ describe('draft descriptions', () => {
     let saved = draftToRecipe(draft);
     expect(saved.flows![0]!.steps[0]).toMatchObject({ submit: 'stop' });
     expect(saved.flows![0]!.steps[1]).toMatchObject({ submit: 'allow' });
-    expect('submit' in saved.flows![0]!.steps[2]!).toBe(false);
+    expect('submit' in (saved.flows![0]!.steps[2] as object)).toBe(false);
 
     // Edit step 0 to ask
     const updated = reduceDraft(draft, { type: 'updateStep', flow: 0, index: 0, patch: { submit: 'ask' } });
     saved = draftToRecipe(updated);
-    expect('submit' in saved.flows![0]!.steps[0]!).toBe(false);
+    expect('submit' in (saved.flows![0]!.steps[0] as object)).toBe(false);
   });
 });

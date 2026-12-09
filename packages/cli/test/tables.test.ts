@@ -22,12 +22,12 @@ function results(tables?: RecipeInput['tables']): RecipeInput {
     { name: 'products', item: { selectors: [css('div.card')] }, fields: [TITLE, { name: 'link', type: 'url', selectors: [css('a')], key: true }] },
   ];
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'results',
     url: 'https://shop.test/c/{category}',
     vars: [{ name: 'category', type: 'string', default: 'shoes' }],
     tables: list,
-    sequence: list.map((t) => ({ extract: t.name })),
+    steps: list.map((t) => ({ kind: 'extract', table: t.name })),
   };
 }
 
@@ -203,7 +203,7 @@ describe('webscoop run with tables', () => {
 describe('webscoop run with a download step', () => {
   const EXPORT = 'https://docs.test/d/1Qi/export/pdf';
   const step = { name: 'fetch', steps: [{ kind: 'download' as const, value: '{id}.pdf' }] };
-  const deck: RecipeInput = { schemaVersion: 2, name: 'gslides', url: 'https://docs.test/d/{id}/export/pdf', vars: [{ name: 'id', type: 'string' }], flows: [step], sequence: [{ flow: 'fetch' }] };
+  const deck: RecipeInput = { schemaVersion: 3, name: 'gslides', url: 'https://docs.test/d/{id}/export/pdf', vars: [{ name: 'id', type: 'string' }], flows: [step], steps: [{ kind: 'call', flow: 'fetch' }] };
   const browser = () => new FakeBrowser({ [EXPORT]: { dom: h('html', {}), download: { name: 'deck.pdf', bytes: 7 } }, [PAGE]: shopPage(1) });
 
   it('prints a download-only recipe as an array of download rows', async () => {
@@ -216,7 +216,7 @@ describe('webscoop run with a download step', () => {
 
   it('prints a recipe with a table and a download as an object with both', async () => {
     const page = { name: 'page', fields: [{ name: 'heading', type: 'text' as const, selectors: [css('h1')] }] };
-    const recipe: RecipeInput = { ...results([page]), flows: [{ name: 'fetch', steps: [{ kind: 'download', optional: true }] }], sequence: [{ extract: 'page' }, { flow: 'fetch' }] };
+    const recipe: RecipeInput = { ...results([page]), flows: [{ name: 'fetch', steps: [{ kind: 'download', optional: true }] }], steps: [{ kind: 'extract', table: 'page' }, { kind: 'call', flow: 'fetch' }] };
     const dir = await home([recipe]);
     const io = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, cwd: dir, browser: browser() });
     expect(await main(['run', 'results', '--timeout', '50'], io)).toBe(ExitCode.Ok);
@@ -231,7 +231,7 @@ describe('webscoop run with captures', () => {
   const PLAYLIST = 'https://cdn.test/0999851b/playlist.m3u8';
   const VARIANT = 'https://cdn.test/0999851b/1080p/video.m3u8';
   const lesson: RecipeInput = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'lesson-video',
     url: 'https://learn.test/v/{id}',
     vars: [{ name: 'id', type: 'string' }],
@@ -257,7 +257,7 @@ describe('webscoop run with captures', () => {
       ...lesson,
       tables: [{ name: 'page', fields: [{ name: 'heading', type: 'text', selectors: [css('h1')] }] }],
       flows: [{ name: 'fetch', steps: [{ kind: 'download', optional: true }] }],
-      sequence: [{ extract: 'page' }, { flow: 'fetch' }],
+      steps: [{ kind: 'extract', table: 'page' }, { kind: 'call', flow: 'fetch' }],
     };
     const dir = await home([recipe]);
     const io = testIo({ env: { ...DISPLAY, WEBSCOOP_HOME: dir }, cwd: dir, browser: browser() });

@@ -21,7 +21,7 @@ const loginWall = (recover = false) => ({
 const products = { name: 'products', item: { selectors: [{ strategy: 'testid' as const, value: 'product-card', stability: 'stable' as const }] }, fields: [{ name: 'title', type: 'text' as const, selectors: [{ strategy: 'css' as const, value: 'h2.product-title', stability: 'medium' as const }], key: true }] };
 
 function spaRecipe(scoop: Scoop, name: string, query: string, extra: Partial<RecipeInput>): RecipeInput {
-  return { schemaVersion: 2, name, url: `http://127.0.0.1:${scoop.playground.port}/spa${query}`, vars: [], tables: [products], sequence: [{ extract: 'products' }], ...extra } as RecipeInput;
+  return { schemaVersion: 3, name, url: `http://127.0.0.1:${scoop.playground.port}/spa${query}`, vars: [], tables: [products], steps: [{ kind: 'extract', table: 'products' }], ...extra } as RecipeInput;
 }
 
 /** Popups already logged in, per browser, so the next call waits for a new one. */
@@ -47,7 +47,7 @@ async function logInPopup(browser: Browser, n: number, timeoutMs = 30_000): Prom
 }
 
 test('a reactive login flow waits for the user in the popup, then the menu flow runs and the catalog is extracted', async ({ scoop }) => {
-  await scoop.writeRecipe(spaRecipe(scoop, 'spa-login', '', { flows: [{ name: 'open-catalog', steps: [click('#spa-catalog')] }, loginWall()], sequence: [{ flow: 'open-catalog' }, { extract: 'products' }] }));
+  await scoop.writeRecipe(spaRecipe(scoop, 'spa-login', '', { flows: [{ name: 'open-catalog', steps: [click('#spa-catalog')] }, loginWall()], steps: [{ kind: 'call', flow: 'open-catalog' }, { kind: 'extract', table: 'products' }] }));
   const g = await scoop.guardedRun(['spa-login', '--no-notify', '--guard-timeout', '60000']);
   await expect.poll(() => g.run.err(), { timeout: 30_000 }).toMatch(/flow login-wall \(reactive\) on page 1/);
   // The banner shows in the popup that needs the user, not in the main window.
@@ -81,7 +81,7 @@ test('a session that expires mid-run fires the reactive flow again, which recove
         { name: 'open-report', steps: [{ kind: 'wait', value: '7000' }, click('#spa-report-open')] },
         loginWall(true),
       ],
-      sequence: [{ flow: 'open-catalog' }, { extract: 'products' }, { flow: 'open-report' }, { extract: 'report' }],
+      steps: [{ kind: 'call', flow: 'open-catalog' }, { kind: 'extract', table: 'products' }, { kind: 'call', flow: 'open-report' }, { kind: 'extract', table: 'report' }],
     }),
   );
   const g = await scoop.guardedRun(['spa-expiry', '--no-notify', '--guard-timeout', '120000']);
@@ -106,7 +106,7 @@ test('a session that expires on page 2 of click pagination fails with pagination
     // The session ends during page 2's pause, after page 1 was extracted.
     spaRecipe(scoop, 'spa-paged', '?ttl=7', {
       flows: [{ name: 'open-catalog', steps: [click('#spa-catalog')] }, { name: 'pause', steps: [{ kind: 'wait', value: '3000' }] }, loginWall(true)],
-      sequence: [{ flow: 'open-catalog' }, { paginate: { kind: 'next', target: css('#spa-next'), limit: 'all', do: [{ flow: 'pause' }, { extract: 'products' }] } }],
+      steps: [{ kind: 'call', flow: 'open-catalog' }, { kind: 'paginate', mode: 'next', target: css('#spa-next'), limit: 'all', do: [{ kind: 'call', flow: 'pause' }, { kind: 'extract', table: 'products' }] }],
     }),
   );
   const g = await scoop.guardedRun(['spa-paged', '--no-notify', '--guard-timeout', '120000']);

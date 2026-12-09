@@ -23,7 +23,7 @@ function makeAgentRecipe(extra: Partial<RecipeInput> = {}) {
       },
     ],
     fields: [{ name: 'title', type: 'text', scope: 'page', optional: false, key: false, selectors: [{ strategy: 'css', value: '#title', stability: 'medium' }] }],
-    sequence: [{ flow: 'setup' }, { extract: 'items' }],
+    steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     ...extra,
   });
   delete base.item;
@@ -238,7 +238,7 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
         vars: [],
         item: { selectors: [{ strategy: 'css', value: 'li.card', stability: 'medium' }] },
         fields: [{ name: 'title', type: 'text', scope: 'item', optional: false, key: true, selectors: [{ strategy: 'css', value: '.title', stability: 'medium' }] }],
-        sequence: [{ paginate: { kind: 'scroll', limit: 2, stopRules: [], delayMs: 0, do: [{ extract: 'items' }] } }],
+        steps: [{ kind: 'paginate', mode: 'scroll', limit: 2, stopRules: [], delayMs: 0, do: [{ kind: 'extract', table: 'items' }] }],
       }),
     );
     const t = await harness(draw(3), draftFromRecipe(pagedRec), START, { render: draw, scroll: [6, 9] });
@@ -286,7 +286,7 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
       },
     };
     const rec = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'order-hover',
       url: START,
       vars: [],
@@ -306,7 +306,7 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
           fields: [{ name: 'tip', type: 'text', scope: 'page', optional: false, key: false, hover: true, selectors: [{ strategy: 'css', value: '#tip', stability: 'medium' }] }],
         },
       ],
-      sequence: [{ extract: 'header' }, { flow: 'open-details' }, { extract: 'details' }],
+      steps: [{ kind: 'extract', table: 'header' }, { kind: 'call', flow: 'open-details' }, { kind: 'extract', table: 'details' }],
     });
     const t = await harness(page.dom, draftFromRecipe(rec), START, { on: page.on, hover: page.hover });
     const reply = (await t.send({ kind: 'test.run', mode: 'full' })) as HostMessage;
@@ -320,7 +320,7 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
   it('fails loudly without healing when a required selector is broken', async () => {
     const dom = h('html', {}, h('body', {}, h('h2', { class: 'title' }, 'Actual Title')));
     const rec = loadRecipe({
-      schemaVersion: 2,
+      schemaVersion: 3,
       name: 'no-heal',
       url: START,
       vars: [],
@@ -340,7 +340,7 @@ describe('RecorderController live run streaming, full test run, and stop', () =>
           ],
         },
       ],
-      sequence: [{ extract: 'page' }],
+      steps: [{ kind: 'extract', table: 'page' }],
     });
     const t = await harness(dom, draftFromRecipe(rec), START);
     const reply = (await t.send({ kind: 'test.run', mode: 'full' })) as HostMessage;

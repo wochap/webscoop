@@ -186,7 +186,7 @@ describe('agent loop', () => {
 
 describe('agent step in a flow', () => {
   const input = (step: Record<string, unknown>, extra: Partial<RecipeInput> = {}): RecipeInput =>
-    ({ schemaVersion: 2, name: 'grab-pdf', url: '{url}', vars: [{ name: 'url', type: 'string', raw: true }], flows: [{ name: 'grab', steps: [step] }], sequence: [{ flow: 'grab' }], ...extra }) as RecipeInput;
+    ({ schemaVersion: 3, name: 'grab-pdf', url: '{url}', vars: [{ name: 'url', type: 'string', raw: true }], flows: [{ name: 'grab', steps: [step] }], steps: [{ kind: 'call', flow: 'grab' }], ...extra }) as RecipeInput;
 
   const run = async (step: Record<string, unknown>, opts: { llmFor?: (name?: string) => LlmPort; pages?: Record<string, FakePage>; extra?: Partial<RecipeInput> } = {}) => {
     const browser = new FakeBrowser(opts.pages ?? { [START]: exportPage() });

@@ -33,7 +33,7 @@ describe('draft reducer flows and steps', () => {
     expect(draft.flows.map((f) => f.name)).toEqual(['setup']);
     expect(draft.activeFlow).toBe(0);
     expect(draft.sequence).toEqual({ custom: false, blocks: [{ flow: 'setup' }, { extract: 'items' }] });
-    expect(draftToRecipe(draft).sequence).toEqual([{ flow: 'setup' }, { extract: 'items' }]);
+    expect(draftToRecipe(draft).steps).toEqual([{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }]);
   });
 
   it('adds, edits, reorders, and removes steps of a flow', () => {
@@ -216,8 +216,17 @@ describe('draft sequence', () => {
     let draft = tables(withFields(), 'details');
     draft = reduceDraft(draft, { type: 'setPagination', pagination: { kind: 'next', target: { selectors: [accept] }, limit: 'all', stopRules: [], delayMs: 0, table: 'items' } });
     expect(draft.sequence.blocks).toEqual([{ paginate: { do: [{ extract: 'items' }, { extract: 'details' }] } }]);
-    expect(draftToRecipe(draft).sequence).toEqual([
-      { paginate: { kind: 'next', target: { selectors: [{ strategy: 'role', value: 'button|Accept all', stability: 'stable' }] }, limit: 'all', stopRules: [], delayMs: 0, table: 'items', do: [{ extract: 'items' }, { extract: 'details' }] } },
+    expect(draftToRecipe(draft).steps).toEqual([
+      {
+        kind: 'paginate',
+        mode: 'next',
+        target: { selectors: [{ strategy: 'role', value: 'button|Accept all', stability: 'stable' }] },
+        limit: 'all',
+        stopRules: [],
+        delayMs: 0,
+        driving: 'items',
+        do: [{ kind: 'extract', table: 'items' }, { kind: 'extract', table: 'details' }],
+      },
     ]);
   });
 
@@ -228,13 +237,11 @@ describe('draft sequence', () => {
     draft = reduceDraft(draft, { type: 'moveBlock', from: [0, 1], to: [0] });
     expect(draft.sequence).toEqual({ custom: true, blocks: [{ extract: 'summary' }, { paginate: { do: [{ extract: 'items' }] } }] });
     expect(draft.sequenceErrors).toEqual([]);
-    // A second extract of summary inside the paginate block is a duplicate.
-    draft = { ...draft, sequence: { custom: true, blocks: [{ extract: 'summary' }, { paginate: { do: [{ extract: 'items' }, { extract: 'summary' }] } }] } };
+    // Referencing an unknown table inside the paginate block reports an error at [1, 1].
+    draft = { ...draft, sequence: { custom: true, blocks: [{ extract: 'summary' }, { paginate: { do: [{ extract: 'items' }, { extract: 'ghost' }] } }] } };
     draft = reduceDraft(draft, { type: 'setName', name: draft.name });
-    // Both blocks carry the duplicate error.
     expect(draft.sequenceErrors).toEqual([
-      { path: [1, 1], message: expect.stringContaining('"summary" is extracted more than once (first at') },
-      { path: [0], message: expect.stringContaining('"summary" is extracted more than once (again at') },
+      { path: [1, 1], message: expect.stringContaining('unknown table "ghost"') },
     ]);
     draft = reduceDraft(draft, { type: 'resetSequence' });
     expect(draft.sequence.custom).toBe(false);
@@ -258,7 +265,7 @@ describe('draft sequence', () => {
     const recipe = draftToRecipe(draft);
     expect(recipe.fields).toBeUndefined();
     expect(recipe.tables).toBeUndefined();
-    expect(recipe.sequence).toEqual([{ flow: 'setup' }]);
+    expect(recipe.steps).toEqual([{ kind: 'call', flow: 'setup' }]);
     expect(loadRecipe(recipe).flows).toHaveLength(1);
   });
 });

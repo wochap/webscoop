@@ -177,6 +177,10 @@ export interface Session {
   wait?(opts: { text?: string; url?: string; ms?: number; timeoutMs?: number }): Promise<void>;
   /** Whether an element is connected and visually shown (not display:none, visibility:hidden, opacity:0, or zero box). */
   isVisible?(ref: ElementRef): Promise<boolean>;
+  /** Whether an element is enabled (not `[disabled]`, `aria-disabled="true"`, or inside a disabled `<fieldset>`). */
+  isEnabled(ref: ElementRef): Promise<boolean>;
+  /** Whether an element matches a CSS selector (`Element.matches`). */
+  matches(ref: ElementRef, selector: string): Promise<boolean>;
   /** Wait until the page reaches network idle, bounded by `timeoutMs`. Throws `TimeoutError` on timeout. */
   waitForNetworkIdle?(timeoutMs: number): Promise<void>;
   /** Wait until an HTTP response whose URL matches `new RegExp(pattern)` arrives within `timeoutMs`. Throws `TimeoutError` on timeout. */

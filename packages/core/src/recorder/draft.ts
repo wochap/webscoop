@@ -1,7 +1,7 @@
 import { parseNumber } from '../convert';
 import { inlineVariable, renameVariable, templateProblem, templateVariables, VARIABLE_NAME } from '../template';
-import type { Block, FieldScope, FieldType, Recipe, RecipeInput, SelectorCandidate, StepKind } from '../recipe/schema';
-import { defaultSequence, paginateOf } from '../recipe/sequence';
+import type { ActionStep, FieldScope, FieldType, Recipe, RecipeInput, SelectorCandidate, Step, StepKind } from '../recipe/schema';
+import { defaultSteps, paginateOf } from '../recipe/sequence';
 import { SHORTHAND_TABLE, tablesOf } from '../recipe/tables';
 import { validateRecipe } from '../recipe/validate';
 import type {
@@ -154,14 +154,41 @@ export function savedTables(draft: Pick<Draft, 'tables' | 'flows'> & { captures?
   return flowsOnly(draft) ? [] : draft.tables.map((t) => t.name);
 }
 
+function stepToDraftInnerBlock(step: Step): DraftInnerBlock | null {
+  if (step.kind === 'call') return { flow: step.flow };
+  if (step.kind === 'extract') return { extract: step.table };
+  return null;
+}
+
+function stepToDraftBlock(step: Step): DraftBlock | null {
+  if (step.kind === 'paginate') {
+    const inner = step.do.map(stepToDraftInnerBlock).filter((b): b is DraftInnerBlock => b !== null);
+    return { paginate: { do: inner } };
+  }
+  return stepToDraftInnerBlock(step);
+}
+
+function draftInnerBlockToStep(block: DraftInnerBlock): Step {
+  if ('flow' in block) return { kind: 'call', flow: block.flow };
+  return { kind: 'extract', table: block.extract };
+}
+
 /** The default sequence of the draft: called flows, then each table once, the paginate block around the driving table and those after it. */
 export function defaultDraftSequence(draft: Pick<Draft, 'tables' | 'flows' | 'pagination'> & { captures?: readonly unknown[] }): DraftBlock[] {
-  const blocks = defaultSequence(
+  const steps = defaultSteps(
     draft.flows.map((f) => ({ name: f.name, ...(f.trigger ? { trigger: { appears: recipeTarget(f.trigger) } } : {}) })),
     savedTables(draft),
-    draft.pagination ? { kind: draft.pagination.kind, limit: draft.pagination.limit, stopRules: draft.pagination.stopRules, delayMs: draft.pagination.delayMs, ...(draft.pagination.table ? { table: draft.pagination.table } : {}) } : null,
+    draft.pagination
+      ? {
+          mode: draft.pagination.kind,
+          limit: draft.pagination.limit,
+          stopRules: draft.pagination.stopRules,
+          delayMs: draft.pagination.delayMs,
+          ...(draft.pagination.table ? { driving: draft.pagination.table } : {}),
+        }
+      : null,
   );
-  return blocks.map((b) => ('paginate' in b ? { paginate: { do: b.paginate.do } } : b));
+  return steps.map(stepToDraftBlock).filter((b): b is DraftBlock => b !== null);
 }
 
 /** The sequence the draft shows and saves: its own blocks once customized, else the default. */
@@ -276,7 +303,7 @@ function recipeField(f: DraftField) {
   return {
     name: f.name,
     type: f.type,
-    scope: f.scope,
+    scope: (f.scope === 'item' || f.scope === 'page' ? f.scope : 'page') as 'item' | 'page',
     ...(f.selectors.length > 0 ? { selectors: f.selectors.map(bare) } : {}),
     ...(f.attr ? { attr: f.attr } : {}),
     optional: f.optional,
@@ -299,7 +326,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
   const first = draft.tables[0]!;
   const none = flowsOnly(draft);
   const recipe: RecipeInput = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: draft.name,
     ...(draft.description ? { description: draft.description } : {}),
     ...(draft.tags && draft.tags.length > 0 ? { tags: draft.tags } : {}),
@@ -329,7 +356,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
             fields: t.fields.map(recipeField),
           })),
         }),
-    sequence: [],
+    steps: [],
   };
   if (draft.flows.length > 0) {
     recipe.flows = draft.flows.map((f) => ({
@@ -356,26 +383,25 @@ export function draftToRecipe(draft: Draft): RecipeInput {
         ...(s.disabled ? { disabled: true } : {}),
         ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
         ...(s.label ? { label: s.label } : {}),
-      })),
+      }) as Step),
     }));
   }
   if (!none && shorthand && first.item) recipe.item = recipeItem(first.item);
   if (!none && shorthand && first.frame) recipe.frame = recipeFrame(first.frame);
   const p = draft.pagination;
-  recipe.sequence = draftSequence(draft).map((b): Block => {
-    if (!('paginate' in b)) return b;
+  recipe.steps = draftSequence(draft).map((b): Step => {
+    if (!('paginate' in b)) return draftInnerBlockToStep(b);
     return {
-      paginate: {
-        kind: p?.kind ?? 'next',
-        ...(p?.target ? { target: recipeTarget(p.target) } : {}),
-        ...(p?.param ? { param: p.param } : {}),
-        limit: p?.limit ?? 1,
-        stopRules: p?.stopRules ?? [],
-        delayMs: p?.delayMs ?? 0,
-        ...(p?.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
-        ...(p?.table ? { table: p.table } : {}),
-        do: b.paginate.do,
-      },
+      kind: 'paginate',
+      mode: p?.kind ?? 'next',
+      ...(p?.target ? { target: recipeTarget(p.target) } : {}),
+      ...(p?.param ? { param: p.param } : {}),
+      limit: p?.limit ?? 1,
+      stopRules: p?.stopRules ?? [],
+      delayMs: p?.delayMs ?? 0,
+      ...(p?.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
+      ...(p?.table ? { driving: p.table } : {}),
+      do: b.paginate.do.map(draftInnerBlockToStep),
     };
   });
   if (draft.captures.length > 0) {
@@ -407,13 +433,13 @@ export function errorTarget(path: string): { table: number; index?: number } | n
   return table ? { table: Number(table[1]) } : null;
 }
 
-/** The block a `$.sequence` error path names: `[i]`, `[i, j]` inside the paginate block, or null for the sequence as a whole. */
+/** The block a `$.steps` error path names: `[i]`, `[i, j]` inside a paginate step, or null for `$.steps` as a whole. */
 export function sequenceErrorPath(path: string): BlockPath | null | undefined {
-  const inner = /^\$\.sequence\[(\d+)\]\.paginate\.do\[(\d+)\]/.exec(path);
+  const inner = /^\$\.steps\[(\d+)\]\.do\[(\d+)\]/.exec(path);
   if (inner) return [Number(inner[1]), Number(inner[2])];
-  const top = /^\$\.sequence\[(\d+)\]/.exec(path);
+  const top = /^\$\.steps\[(\d+)\]/.exec(path);
   if (top) return [Number(top[1])];
-  return path === '$.sequence' ? null : undefined;
+  return path === '$.steps' ? null : undefined;
 }
 
 /** Recompute per-field, per-table, per-flow, per-step, sequence, name, and global validation errors. */
@@ -494,26 +520,28 @@ export function draftFromRecipe(
     ...(f.trigger ? { trigger: draftTarget(f.trigger.appears) } : {}),
     ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
     ...(f.recover !== undefined ? { recover: f.recover } : {}),
-    steps: f.steps.map((s) => ({
-      kind: s.kind,
-      ...(s.target ? { target: draftTarget(s.target) } : {}),
-      ...(s.value !== undefined ? { value: s.value } : {}),
-      ...(s.until ? { until: s.until } : {}),
-      ...(s.timeoutMs !== undefined ? { timeoutMs: s.timeoutMs } : {}),
-      ...(s.goal !== undefined ? { goal: s.goal } : {}),
-      ...(s.llm ? { llm: s.llm } : {}),
-      ...(s.maxTurns !== undefined ? { maxTurns: s.maxTurns } : {}),
-      ...(s.scope === 'site' ? { scope: s.scope } : {}),
-      ...(s.submit && s.submit !== 'ask' ? { submit: s.submit } : {}),
-      window: s.window,
-      optional: s.optional,
-      ...(s.id ? { id: s.id } : {}),
-      ...(s.pickOption ? { pickOption: true } : {}),
-      disabled: s.disabled,
-      ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
-      ...(s.label ? { label: s.label } : {}),
-      count: null,
-    })),
+    steps: f.steps
+      .filter((s): s is ActionStep => !['extract', 'each', 'if', 'paginate', 'call'].includes(s.kind))
+      .map((s) => ({
+        kind: s.kind,
+        ...(s.target && 'selectors' in s.target ? { target: draftTarget(s.target) } : {}),
+        ...(s.value !== undefined ? { value: s.value } : {}),
+        ...(s.until ? { until: s.until } : {}),
+        ...(s.timeoutMs !== undefined ? { timeoutMs: s.timeoutMs } : {}),
+        ...(s.goal !== undefined ? { goal: s.goal } : {}),
+        ...(s.llm ? { llm: s.llm } : {}),
+        ...(s.maxTurns !== undefined ? { maxTurns: s.maxTurns } : {}),
+        ...(s.scope === 'site' ? { scope: s.scope } : {}),
+        ...(s.submit && s.submit !== 'ask' ? { submit: s.submit } : {}),
+        window: s.window,
+        optional: s.optional,
+        ...(s.id ? { id: s.id } : {}),
+        ...(s.pickOption ? { pickOption: true } : {}),
+        disabled: s.disabled,
+        ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
+        ...(s.label ? { label: s.label } : {}),
+        count: null,
+      })),
   }));
   const vars = draftVariables({ url: recipe.url, flows }).map((name) => {
     const declared = recipe.vars.find((v) => v.name === name);
@@ -547,7 +575,7 @@ export function draftFromRecipe(
       (f): DraftField => ({
         name: f.name,
         type: f.type,
-        scope: f.scope,
+        scope: (f.scope === 'item' || f.scope === 'page' ? f.scope : 'page') as 'item' | 'page',
         selectors: (f.selectors ?? []).map(bare),
         ...(f.attr ? { attr: f.attr } : {}),
         optional: f.optional,
@@ -568,14 +596,14 @@ export function draftFromRecipe(
   const p = paginateOf(recipe);
   const pagination: DraftPagination | null = p
     ? {
-        kind: p.kind,
+        kind: p.mode,
         ...(p.target ? { target: draftTarget(p.target) } : {}),
         ...(p.param ? { param: p.param } : {}),
         limit: p.limit,
         stopRules: p.stopRules,
         delayMs: p.delayMs,
         ...(p.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
-        ...(p.table ? { table: p.table } : {}),
+        ...(p.driving ? { table: p.driving } : {}),
       }
     : null;
   const captures: DraftCapture[] = (recipe.captures ?? []).map((c) => ({
@@ -587,7 +615,7 @@ export function draftFromRecipe(
   }));
   // A recipe without tables edits with one empty table, which it saves as none.
   if (tables.length === 0) tables.push({ name: SHORTHAND_TABLE, item: null, fields: [], defaultName: true });
-  const blocks: DraftBlock[] = recipe.sequence.map((b) => ('paginate' in b ? { paginate: { do: b.paginate.do } } : b));
+  const blocks: DraftBlock[] = recipe.steps.map(stepToDraftBlock).filter((b): b is DraftBlock => b !== null);
   const shape = (list: readonly DraftBlock[]) => JSON.stringify(list);
   return validateDraft({
     name: recipe.name,
@@ -986,7 +1014,7 @@ function toDraftField(f: NewField): DraftField {
   return {
     name: f.name,
     type: f.type,
-    scope: f.scope,
+    scope: (f.scope === 'item' || f.scope === 'page' ? f.scope : 'page') as 'item' | 'page',
     selectors: f.selectors,
     ...(f.attr ? { attr: f.attr } : {}),
     optional: f.optional ?? false,

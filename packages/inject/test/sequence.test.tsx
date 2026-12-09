@@ -71,12 +71,11 @@ describe('sequence section', () => {
   });
 
   it('shows errors on the offending blocks and disables Save and Test run with the reason', () => {
-    const custom = draft({ pagination, sequence: { custom: true, blocks: [{ flow: 'reach-report' }, { extract: 'summary' }, { paginate: { do: [{ extract: 'results' }, { extract: 'summary' }] } }] } });
+    const custom = draft({ pagination, sequence: { custom: true, blocks: [{ flow: 'reach-report' }, { extract: 'ghost' }, { paginate: { do: [{ extract: 'results' }, { extract: 'summary' }] } }] } });
     const p = renderPanel(open(custom));
-    // The duplicate shows on both blocks that extract summary.
-    expect(p.qa('block').filter((b) => b.className.includes('ws-block-error')).map((b) => b.dataset.path)).toEqual(['1', '2.1']);
-    expect(p.q('sequence-error-count')!.textContent).toBe('2 errors');
-    expect(p.q('footer-blocker')!.textContent).toBe('Fix 2 sequence errors to save');
+    expect(p.qa('block').filter((b) => b.className.includes('ws-block-error')).map((b) => b.dataset.path)).toEqual(['1']);
+    expect(p.q('sequence-error-count')!.textContent).toBe('1 error');
+    expect(p.q('footer-blocker')!.textContent).toBe('Fix 1 sequence error to save');
     expect((p.q('footer-save') as HTMLButtonElement).disabled).toBe(true);
     expect((p.q('footer-test') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(p.q('sequence-reset')!);

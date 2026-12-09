@@ -247,13 +247,12 @@ shows a banner over the page with a countdown, Continue, and Abort
 [Y/n/a] prompt on the terminal, or with webscoop attention continue|abort.
 Nobody within --guard-timeout: exit 2.
 
-Flows: named lists of steps recorded in the recipe (accept a cookie banner,
-fill a search, open a tab). The recipe's sequence says where each called flow
-runs: before an extract, or inside the paginate block on every page. A
-reactive flow runs whenever its trigger element appears, in any window. A step
-whose element is gone is skipped when it is optional and fails the run with
-exit 3 when it is not. An await-user step waits for you in the browser like a
-guard.
+Steps & Flows: a recipe executes its top-level steps tree (actions, extract,
+each, if/else, paginate, and call). Reusable flows under flows are invoked via
+call steps; reactive flows fire automatically whenever their trigger element
+appears, in any window. A step whose element is gone is skipped when optional
+and fails the run with exit 3 when required. An await-user step waits for you
+in the browser like a guard.
 
 Pagination: the recipe says how to reach the next page (a page number in the
 URL, a next link, a load-more button, or infinite scroll) and how many pages

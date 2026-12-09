@@ -8,7 +8,7 @@ const referencePath = fileURLToPath(new URL('../../cli/fixtures/playground-catal
 
 function base(overrides: Partial<RecipeInput> = {}): RecipeInput {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'shop',
     url: 'https://example.com/c/{category}',
     vars: [{ name: 'category', type: 'string' }],
@@ -20,7 +20,7 @@ function base(overrides: Partial<RecipeInput> = {}): RecipeInput {
         selectors: [{ strategy: 'css', value: 'h1', stability: 'medium' }],
       },
     ],
-    sequence: [{ extract: 'items' }],
+    steps: [{ kind: 'extract', table: 'items' }],
     ...overrides,
   };
 }
@@ -49,15 +49,15 @@ describe('recipe versioning', () => {
     })();
     expect(error).toBeInstanceOf(RecipeError);
     expect(error!.message).toContain('/r/shop.json');
-    expect(error!.message).toMatch(/called flows/);
+    expect(error!.message).toMatch(/reusable flows/);
     expect(error!.message).toMatch(/type and select steps into fill/);
     expect(error!.message).toMatch(/paginate/);
   });
 
-  it('rejects top level steps and pagination in version 2, naming the key', () => {
-    const errors = errorsOf({ ...base(), steps: [], pagination: { kind: 'none' } });
-    expect(errors.map((e) => e.path)).toEqual(['$.steps', '$.pagination']);
-    expect(errors[1]!.message).toContain('paginate block');
+  it('rejects top level sequence and pagination in version 3, naming the key', () => {
+    const errors = errorsOf({ ...base(), sequence: [], pagination: { kind: 'none' } });
+    expect(errors.map((e) => e.path)).toEqual(['$.sequence', '$.pagination']);
+    expect(errors[1]!.message).toContain('paginate');
   });
 
   it('rejects an unknown version, naming the file and the value', () => {
@@ -287,7 +287,7 @@ describe('tables', () => {
   const withTables = (tables: unknown[]): RecipeInput => {
     const { fields: _fields, ...rest } = base();
     const names = tables.flatMap((t) => (typeof (t as { name?: unknown }).name === 'string' ? [(t as { name: string }).name] : []));
-    return { ...rest, tables, sequence: [...new Set(names)].map((extract) => ({ extract })) } as RecipeInput;
+    return { ...rest, tables, steps: [...new Set(names)].map((table) => ({ kind: 'extract', table })) } as RecipeInput;
   };
 
   it('accepts a page table and a list table, with scopes defaulting from the table', () => {
@@ -318,7 +318,7 @@ describe('tables', () => {
   });
 
   it('rejects tables together with top level fields, naming both', () => {
-    const errors = errorsOf({ ...base(), tables: [table('results')], sequence: [{ extract: 'results' }] });
+    const errors = errorsOf({ ...base(), tables: [table('results')], steps: [{ kind: 'extract', table: 'results' }] });
     expect(errors).toHaveLength(1);
     expect(errors[0]!.path).toBe('$.tables');
     expect(errors[0]!.message).toMatch(/tables.*fields/);
@@ -327,7 +327,7 @@ describe('tables', () => {
   it('accepts a recipe with neither tables nor fields that only runs flows', () => {
     const { fields: _fields, ...bare } = base();
     const flows = [{ name: 'submit', steps: [{ kind: 'click', target: { selectors: [{ strategy: 'css', value: 'button', stability: 'medium' }] } }] }];
-    const recipe = loadRecipe({ ...bare, flows, sequence: [{ flow: 'submit' }] });
+    const recipe = loadRecipe({ ...bare, flows, steps: [{ kind: 'call', flow: 'submit' }] });
     expect(tablesOf(recipe)).toEqual([]);
   });
 
@@ -454,7 +454,7 @@ describe('paginate block', () => {
           { name: 'category', type: 'string' },
           { name: 'n', type: 'string', default: '1' },
         ],
-        sequence: [{ paginate: { kind: 'url', param: { name: 'n', start: 1, step: 1 }, limit: 3, do: [{ extract: 'items' }] } }],
+        steps: [{ kind: 'paginate', mode: 'url', param: { name: 'n', start: 1, step: 1 }, limit: 3, do: [{ kind: 'extract', table: 'items' }] }],
       }),
     );
     expect(paginationOf(recipe)).toEqual({ kind: 'url', param: { name: 'n', start: 1, step: 1 }, limit: 3, stopRules: [], delayMs: 0 });
@@ -465,58 +465,60 @@ describe('paginate block', () => {
   });
 
   it('accepts limit "all" and stop rules', () => {
-    const result = validateRecipe(base({ sequence: [{ paginate: { kind: 'next', target: next, limit: 'all', stopRules: ['no-new-items', 'target-missing'], do: [{ extract: 'items' }] } }] }));
+    const result = validateRecipe(base({ steps: [{ kind: 'paginate', mode: 'next', target: next, limit: 'all', stopRules: ['no-new-items', 'target-missing'], do: [{ kind: 'extract', table: 'items' }] }] }));
     expect(result.ok).toBe(true);
   });
 
   it('rejects next without a target, naming the paginate block', () => {
-    const errors = errorsOf(base({ sequence: [{ paginate: { kind: 'next', do: [{ extract: 'items' }] } }] }));
-    expect(errors.map((e) => e.path)).toEqual(['$.sequence[0].paginate.target']);
+    const errors = errorsOf(base({ steps: [{ kind: 'paginate', mode: 'next', do: [{ kind: 'extract', table: 'items' }] }] }));
+    expect(errors.map((e) => e.path)).toEqual(['$.steps[0].target']);
   });
 
-  it('checks the driving table: known, with an item block, extracted in do', () => {
+  it('checks the driving table: known, with a list/item block', () => {
     const item = { selectors: [{ strategy: 'css' as const, value: 'li', stability: 'medium' as const }] };
     const fields = [{ name: 'title', type: 'text' as const, selectors: [{ strategy: 'css' as const, value: 'h2', stability: 'medium' as const }] }];
     const { fields: _f, ...rest } = base();
-    const input = (table: string, inDo: string[]): RecipeInput => ({
+    const input = (driving: string, inDo: string[]): RecipeInput => ({
       ...rest,
       tables: [{ name: 'page', fields }, { name: 'products', item, fields }],
-      sequence: [...['page', 'products'].filter((t) => !inDo.includes(t)).map((extract) => ({ extract })), { paginate: { kind: 'scroll', table, do: inDo.map((extract) => ({ extract })) } }],
+      steps: [
+        ...['page', 'products'].filter((t) => !inDo.includes(t)).map((table) => ({ kind: 'extract' as const, table })),
+        { kind: 'paginate' as const, mode: 'scroll' as const, driving, do: inDo.map((table) => ({ kind: 'extract' as const, table })) },
+      ],
     });
     expect(validateRecipe(input('products', ['page', 'products'])).ok).toBe(true);
-    expect(errorsOf(input('nope', ['page', 'products']))[0]!.message).toContain('not a table');
-    expect(errorsOf(input('page', ['page', 'products']))[0]!.message).toContain('no item block');
-    expect(errorsOf(input('products', ['page']))[0]!.message).toContain("not extracted in the paginate block's do");
+    expect(errorsOf(input('nope', ['page', 'products']))[0]!.message).toContain('not a declared list or table');
+    expect(errorsOf(input('page', ['page', 'products']))[0]!.message).toContain('no list or item block');
   });
 
-  it('flags a table extracted twice on both blocks', () => {
+  it('allows extracting the same table in multiple branches', () => {
     const item = { selectors: [{ strategy: 'css' as const, value: 'li', stability: 'medium' as const }] };
     const fields = [{ name: 'title', type: 'text' as const, selectors: [{ strategy: 'css' as const, value: 'h2', stability: 'medium' as const }] }];
     const { fields: _f, ...rest } = base();
-    const errors = errorsOf({
+    const res = validateRecipe({
       ...rest,
       tables: [{ name: 'summary', fields }, { name: 'products', item, fields }],
-      sequence: [{ extract: 'summary' }, { paginate: { kind: 'scroll', do: [{ extract: 'products' }, { extract: 'summary' }] } }],
+      steps: [{ kind: 'extract', table: 'summary' }, { kind: 'paginate', mode: 'scroll', do: [{ kind: 'extract', table: 'products' }, { kind: 'extract', table: 'summary' }] }],
     });
-    expect(errors.map((e) => e.path).sort()).toEqual(['$.sequence[0]', '$.sequence[1].paginate.do[1]']);
+    expect(res.ok).toBe(true);
   });
 
   it('round-trips paginate timeoutMs when set and omits it on save when unset', () => {
-    const withTimeout = loadRecipe(base({ sequence: [{ paginate: { kind: 'scroll', timeoutMs: 5000, do: [{ extract: 'items' }] } }] }));
+    const withTimeout = loadRecipe(base({ steps: [{ kind: 'paginate', mode: 'scroll', timeoutMs: 5000, do: [{ kind: 'extract', table: 'items' }] }] }));
     expect(paginationOf(withTimeout).timeoutMs).toBe(5000);
-    const savedWith = JSON.parse(saveRecipe(withTimeout)) as { sequence: Array<{ paginate: Record<string, unknown> }> };
-    expect(savedWith.sequence[0]!.paginate.timeoutMs).toBe(5000);
+    const savedWith = JSON.parse(saveRecipe(withTimeout)) as { steps: Array<Record<string, unknown>> };
+    expect(savedWith.steps[0]!.timeoutMs).toBe(5000);
 
-    const withoutTimeout = loadRecipe(base({ sequence: [{ paginate: { kind: 'scroll', do: [{ extract: 'items' }] } }] }));
+    const withoutTimeout = loadRecipe(base({ steps: [{ kind: 'paginate', mode: 'scroll', do: [{ kind: 'extract', table: 'items' }] }] }));
     expect(paginationOf(withoutTimeout).timeoutMs).toBeUndefined();
-    const savedWithout = JSON.parse(saveRecipe(withoutTimeout)) as { sequence: Array<{ paginate: Record<string, unknown> }> };
-    expect('timeoutMs' in savedWithout.sequence[0]!.paginate).toBe(false);
+    const savedWithout = JSON.parse(saveRecipe(withoutTimeout)) as { steps: Array<Record<string, unknown>> };
+    expect('timeoutMs' in savedWithout.steps[0]!).toBe(false);
   });
 
   it('rejects non-positive or non-integer paginate timeoutMs', () => {
     for (const bad of [0, -500, 1.5]) {
-      const errors = errorsOf(base({ sequence: [{ paginate: { kind: 'scroll', timeoutMs: bad, do: [{ extract: 'items' }] } }] }));
-      expect(errors.some((e) => e.path === '$.sequence[0].paginate.timeoutMs')).toBe(true);
+      const errors = errorsOf(base({ steps: [{ kind: 'paginate', mode: 'scroll', timeoutMs: bad, do: [{ kind: 'extract', table: 'items' }] }] }));
+      expect(errors.some((e) => e.path === '$.steps[0].timeoutMs')).toBe(true);
     }
   });
 });
@@ -524,8 +526,8 @@ describe('paginate block', () => {
 describe('flows', () => {
   const accept = { selectors: [{ strategy: 'role' as const, value: 'button|Accept', stability: 'stable' as const }] };
   const login = { selectors: [{ strategy: 'role' as const, value: 'button|Log in', stability: 'stable' as const }] };
-  const withFlows = (flows: unknown[], sequence: unknown[] = [{ extract: 'items' }], extra: Partial<RecipeInput> = {}) =>
-    ({ ...base(extra), flows, sequence }) as RecipeInput;
+  const withFlows = (flows: unknown[], steps: unknown[] = [{ kind: 'extract', table: 'items' }], extra: Partial<RecipeInput> = {}) =>
+    ({ ...base(extra), flows, steps }) as RecipeInput;
 
   it('accepts a called flow and a reactive flow, with the reactive defaults', () => {
     const recipe = loadRecipe(
@@ -534,7 +536,7 @@ describe('flows', () => {
           { name: 'reach-report', steps: [{ kind: 'click', target: accept }, { kind: 'wait', value: '100' }, { kind: 'click', target: accept, optional: true }] },
           { name: 'login-wall', trigger: { appears: login }, steps: [{ kind: 'click', target: login }] },
         ],
-        [{ flow: 'reach-report' }, { extract: 'items' }],
+        [{ kind: 'call', flow: 'reach-report' }, { kind: 'extract', table: 'items' }],
       ),
     );
     expect(recipe.flows.map((f) => isReactive(f))).toEqual([false, true]);
@@ -545,22 +547,22 @@ describe('flows', () => {
 
   it('rejects duplicate flow names, naming the flow', () => {
     const flow = { name: 'setup', steps: [{ kind: 'click', target: accept }] };
-    const errors = errorsOf(withFlows([flow, flow], [{ flow: 'setup' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([flow, flow], [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[1].name']);
     expect(errors[0]!.message).toContain('setup');
   });
 
   it('rejects maxRetries and recover on a called flow', () => {
-    const errors = errorsOf(withFlows([{ name: 'setup', maxRetries: 3, recover: true, steps: [{ kind: 'click', target: accept }] }], [{ flow: 'setup' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'setup', maxRetries: 3, recover: true, steps: [{ kind: 'click', target: accept }] }], [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].maxRetries', '$.flows[0].recover']);
   });
 
   it('rejects a fill step without a target, naming the flow and the step index', () => {
-    const errors = errorsOf(withFlows([{ name: 'search', steps: [{ kind: 'fill', value: 'mouse' }] }], [{ flow: 'search' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'search', steps: [{ kind: 'fill', value: 'mouse' }] }], [{ kind: 'call', flow: 'search' }, { kind: 'extract', table: 'items' }]));
     expect(errors).toHaveLength(1);
     expect(errors[0]!.path).toBe('$.flows[0].steps[0].target');
     expect(errors[0]!.message).toContain('"search"');
-    expect(errors[0]!.message).toContain('step 0');
+    expect(errors[0]!.message).toContain('step 1');
   });
 
   it('applies the per-kind rules', () => {
@@ -578,7 +580,7 @@ describe('flows', () => {
             ],
           },
         ],
-        [{ flow: 'setup' }, { extract: 'items' }],
+        [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
       ),
     );
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].value', '$.flows[0].steps[1].value', '$.flows[0].steps[2]', '$.flows[0].steps[3].until', '$.flows[0].steps[4].until']);
@@ -586,7 +588,7 @@ describe('flows', () => {
 
   it('accepts await-user with until and a timeout, and popup steps', () => {
     const recipe = loadRecipe(
-      withFlows([{ name: 'login', steps: [{ kind: 'click', target: login }, { kind: 'await-user', target: login, until: 'disappears', timeoutMs: 60000, window: 'popup', label: 'Log in to SOL' }] }], [{ flow: 'login' }, { extract: 'items' }]),
+      withFlows([{ name: 'login', steps: [{ kind: 'click', target: login }, { kind: 'await-user', target: login, until: 'disappears', timeoutMs: 60000, window: 'popup', label: 'Log in to SOL' }] }], [{ kind: 'call', flow: 'login' }, { kind: 'extract', table: 'items' }]),
     );
     expect(recipe.flows[0]!.steps[1]).toMatchObject({ kind: 'await-user', until: 'disappears', timeoutMs: 60000, window: 'popup' });
   });
@@ -601,11 +603,11 @@ describe('flows', () => {
       { kind: 'agent', goal: 'Submit form', timeoutMs: 15000 },
       { kind: 'await-user', target: login, until: 'disappears', timeoutMs: 60000 },
     ];
-    const recipe = loadRecipe(withFlows([{ name: 'all', steps }], [{ flow: 'all' }, { extract: 'items' }]));
-    expect(recipe.flows[0]!.steps.map((s) => s.timeoutMs)).toEqual([5000, 3000, 4000, 2000, 10000, 15000, 60000]);
+    const recipe = loadRecipe(withFlows([{ name: 'all', steps }], [{ kind: 'call', flow: 'all' }, { kind: 'extract', table: 'items' }]));
+    expect(recipe.flows[0]!.steps.map((s) => (s as { timeoutMs?: number }).timeoutMs)).toEqual([5000, 3000, 4000, 2000, 10000, 15000, 60000]);
 
     for (const bad of [0, -100]) {
-      const errors = errorsOf(withFlows([{ name: 'bad', steps: [{ kind: 'click', target: accept, timeoutMs: bad }] }], [{ flow: 'bad' }, { extract: 'items' }]));
+      const errors = errorsOf(withFlows([{ name: 'bad', steps: [{ kind: 'click', target: accept, timeoutMs: bad }] }], [{ kind: 'call', flow: 'bad' }, { kind: 'extract', table: 'items' }]));
       expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].timeoutMs']);
     }
   });
@@ -625,13 +627,13 @@ describe('flows', () => {
           ],
         },
       ],
-      [{ flow: 'waits' }, { extract: 'items' }],
+      [{ kind: 'call', flow: 'waits' }, { kind: 'extract', table: 'items' }],
     );
     expect(validateRecipe(valid).errors).toEqual([]);
-    expect(loadRecipe(valid).flows[0]!.steps.map((s) => s.until)).toEqual([undefined, undefined, 'appears', 'disappears', 'networkidle', 'response']);
+    expect(loadRecipe(valid).flows[0]!.steps.map((s) => (s as { until?: string }).until)).toEqual([undefined, undefined, 'appears', 'disappears', 'networkidle', 'response']);
 
     // Invalid regex on wait response
-    const badRegex = errorsOf(withFlows([{ name: 'w', steps: [{ kind: 'wait', until: 'response', value: '[unclosed' }] }], [{ flow: 'w' }, { extract: 'items' }]));
+    const badRegex = errorsOf(withFlows([{ name: 'w', steps: [{ kind: 'wait', until: 'response', value: '[unclosed' }] }], [{ kind: 'call', flow: 'w' }, { kind: 'extract', table: 'items' }]));
     expect(badRegex.map((e) => e.path)).toEqual(['$.flows[0].steps[0].value']);
     expect(badRegex[0]!.message).toContain('invalid response regex');
 
@@ -652,7 +654,7 @@ describe('flows', () => {
             ],
           },
         ],
-        [{ flow: 'w' }, { extract: 'items' }],
+        [{ kind: 'call', flow: 'w' }, { kind: 'extract', table: 'items' }],
       ),
     );
     expect(badCombos.map((e) => e.path)).toEqual([
@@ -667,25 +669,25 @@ describe('flows', () => {
   });
 
   it('rejects an undeclared variable in a fill value and names it', () => {
-    const errors = errorsOf(withFlows([{ name: 'search', steps: [{ kind: 'fill', target: accept, value: '{query}' }] }], [{ flow: 'search' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'search', steps: [{ kind: 'fill', target: accept, value: '{query}' }] }], [{ kind: 'call', flow: 'search' }, { kind: 'extract', table: 'items' }]));
     expect(errors).toHaveLength(1);
     expect(errors[0]!.path).toBe('$.flows[0].steps[0].value');
     expect(errors[0]!.message).toContain('query');
   });
 
   it('accepts a download step with a variable in its value and no target', () => {
-    const recipe = loadRecipe(withFlows([{ name: 'fetch', steps: [{ kind: 'download', value: '{category}.pdf' }] }], [{ flow: 'fetch' }, { extract: 'items' }]));
+    const recipe = loadRecipe(withFlows([{ name: 'fetch', steps: [{ kind: 'download', value: '{category}.pdf' }] }], [{ kind: 'call', flow: 'fetch' }, { kind: 'extract', table: 'items' }]));
     expect(recipe.flows[0]!.steps[0]).toEqual({ kind: 'download', value: '{category}.pdf', window: 'same', optional: false });
   });
 
   it('rejects an undeclared variable in a download value', () => {
-    const errors = errorsOf(withFlows([{ name: 'fetch', steps: [{ kind: 'download', value: '{id}.pdf' }] }], [{ flow: 'fetch' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'fetch', steps: [{ kind: 'download', value: '{id}.pdf' }] }], [{ kind: 'call', flow: 'fetch' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].value']);
     expect(errors[0]!.message).toContain('id');
   });
 
   it('validates an agent step with a goal variable', () => {
-    const input = withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Download the PDF for {title}', until: 'download', maxTurns: 10 }] }], [{ flow: 'grab' }, { extract: 'items' }]);
+    const input = withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Download the PDF for {title}', until: 'download', maxTurns: 10 }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]);
     const result = validateRecipe({ ...input, vars: [{ name: 'title', type: 'string' }, { name: 'category', type: 'string' }] });
     expect(result.errors).toEqual([]);
     const recipe = loadRecipe({ ...input, vars: [{ name: 'title', type: 'string' }, { name: 'category', type: 'string' }] });
@@ -694,22 +696,22 @@ describe('flows', () => {
   });
 
   it('rejects an undeclared variable in an agent goal', () => {
-    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Find {thing}' }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Find {thing}' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].goal']);
   });
 
   it('rejects an agent step with a target and no watching until', () => {
     for (const until of [undefined, 'download']) {
-      const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', target: accept, until }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+      const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', target: accept, until }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
       expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].target']);
-      expect(errors[0]!.message).toContain('step 0 (agent)');
+      expect(errors[0]!.message).toContain('step 1 (agent)');
       expect(errors[0]!.message).toContain('an agent step has a target only with until appears or disappears');
     }
   });
 
   it('validates an agent step with until appears or disappears and a target, scoped to site', () => {
     for (const until of ['appears', 'disappears']) {
-      const input = withFlows([{ name: 'send', steps: [{ kind: 'agent', goal: 'Send the contact form', scope: 'site', until, target: accept }] }], [{ flow: 'send' }, { extract: 'items' }]);
+      const input = withFlows([{ name: 'send', steps: [{ kind: 'agent', goal: 'Send the contact form', scope: 'site', until, target: accept }] }], [{ kind: 'call', flow: 'send' }, { kind: 'extract', table: 'items' }]);
       expect(validateRecipe(input).errors).toEqual([]);
       expect(loadRecipe(input).flows[0]!.steps[0]).toMatchObject({ scope: 'site', until });
     }
@@ -717,45 +719,45 @@ describe('flows', () => {
 
   it('rejects an agent step with until appears or disappears and no target', () => {
     for (const until of ['appears', 'disappears']) {
-      const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', until }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+      const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', until }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
       expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].target']);
-      expect(errors[0]!.message).toContain('step 0 (agent)');
+      expect(errors[0]!.message).toContain('step 1 (agent)');
       expect(errors[0]!.message).toContain(`needs a target for until ${until}`);
     }
   });
 
   it('rejects an agent step without a goal', () => {
-    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: ' ', until: 'download' }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: ' ', until: 'download' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].goal']);
   });
 
   it('rejects scope domain on an agent step, naming page and site', () => {
-    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', scope: 'domain' }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', scope: 'domain' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].scope']);
     expect(errors[0]!.message).toContain('page, site');
   });
 
   it('validates submit stop on an agent step', () => {
-    const input = withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', submit: 'stop' }] }], [{ flow: 'grab' }, { extract: 'items' }]);
+    const input = withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', submit: 'stop' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]);
     expect(validateRecipe(input).errors).toEqual([]);
     expect(loadRecipe(input).flows[0]!.steps[0]).toMatchObject({ submit: 'stop' });
   });
 
   it('rejects submit on a click step, naming the step and submit', () => {
-    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'click', target: accept, submit: 'allow' }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'click', target: accept, submit: 'allow' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].submit']);
     expect(errors[0]!.message).toContain('submit');
     expect(errors[0]!.message).toContain('click');
   });
 
   it('rejects an unknown submit value, naming ask, allow, and stop', () => {
-    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', submit: 'maybe' }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'agent', goal: 'Go', submit: 'maybe' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].submit']);
     expect(errors[0]!.message).toContain('ask, allow, stop');
   });
 
   it('rejects goal on a click step, naming the step and goal', () => {
-    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'click', target: accept, goal: 'x' }] }], [{ flow: 'grab' }, { extract: 'items' }]));
+    const errors = errorsOf(withFlows([{ name: 'grab', steps: [{ kind: 'click', target: accept, goal: 'x' }] }], [{ kind: 'call', flow: 'grab' }, { kind: 'extract', table: 'items' }]));
     expect(errors.map((e) => e.path)).toEqual(['$.flows[0].steps[0].goal']);
     expect(errors[0]!.message).toContain('goal');
     expect(errors[0]!.message).toContain('click');
@@ -763,7 +765,7 @@ describe('flows', () => {
 
   it('reserves the downloads table name in a recipe with a download step', () => {
     const field = { name: 'title', type: 'text' as const, selectors: [{ strategy: 'css' as const, value: 'h1', stability: 'medium' as const }] };
-    const input = { ...base(), fields: undefined, tables: [{ name: 'downloads', fields: [field] }], flows: [{ name: 'fetch', steps: [{ kind: 'download' }] }], sequence: [{ flow: 'fetch' }, { extract: 'downloads' }] };
+    const input = { ...base(), fields: undefined, tables: [{ name: 'downloads', fields: [field] }], flows: [{ name: 'fetch', steps: [{ kind: 'download' }] }], steps: [{ kind: 'call', flow: 'fetch' }, { kind: 'extract', table: 'downloads' }] };
     const errors = errorsOf(input);
     expect(errors.map((e) => e.path)).toEqual(['$.tables[0].name']);
     expect(errors[0]!.message).toContain('downloads');
@@ -772,7 +774,7 @@ describe('flows', () => {
 
   it('leaves an empty flows list out on save and round-trips flows', () => {
     expect(JSON.parse(saveRecipe(loadRecipe(base()))).flows).toBeUndefined();
-    const input = withFlows([{ name: 'search', steps: [{ kind: 'fill', target: accept, value: '{q}', label: 'search' }] }], [{ flow: 'search' }, { extract: 'items' }], {
+    const input = withFlows([{ name: 'search', steps: [{ kind: 'fill', target: accept, value: '{q}', label: 'search' }] }], [{ kind: 'call', flow: 'search' }, { kind: 'extract', table: 'items' }], {
       vars: [{ name: 'category', type: 'string' }, { name: 'q', type: 'string' }],
     });
     const once = saveRecipe(loadRecipe(input));
@@ -785,55 +787,43 @@ describe('sequence', () => {
   const step = { kind: 'click', target: { selectors: [{ strategy: 'css' as const, value: 'button', stability: 'medium' as const }] } };
   const item = { selectors: [{ strategy: 'css' as const, value: 'li', stability: 'medium' as const }] };
   const fields = [{ name: 'title', type: 'text' as const, selectors: [{ strategy: 'css' as const, value: 'h2', stability: 'medium' as const }] }];
-  const recipeWith = (sequence: unknown[], flows: unknown[] = [{ name: 'reach-report', steps: [step] }, { name: 'open-detail', steps: [step] }]) => {
+  const recipeWith = (steps: unknown[], flows: unknown[] = [{ name: 'reach-report', steps: [step] }, { name: 'open-detail', steps: [step] }]) => {
     const { fields: _f, ...rest } = base();
-    return { ...rest, tables: [{ name: 'summary', fields }, { name: 'results', item, fields }], flows, sequence } as RecipeInput;
+    return { ...rest, tables: [{ name: 'summary', fields }, { name: 'results', item, fields }], flows, steps } as RecipeInput;
   };
 
   it('accepts the typical sequence', () => {
     const result = validateRecipe(
       recipeWith([
-        { flow: 'reach-report' },
-        { extract: 'summary' },
-        { flow: 'open-detail' },
-        { paginate: { kind: 'next', target: step.target, table: 'results', do: [{ extract: 'results' }] } },
+        { kind: 'call', flow: 'reach-report' },
+        { kind: 'extract', table: 'summary' },
+        { kind: 'call', flow: 'open-detail' },
+        { kind: 'paginate', mode: 'next', target: step.target, driving: 'results', do: [{ kind: 'extract', table: 'results' }] },
       ]),
     );
     expect(result.ok).toBe(true);
   });
 
-  it('rejects a table extracted twice, naming it', () => {
-    const errors = errorsOf(recipeWith([{ flow: 'reach-report' }, { flow: 'open-detail' }, { extract: 'summary' }, { paginate: { kind: 'scroll', do: [{ extract: 'summary' }, { extract: 'results' }] } }]));
-    expect(errors.map((e) => e.path)).toEqual(['$.sequence[3].paginate.do[0]', '$.sequence[2]']);
-    expect(errors[0]!.message).toContain('"summary"');
-  });
-
-  it('rejects a reactive flow in the sequence, saying it is reactive', () => {
+  it('rejects a reactive flow in a call step, saying it is reactive', () => {
     const flows = [{ name: 'login-wall', trigger: { appears: step.target }, steps: [step] }];
-    const errors = errorsOf(recipeWith([{ flow: 'login-wall' }, { extract: 'summary' }, { extract: 'results' }], flows));
-    expect(errors.map((e) => e.path)).toEqual(['$.sequence[0]']);
+    const errors = errorsOf(recipeWith([{ kind: 'call', flow: 'login-wall' }, { kind: 'extract', table: 'summary' }, { kind: 'extract', table: 'results' }], flows));
+    expect(errors.map((e) => e.path)).toEqual(['$.steps[0].flow']);
     expect(errors[0]!.message).toContain('"login-wall" is reactive');
   });
 
-  it('rejects unknown flows and tables, nested and second paginate blocks, and unused tables and flows', () => {
-    expect(errorsOf(recipeWith([{ flow: 'nope' }, { flow: 'reach-report' }, { flow: 'open-detail' }, { extract: 'summary' }, { extract: 'results' }]))[0]!.message).toContain('unknown flow "nope"');
-    expect(errorsOf(recipeWith([{ flow: 'reach-report' }, { flow: 'open-detail' }, { extract: 'summary' }, { extract: 'results' }, { extract: 'nope' }]))[0]!.message).toContain('unknown table "nope"');
-    const twice = errorsOf(
-      recipeWith([{ flow: 'reach-report' }, { flow: 'open-detail' }, { paginate: { kind: 'scroll', do: [{ extract: 'summary' }] } }, { paginate: { kind: 'scroll', do: [{ extract: 'results' }] } }]),
-    );
-    expect(twice.map((e) => e.message)).toEqual(['a sequence has at most one paginate block']);
-    const nested = errorsOf(recipeWith([{ flow: 'reach-report' }, { flow: 'open-detail' }, { extract: 'summary' }, { paginate: { kind: 'scroll', do: [{ extract: 'results' }, { paginate: { kind: 'scroll', do: [] } }] } }]));
-    expect(nested.map((e) => e.path)).toContain('$.sequence[3].paginate.do[1]');
-    const unused = errorsOf(recipeWith([{ flow: 'reach-report' }, { extract: 'summary' }]));
-    expect(unused.map((e) => e.message)).toEqual(['table "results" is never extracted; add an extract block for it', 'called flow "open-detail" is never used; add a flow block for it or give it a trigger']);
+  it('rejects unknown flows and tables, and unused tables and flows', () => {
+    expect(errorsOf(recipeWith([{ kind: 'call', flow: 'nope' }, { kind: 'call', flow: 'reach-report' }, { kind: 'call', flow: 'open-detail' }, { kind: 'extract', table: 'summary' }, { kind: 'extract', table: 'results' }]))[0]!.message).toContain('unknown flow "nope"');
+    expect(errorsOf(recipeWith([{ kind: 'call', flow: 'reach-report' }, { kind: 'call', flow: 'open-detail' }, { kind: 'extract', table: 'summary' }, { kind: 'extract', table: 'results' }, { kind: 'extract', table: 'nope' }]))[0]!.message).toContain('unknown table "nope"');
+    const unused = errorsOf(recipeWith([{ kind: 'call', flow: 'reach-report' }, { kind: 'extract', table: 'summary' }]));
+    expect(unused.map((e) => e.message)).toEqual(['table "results" is never extracted; add an extract step for it', 'reusable flow "open-detail" is never used; add a call step for it or give it a trigger']);
   });
 
   it('lets a flow appear in more than one block', () => {
-    expect(validateRecipe(recipeWith([{ flow: 'reach-report' }, { flow: 'open-detail' }, { extract: 'summary' }, { flow: 'reach-report' }, { extract: 'results' }])).ok).toBe(true);
+    expect(validateRecipe(recipeWith([{ kind: 'call', flow: 'reach-report' }, { kind: 'call', flow: 'open-detail' }, { kind: 'extract', table: 'summary' }, { kind: 'call', flow: 'reach-report' }, { kind: 'extract', table: 'results' }])).ok).toBe(true);
   });
 
-  it('requires a non-empty sequence', () => {
-    expect(errorsOf(base({ sequence: [] })).map((e) => e.path)).toContain('$.sequence');
+  it('requires a non-empty steps list', () => {
+    expect(errorsOf(base({ steps: [] })).map((e) => e.path)).toContain('$.steps');
   });
 });
 
@@ -904,7 +894,7 @@ describe('recipe browser block', () => {
     const result = validateRecipe(base({ browser }));
     expect(result.ok).toBe(true);
     expect(result.ok && result.recipe.browser).toEqual(browser);
-    expect(result.ok && result.recipe.schemaVersion).toBe(2);
+    expect(result.ok && result.recipe.schemaVersion).toBe(3);
   });
 
   it('accepts a valid profile pin and rejects a path, naming browser.profile', () => {
@@ -964,7 +954,7 @@ describe('descriptions', () => {
     const { fields: _fields, ...rest } = base();
     return {
       ...rest,
-      sequence: [{ extract: 'results' }],
+      steps: [{ kind: 'extract', table: 'results' }],
       description: 'Bing web search results for a query',
       vars: [{ name: 'category', type: 'string', description: 'search terms' }],
       tables: [
@@ -1010,19 +1000,19 @@ describe('descriptions', () => {
 });
 
 describe('recipe captures', () => {
-  const capturesOnly = (captures: unknown[]) => ({ schemaVersion: 2, name: 'lesson-video', url: 'https://example.com/v/{id}', vars: [{ name: 'id', type: 'string' }], captures });
+  const capturesOnly = (captures: unknown[]) => ({ schemaVersion: 3, name: 'lesson-video', url: 'https://example.com/v/{id}', vars: [{ name: 'id', type: 'string' }], captures });
 
   it('loads a captures-only recipe with defaults filled in', () => {
     const result = validateRecipe(capturesOnly([{ name: 'videos', match: '/playlist\\.m3u8(\\?|$)' }]));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.recipe.captures).toEqual([{ name: 'videos', match: '/playlist\\.m3u8(\\?|$)', count: 1, optional: false }]);
-    expect(result.recipe.sequence).toEqual([]);
+    expect(result.recipe.steps).toEqual([]);
   });
 
-  it('still needs a sequence without captures', () => {
-    const errors = errorsOf({ ...base(), sequence: undefined, fields: undefined });
-    expect(errors.map((e) => e.message)).toContain('a sequence needs at least one block');
+  it('still needs steps without captures', () => {
+    const errors = errorsOf({ ...base(), steps: undefined, fields: undefined });
+    expect(errors.map((e) => e.message)).toContain('steps needs at least one step');
   });
 
   it('reports an invalid regex naming the capture, match, and the error', () => {
@@ -1038,7 +1028,7 @@ describe('recipe captures', () => {
       ...base(),
       fields: undefined,
       tables: [{ name: 'videos', fields: base().fields }],
-      sequence: [{ extract: 'videos' }],
+      steps: [{ kind: 'extract', table: 'videos' }],
       captures: [
         { name: 'videos', match: 'a' },
         { name: 'downloads', match: 'b' },
@@ -1123,7 +1113,7 @@ describe('recipeJsonSchema', () => {
     };
     expect(schema.type).toBe('object');
     expect(schema.properties).toBeDefined();
-    for (const key of ['schemaVersion', 'tags', 'flows', 'sequence', 'tables', 'captures']) {
+    for (const key of ['schemaVersion', 'tags', 'lists', 'flows', 'steps', 'tables', 'captures']) {
       expect(schema.properties).toHaveProperty(key);
     }
     expect(schema.properties!.tags?.type).toBe('array');
@@ -1141,12 +1131,12 @@ describe('fill pickOption', () => {
     ({
       ...base(),
       flows: [{ name: 'setup', steps }],
-      sequence: [{ flow: 'setup' }, { extract: 'items' }],
+      steps: [{ kind: 'call', flow: 'setup' }, { kind: 'extract', table: 'items' }],
     }) as RecipeInput;
 
   it('accepts pickOption on fill steps and preserves true on save while omitting false', () => {
     const withTrue = loadRecipe(withFlow([{ kind: 'fill', target, value: 'Lima', pickOption: true }]));
-    expect(withTrue.flows[0]!.steps[0]!.pickOption).toBe(true);
+    expect((withTrue.flows[0]!.steps[0] as { pickOption?: boolean }).pickOption).toBe(true);
     expect(JSON.parse(saveRecipe(withTrue)).flows[0].steps[0]).toHaveProperty('pickOption', true);
 
     const withFalse = loadRecipe(withFlow([{ kind: 'fill', target, value: 'Lima', pickOption: false }]));
