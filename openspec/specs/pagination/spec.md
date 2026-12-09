@@ -81,7 +81,7 @@ Additionally, each enabled rule in `stopRules` SHALL stop the run, evaluated on 
 - **THEN** the run continues to page 3
 
 ### Requirement: Dedup across pages
-Rows of each item table SHALL be deduplicated across pages by that table's field marked `key`; when no key is set, by a hash of all of the table's field values. Tables without an `item` block SHALL NOT be deduplicated. A row whose key was already emitted for its table SHALL be dropped and counted per table. Dedup SHALL NOT drop rows within the first page.
+Rows of each list-backed table SHALL be deduplicated across pages by its `key` field (or a hash of all field values). `Per extract` tables without a `key` SHALL NOT be deduplicated; a row whose key was already emitted for its table SHALL be dropped and counted per table. On growing pages (`scroll` and `more`), `paginate` SHALL propagate `fromIndex` of its `driving` list or table so nested `each` loops over that list iterate only newly added items (`fromIndex..count-1`).
 
 #### Scenario: Overlapping pages
 - **WHEN** page 2 repeats 2 items from page 1 and `url` is the key
@@ -94,6 +94,10 @@ Rows of each item table SHALL be deduplicated across pages by that table's field
 #### Scenario: Keys are per table
 - **WHEN** `products` and `questions` both have a `title` field and a `questions` title equals a `products` title
 - **THEN** neither row is dropped
+
+#### Scenario: Infinite scroll does not re-click earlier companies
+- **WHEN** `paginate` (`mode: "scroll"`, `driving: "companies"`) sees 10 companies on page 1 and scrolls to reveal 20 total companies on page 2
+- **THEN** `each $company in companies` processes indices `0..9` on page 1 and indices `10..19` on page 2 without re-visiting `0..9`
 
 ### Requirement: Page numbering and streaming
 Rows SHALL carry `_page` as the 1-based page number in extraction order and `_index` as the 0-based position within that page after dropping rows with missing required fields and after dedup. Rows of a page SHALL be emitted as soon as that page is extracted, before the runner advances, so streaming output survives a later failure.
@@ -128,11 +132,19 @@ The run report SHALL include `pageCount`, `duplicateCount`, `stopReason` among `
 - **THEN** the report shows `pageCount` 3, `stopReason` `limit`, and three page entries
 
 ### Requirement: Paginate block
-Pagination SHALL be declared by the sequence's `paginate` block, as defined by the flows and recipe-format capabilities. The settings below (kind, target, param, limit, stop rules, delay) are that block's. The driving table SHALL be the block's `table`, or, when absent, the first table with an `item` block extracted in its `do`. The driving table supplies the item counts for `more` and `scroll` and the page summary the stop rules see. A paginate block whose `do` extracts no item table SHALL stop only on the limit, the cap, or a missing target. A recipe without a paginate block SHALL extract one page.
+Pagination SHALL be a composable control-flow step `{ "kind": "paginate", "mode": "url" | "next" | "more" | "scroll", ... }` in the unified step tree with `target`, `param`, `limit` (default `1`), `stopRules` (default `[]`), `delayMs` (default `0`), optional `timeoutMs`, optional `driving` (naming a declared `list` or `table`, defaulting to the first list-backed `table` extracted or named `list` iterated in `do`), and a non-empty `do` list of any unified steps.
 
 #### Scenario: Explicit driving table
-- **WHEN** a paginate block extracts `products` and `questions` and sets `table` to `questions`
+- **WHEN** a paginate step extracts `products` and `questions` and sets `driving` to `questions`
 - **THEN** `more` pagination counts `questions` containers to detect growth
+
+#### Scenario: Paginate wrapping nested each loops validates
+- **WHEN** a `paginate` step with `mode: "scroll"` and `driving: "companies"` wraps `each $company in companies` → `each $job in jobs within $company` → `extract jobs-out`
+- **THEN** validation succeeds and the runner advances pages until `companies` stops growing or `limit` is reached
+
+#### Scenario: Paginate inside a tab loop
+- **WHEN** an `each $tab in tabs` step clicks `$tab` and runs a `paginate` (`mode: "next"`) step inside its body
+- **THEN** each tab paginates independently from page 1 of that tab
 
 ### Requirement: Per-page timeout
 When the paginate block sets `timeoutMs`, the runner SHALL use that timeout for per-page advancement across all pagination kinds (`url` next-page navigation, `next` target click and settle, `more` click and growth wait, and `scroll` scroll and growth wait). When `timeoutMs` is omitted, per-page advancement SHALL inherit the run's navigation timeout. Initial page 1 navigation SHALL always use the run's navigation timeout regardless of `paginate.timeoutMs`.

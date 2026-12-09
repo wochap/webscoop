@@ -103,12 +103,31 @@ Every step MAY have:
 - **WHEN** a `fill` step has `pickOption: false` and the recipe is serialized by `saveRecipe`
 - **THEN** the saved step object does not contain a `"pickOption"` key
 
+### Requirement: Control-flow and data step kinds
+In addition to action steps (`click`, `fill`, `press`, `wait`, `await-user`, `download`, `agent`), the unified step grammar SHALL support `extract` (`table`), `each`, `if`, `paginate`, and `call` steps. Any control-flow or data step MAY set `disabled: true` (skipping the step and its nested body without acting) and an optional `label`.
+
+#### Scenario: Disabled control-flow step skips its entire body
+- **WHEN** an `each` or `if` step sets `disabled: true`
+- **THEN** the runner skips the step and none of its nested steps execute
+
 ### Requirement: Target resolution and healing
-A step's target SHALL be resolved in the step's window through the healing ladder like a field target: the stored candidates, then the fuzzy fingerprint match, then the model rung, then failure. A healed step target SHALL be promoted and written back with the recipe, addressed by its flow name and step index. Within one run, a step that resolved SHALL reuse its resolved selector on its next runs, and re-heal only when that selector stops resolving.
+A step's `target` SHALL be either a selector target (`selectors`, optional `fingerprint`, optional `frame`, optional `within: "$<var>"`) or a direct loop-element reference (`{ ref: "$<var>" }`). Direct `$<var>` references bind directly to the enclosing `each` loop's current element without healing. Selector targets resolve through the healing ladder (scoped to `$<var>` when `within: "$<var>"` is set), promote healed selectors on write-back, and reuse settled selectors within a run.
 
 #### Scenario: Consent button renamed
 - **WHEN** the stored candidates for the consent button fail and the fingerprint matches the new button
 - **THEN** the step clicks the new button and the step target in its flow is promoted on write-back
+
+#### Scenario: Click directly targets loop element
+- **WHEN** a `click` step inside `each $opt` has `target: { ref: "$opt" }`
+- **THEN** the runner clicks the current `$opt` element directly
+
+#### Scenario: Click resolves selector within parent loop element
+- **WHEN** a `click` step inside `each $company` has `target: { selectors: [...], within: "$company" }`
+- **THEN** the runner resolves the target strictly inside the current `$company` element and clicks it
+
+#### Scenario: Step referencing out-of-scope loop variable is rejected
+- **WHEN** a `click` step sets `target: { ref: "$opt" }` or `within: "$opt"` outside any enclosing `each $opt` loop
+- **THEN** validation fails naming `$opt` and the step path
 
 ### Requirement: Optional and required steps
 When a step's target cannot be resolved, an `optional` step SHALL be skipped and reported; a required step SHALL fail the run with reason `missing-required` naming the step, and the process SHALL exit 3. A `wait` step with a target that never resolves within the timeout SHALL follow the same rule.
@@ -227,7 +246,7 @@ Validation SHALL reject duplicate `id` values within the same flow and SHALL rej
 - **THEN** recipe validation succeeds and the `click` step runs normally
 
 ### Requirement: Parameterized step target selectors
-Before resolving a step's `target`, the runner SHALL substitute every `{name}` placeholder in each selector candidate's `value` using the run's variable values and declared defaults. Unless the variable is declared `raw: true`, values SHALL be escaped for the candidate's selector strategy (`css`/`class` string escaping, `xpath` literal escaping, `role`/`text` exact string preservation). A missing variable value SHALL fail the run naming the variable.
+Before resolving a step's `target`, the runner SHALL substitute every `{name}` placeholder in each selector candidate's `value` using declared recipe `vars` and enclosing loop `index` variables. Unless a variable is declared `raw: true`, values SHALL be escaped for the candidate's selector strategy (`css`/`class` string escaping, `xpath` literal escaping, `role`/`text` exact string preservation). A missing variable value SHALL fail the run naming the variable.
 
 #### Scenario: Role selector with variable resolves dynamically
 - **WHEN** a `click` step has target candidate `role` with value `link|{title}` and `title` is `"Senior Staff Engineer"`
@@ -240,6 +259,10 @@ Before resolving a step's `target`, the runner SHALL substitute every `{name}` p
 #### Scenario: Raw variable is substituted verbatim into selector
 - **WHEN** a variable `expr` is declared `raw: true` with value `[data-id="7"]` and a `css` candidate is `a{expr}`
 - **THEN** the runner evaluates `a[data-id="7"]` without escaping
+
+#### Scenario: Loop index interpolated in step value
+- **WHEN** a `download` step inside `each $tab (index: ti)` sets `value: "tab-{ti}.pdf"`
+- **THEN** validation succeeds and iteration 2 saves `tab-2.pdf`
 
 ### Requirement: Wait step conditions
 A `wait` step SHALL support five modes, bounded by the step's `timeoutMs` when set else the run's navigation timeout:

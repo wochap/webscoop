@@ -6,74 +6,29 @@ Defines how a recipe says what runs and when: named flows of steps, the ordered 
 ## Requirements
 
 ### Requirement: Flows
-A recipe MAY declare `flows`, a list of flows. Each flow SHALL have:
-- a `name`, kebab-case and unique within the recipe
-- an optional `description`
-- `steps`, a non-empty list of steps as defined by the steps capability
-- an optional `trigger`
-
-A flow without `trigger` is a called flow. A flow with `trigger` `{ "appears": <target> }` is a reactive flow. A reactive flow MAY declare:
-- `maxRetries`, a positive integer, default 2
-- `recover`, a boolean, default false
-
-`maxRetries` and `recover` SHALL be rejected on a called flow.
+A recipe MAY declare named `flows`: reusable step trees (no `trigger`) invoked by `call` steps, and reactive flows (`trigger: { appears: Target }`) that fire automatically at checkpoints. Each flow SHALL have a unique kebab-case `name`, an optional `description`, and a non-empty `steps` list using the unified recursive step grammar. Reactive flows MAY declare `maxRetries` (default `2`) and `recover` (default `false`); both SHALL be rejected on reusable flows.
 
 #### Scenario: Called and reactive flows
 - **WHEN** a recipe declares a flow `reach-report` with three steps and a flow `login-wall` with trigger `appears` on the "Log in" button
-- **THEN** the recipe validates, `reach-report` is a called flow, and `login-wall` is a reactive flow with `maxRetries` 2 and `recover` false
+- **THEN** the recipe validates, `reach-report` is a reusable flow invoked via `call`, and `login-wall` is a reactive flow with `maxRetries` 2 and `recover` false
 
 #### Scenario: Duplicate flow name
 - **WHEN** two flows are named `setup`
 - **THEN** validation fails naming `setup`
 
-### Requirement: Sequence
-A recipe SHALL declare `sequence`, a non-empty ordered list of blocks. A block SHALL be one of:
-- `{ "flow": <name> }`, naming a called flow
-- `{ "extract": <table name> }`
-- `{ "paginate": <settings> }`, where the settings are those of the pagination capability plus `do`, a non-empty list of `flow` and `extract` blocks
+### Requirement: Steps
+A recipe's execution plan SHALL be a single top-level `steps` tree of composable steps (`click`, `fill`, `press`, `wait`, `await-user`, `download`, `agent`, `extract`, `each`, `if`, `paginate`, `call`). Control-flow steps (`each`, `if`, `paginate`) nest child step lists recursively.
 
-Validation SHALL reject, naming the offending block:
-- a `flow` block naming an unknown or reactive flow
-- an `extract` block naming an unknown table
-- a table extracted more than once
-- a `paginate` block inside `do`
-- more than one `paginate` block
-- a table never extracted
-- a called flow never used
+#### Scenario: Interleaved actions, control flow, and extraction
+- **WHEN** `steps` contains an `if` step whose `then` branch runs an `each` loop containing `click`, `wait`, and `extract`
+- **THEN** the runner executes the tree depth-first in declared order
 
-A flow MAY appear in more than one block.
+### Requirement: Step tree execution
+The runner SHALL open the recipe URL, check load-phase guards and reactive checkpoints, and execute `steps` in order. Reactive checkpoints SHALL run before each leaf step, `extract`, and `if` condition evaluation without firing recursively while a reactive flow is running. When `--no-flows` is set, `call` steps and reactive flows SHALL be skipped while top-level control flow and `extract` steps still run.
 
-#### Scenario: Typical sequence
-- **WHEN** the sequence is `reach-report`, `extract summary`, `open-detail`, then `paginate` (kind `next`, table `results`) with `do: [extract results]`
-- **THEN** the recipe validates
-
-#### Scenario: Table extracted twice
-- **WHEN** `summary` is extracted before and inside the paginate block
-- **THEN** validation fails naming `summary`
-
-#### Scenario: Reactive flow in the sequence
-- **WHEN** the sequence has a `flow` block naming the reactive flow `login-wall`
-- **THEN** validation fails saying `login-wall` is reactive
-
-### Requirement: Sequence execution
-The runner SHALL navigate to the recipe URL, wait for the page to settle, check guards, and then run the sequence blocks in order:
-- **`flow`**: replay the flow's steps in order.
-- **`extract`**: extract the table on the main window's current page and emit its rows at once.
-- **`paginate`**: run its `do` blocks for the current page, then advance as the pagination capability defines, and repeat until a stop rule, the limit, or the cap ends it.
-
-Blocks outside a paginate block run once. `_page` SHALL be 1 for extractions before the paginate block, the page number inside it, and the last page number after it. A recipe whose sequence holds no `extract` block SHALL succeed when every block completes, and emit no rows.
-
-#### Scenario: Extract, switch tab, extract
-- **WHEN** the sequence is `extract summary`, `flow open-detail` (a click on an SPA tab that does not change the URL), `extract details`
-- **THEN** `summary` rows come from the page before the click and `details` rows from the page after it
-
-#### Scenario: Flow inside paginate
-- **WHEN** a `flow` block clicks the Products tab inside `paginate` (kind `next`, limit 3)
-- **THEN** the flow runs three times, once before each page's extraction
-
-#### Scenario: Automation only
-- **WHEN** a recipe has no tables and its sequence is one flow that fills and submits a form
-- **THEN** the run succeeds with no rows once the flow completes
+#### Scenario: Reactive flow fires inside an each loop
+- **WHEN** a popup modal matching a reactive flow's trigger appears after clicking option 2 inside an `each` loop
+- **THEN** the reactive flow runs at the next checkpoint before extraction, dismisses the modal, and the loop continues with option 2
 
 ### Requirement: Reactive flows and checkpoints
 At each checkpoint the runner SHALL check every reactive flow's trigger in every open window of the run: the main window and the popups opened by the run. A trigger matches when its target resolves to at least one element. The checkpoints are:

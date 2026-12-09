@@ -7,15 +7,10 @@ Defines the recipe document that describes how to scrape one site: where to go, 
 ## Requirements
 
 ### Requirement: Recipe is a versioned JSON document
-A recipe SHALL be a single JSON file with a top-level `schemaVersion` integer. The current version is 2. Loading a recipe with an unknown or missing `schemaVersion` SHALL fail with an error that names the file and the version found. Loading a version 1 recipe SHALL fail with an error that names the file and says how to rewrite it:
-- move `steps` into called flows, placed in `sequence` before the extract or paginate block for first-page steps and inside the paginate block's `do` for every-page steps
-- turn `type` and `select` steps into `fill`
-- move `pagination` into a `paginate` block of `sequence`
-
-A version 2 recipe that declares `steps` or `pagination` at the top level SHALL fail validation naming the key.
+A recipe SHALL be a single JSON file with a top-level `schemaVersion` integer. The current version is 3. Loading a recipe with an unknown or missing `schemaVersion` SHALL fail with an error that names the file and the version found. Loading a version 1 or version 2 recipe SHALL fail with an error that names the file and says how to rewrite it to `schemaVersion: 3` (replacing `sequence` with top-level `steps` using `call`, `extract`, and `paginate` steps). A version 3 recipe that declares `sequence` or top-level `pagination` SHALL fail validation naming the key.
 
 #### Scenario: Valid version loads
-- **WHEN** a recipe file with `schemaVersion: 2` and otherwise valid content is loaded
+- **WHEN** a recipe file with `schemaVersion: 3` and otherwise valid content is loaded
 - **THEN** loading succeeds and the recipe is available to the caller
 
 #### Scenario: Unknown version is rejected
@@ -24,7 +19,11 @@ A version 2 recipe that declares `steps` or `pagination` at the top level SHALL 
 
 #### Scenario: Version 1 is rejected with guidance
 - **WHEN** a recipe file with `schemaVersion: 1` and a `steps` list is loaded
-- **THEN** loading fails with an error naming the file and explaining how steps and pagination map to flows and sequence
+- **THEN** loading fails with an error naming the file and explaining how to rewrite it for `schemaVersion: 3`
+
+#### Scenario: Version 2 is rejected with guidance
+- **WHEN** a recipe file with `schemaVersion: 2` and a `sequence` list is loaded
+- **THEN** loading fails with an error naming the file and explaining how `sequence` blocks map to unified `steps`
 
 ### Requirement: Recipe identity and URL template
 A recipe SHALL have a `name` (kebab-case, unique among the user's recipes) and a `url` template. The template SHALL support variables written as `{name}`. A variable's value SHALL be fully URL-encoded when it is substituted into the template: every character except `A-Z a-z 0-9 - _ . ! ~ * ' ( )` is percent-encoded. A variable declared `raw` SHALL be substituted into the template unchanged, with no encoding. In step values every variable SHALL be substituted unchanged, whether raw or not. `{+name}` SHALL NOT be a variable: like any other brace outside a `{name}` variable, it SHALL be a validation error. Every variable used in the template or in a step value SHALL be declared under `vars` with:
@@ -77,11 +76,11 @@ A template variable without a declaration SHALL be a validation error. A `secret
 - **THEN** validation fails naming `video`
 
 ### Requirement: Tables
-A recipe MAY declare `tables`: a non-empty list of tables, each with a `name` (kebab-case, unique within the recipe), an optional `item` block, and a non-empty `fields` list. A table with an `item` block yields one row per matched container on each page; a table without one yields exactly one row per page. A recipe SHALL declare either `tables` or the top level `item` and `fields`, not both. The top level form SHALL be the shorthand for a single table named `items` and SHALL validate and run exactly as before. A recipe MAY declare `tables` with a single entry. Within a table, a field `scope` of `item` SHALL require the table's `item` block, and at most one field per table MAY set `key: true`.
+A recipe MAY declare `tables`: a non-empty list of tables, each with a `name` (kebab-case, unique within the recipe), an optional row source (`list` naming a top-level list OR an inline `item` block, not both), and a non-empty `fields` list. A table with `list` or `item` yields one row per matched container each time it is extracted; a table with neither (`Per extract` mode) yields one row per `extract` call. A recipe SHALL declare either `tables` or the top-level `item`/`list` and `fields` shorthand, not both. Within a table, a field `scope` of `item` SHALL require `list` or `item`, and at most one field per table MAY set `key: true`.
 
 #### Scenario: Page table and list table
 - **WHEN** a recipe declares a table `page` with a `heading` field and no `item`, and a table `products` with an `item` block matching 24 cards and a `title` field
-- **THEN** validation succeeds, `page` yields 1 row per page, and `products` yields 24 rows
+- **THEN** validation succeeds, `page` yields 1 row per extract, and `products` yields 24 rows
 
 #### Scenario: Shorthand still validates
 - **WHEN** a recipe declares top level `item` and `fields` and no `tables`
@@ -96,8 +95,20 @@ A recipe MAY declare `tables`: a non-empty list of tables, each with a `name` (k
 - **THEN** validation fails and the error names `results`
 
 #### Scenario: Item field in a table without item
-- **WHEN** a table without an `item` block has a field with scope `item`
+- **WHEN** a table without `list` or `item` has a field with scope `item`
 - **THEN** validation fails and the error names the table and the field
+
+#### Scenario: Table referencing a named list validates
+- **WHEN** a recipe declares a top-level list `companies` and a table `companies` with `list: "companies"` and an `item`-scoped field `name`
+- **THEN** validation succeeds and extracting `companies` yields one row per matched container
+
+#### Scenario: Table with both list and item is rejected
+- **WHEN** a table declares both `list: "companies"` and an inline `item` block
+- **THEN** validation fails naming the table
+
+#### Scenario: Per-extract table inside a loop validates
+- **WHEN** a table `variants` has neither `list` nor `item` and is extracted inside an `each $color` loop
+- **THEN** validation succeeds and each `extract` call emits 1 row into `variants`
 
 ### Requirement: Item container
 A table MAY declare an `item` block with `selectors` (a ranked list of selector candidates), an optional `within` list of selector candidates naming the list parent, and an optional `exclude` list of selectors. When `within` is present, containers SHALL be resolved inside the first element that the first resolving `within` candidate matches; when `within` is absent, containers SHALL be resolved against the whole document. When `item` is present, fields with scope `item` SHALL be resolved relative to each matched container, after removing any container that also matches an `exclude` selector. When `item` is absent, every field of the table SHALL have scope `page` and the table yields exactly one row per page. The shorthand recipe's top level `item` is the `item` block of its single table.
@@ -123,7 +134,7 @@ A table MAY declare an `item` block with `selectors` (a ranked list of selector 
 - **THEN** validation fails and the error names the field
 
 ### Requirement: Fields
-Every table SHALL declare at least one field under `fields`. Each field SHALL have a `name` (unique within its table), a `type` among `text`, `number`, `url`, `image`, `date`, `html`, `markdown`, `recipe`, an optional `scope` of `item` or `page` defaulting to `item` when the table has an `item` block and to `page` otherwise, a ranked non-empty `selectors` list (optional when `type` is `recipe` and `overrideUrl` is not `"element"`), an optional `attr` naming the attribute to read instead of text content, an `optional` boolean defaulting to false, a `fallback` boolean defaulting to false, and an optional `fingerprint` object. At most one field per table MAY set `key: true` to mark it as the table's dedup key; a `recipe` field SHALL NOT set `key: true`.
+Every table SHALL declare at least one field under `fields` with unique `name`, `type` among `text`, `number`, `url`, `image`, `date`, `html`, `markdown`, `recipe`, and either a selector source (`scope` of `"item"`, `"page"`, or an enclosing loop variable name; `selectors` optional for `recipe` without `"element"` or when `self: true` on a loop-variable scope; optional `attr`, `optional`, `fallback`, `hover`, `fingerprint`) or a `value` template string referencing `vars` or loop `index` variables. At most one field per table MAY set `key: true`; a `recipe` field SHALL NOT set `key: true`.
 
 #### Scenario: Duplicate field names are rejected
 - **WHEN** two fields of one table share the name `price`
@@ -138,7 +149,7 @@ Every table SHALL declare at least one field under `fields`. Each field SHALL ha
 - **THEN** validation fails
 
 #### Scenario: Scope defaults from the table
-- **WHEN** a field in a table with an `item` block omits `scope`
+- **WHEN** a field in a table with `list` or `item` omits `scope`
 - **THEN** the field has scope `item`
 
 #### Scenario: Fallback defaults to false
@@ -155,6 +166,18 @@ Every table SHALL declare at least one field under `fields`. Each field SHALL ha
 
 #### Scenario: Recipe field cannot be a dedup key
 - **WHEN** a `type: "recipe"` field sets `key: true`
+- **THEN** validation fails naming the field
+
+#### Scenario: Cross-scope and value fields validate inside nested loops
+- **WHEN** table `jobs-out` has fields `company_idx` (`value: "{ci}"`), `company` (`scope: "company"`, `selectors: [...]`), `opt_label` (`scope: "opt"`, `self: true`), and `price` (`scope: "page"`, `selectors: [...]`), and every `extract` of `jobs-out` sits inside `each $company (index: ci)` and `each $opt`
+- **THEN** validation succeeds
+
+#### Scenario: Field referencing out-of-scope loop variable is rejected
+- **WHEN** table `jobs-out` has a field with `scope: "company"` and an `extract` step for `jobs-out` runs outside any `each $company` loop
+- **THEN** validation fails naming the table, the field, `$company`, and the `extract` step path
+
+#### Scenario: Self flag without loop variable scope is rejected
+- **WHEN** a field sets `self: true` with `scope: "page"`
 - **THEN** validation fails naming the field
 
 ### Requirement: Selector candidates
@@ -290,17 +313,7 @@ A recipe without any `frame` SHALL validate and run exactly as before.
 - **THEN** validation fails with an error naming the table
 
 ### Requirement: Flows block
-A recipe MAY declare `flows` as defined by the flows capability, with steps as defined by the steps capability. A step SHALL have:
-- `kind` among `click`, `fill`, `press`, `wait`, `await-user`, `download`
-- an optional `target` with ranked `selectors`, an optional `fingerprint`, and an optional `frame`
-- an optional `value` string
-- an optional `until` among `appears` and `disappears`
-- an optional `timeoutMs` positive integer
-- `window` among `same` and `popup`, default `same`
-- `optional` boolean, default false
-- an optional `label`
-
-Validation SHALL apply the per-kind rules of the steps capability and SHALL name the flow and the step index in each error. A `fill` or `download` value MAY reference template variables, which SHALL be declared under `vars`. A recipe with at least one `download` step SHALL NOT declare a table named `downloads`; validation SHALL fail naming the table. When `flows` is absent it SHALL default to an empty list.
+A recipe MAY declare `flows` as defined by the flows capability, with `steps` using the unified recursive step grammar of the steps capability. Validation SHALL apply per-kind rules recursively across nested step trees, naming the flow and dotted step path in each error. A `fill` or `download` value MAY reference declared `vars` or enclosing loop `index` variables. A recipe with at least one `download` step SHALL NOT declare a table named `downloads`. When `flows` is absent it SHALL default to an empty list.
 
 #### Scenario: Valid click step
 - **WHEN** a flow's step is `{ "kind": "click", "target": { "selectors": [ { "strategy": "role", "value": "button|Accept", "stability": "stable" } ] }, "optional": true }`
@@ -308,7 +321,7 @@ Validation SHALL apply the per-kind rules of the steps capability and SHALL name
 
 #### Scenario: Fill without target is rejected
 - **WHEN** a `fill` step in flow `search` has a value and no target
-- **THEN** validation fails and the error names `search` and the step index
+- **THEN** validation fails and the error names `search` and the step path
 
 #### Scenario: Undeclared variable in a fill value
 - **WHEN** a `fill` step value is `{query}` and `vars` does not declare `query`
@@ -322,26 +335,27 @@ Validation SHALL apply the per-kind rules of the steps capability and SHALL name
 - **WHEN** a recipe has a `download` step and declares a table named `downloads`
 - **THEN** validation fails naming `downloads`
 
-### Requirement: Sequence block
-A recipe SHALL declare `sequence` as defined by the flows capability. A `paginate` block's settings SHALL be:
-- `kind` among `url`, `next`, `more`, `scroll`
-- an optional `target` (selector candidates, fingerprint, and frame)
-- an optional `param` with `name`, `start`, and `step`
-- `limit` as `1`, a positive integer, or `"all"`, default 1
-- `stopRules`, a list drawn from `no-new-items`, `first-item-repeats`, `target-missing`, default empty
-- `delayMs`, default 0
-- an optional `table` naming the driving table
-- `do`
-
-`next` and `more` SHALL require `target`. `table` SHALL name a table with an `item` block that is extracted in `do`. When `table` is absent, the first such table in `do` SHALL drive.
-
-#### Scenario: Paginate block validates
-- **WHEN** a sequence holds `paginate` with kind `url`, param `n` starting at 1 step 1, limit 3, and `do: [extract items]`
+#### Scenario: Reusable flow containing control flow validates
+- **WHEN** a flow `expand-variants` contains an `if` step with nested `click` and `wait` steps
 - **THEN** validation succeeds
 
-#### Scenario: Next without target
-- **WHEN** a paginate block has kind `next` and no `target`
-- **THEN** validation fails naming the paginate block
+### Requirement: Lists block
+A recipe MAY declare a top-level `lists` array as defined by the `control-flow` capability. When `lists` is absent it SHALL default to an empty list. Saving a recipe SHALL omit `lists` when empty.
+
+#### Scenario: Lists round-trip cleanly
+- **WHEN** a recipe declares a top-level `lists` entry `sku-options` and is loaded and saved
+- **THEN** the saved JSON preserves `lists` with `sku-options`
+
+### Requirement: Steps block
+A recipe SHALL declare a top-level `steps` array using the unified step grammar of the steps capability (empty only when `captures` is declared). Every table declared in the recipe SHALL be referenced by at least one `extract` step reachable from `steps` (directly or through a `call`ed reusable flow). A recipe SHALL contain at most one `paginate` step with `mode: "url"` at top level.
+
+#### Scenario: Main step tree with nested control flow validates
+- **WHEN** a recipe declares `steps` with an `if` wrapping an `each` loop that calls `click`, `wait`, and `extract`
+- **THEN** validation succeeds
+
+#### Scenario: Unreferenced table is rejected
+- **WHEN** a recipe declares a table `specs` that no `extract` step references
+- **THEN** validation fails naming `specs`
 
 ### Requirement: Captures block
 A recipe MAY declare `captures`: a non-empty list of captures. Each capture SHALL have:

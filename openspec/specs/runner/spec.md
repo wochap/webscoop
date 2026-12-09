@@ -54,22 +54,26 @@ For the list parent, the item container, and each field, the runner SHALL try se
 - **THEN** every element with role `listitem` inside the list parent is a container
 
 ### Requirement: Tables and the primary table
-The runner SHALL extract each table where the sequence's `extract` block for it stands, against the main window's page at that point, after the guards of that page. A table without an `item` block SHALL yield one row per extraction with `_index` 0. Each table SHALL be resolved and healed independently. The driving table of pagination is defined by the pagination capability.
+The runner SHALL extract each table where an `extract` step invokes it against the main window's page at that point, after guards and checkpoints. A table SHALL source containers from a named `list`, an inline `item` block, or neither (`Per extract` mode, emitting 1 row per `extract` call with monotonic `_index` across loop iterations). Each table SHALL be resolved and healed independently, sharing settled selectors for any named `list`.
 
 #### Scenario: Two tables on one page
-- **WHEN** the sequence extracts a table `page` with a `heading` field and a table `products` with 24 containers and a `title` field, one after the other
+- **WHEN** `steps` extracts a table `page` with a `heading` field and a table `products` with 24 containers and a `title` field, one after the other
 - **THEN** the run yields 1 `page` row and 24 `products` rows, and `heading` is not present on the `products` rows
 
 #### Scenario: Primary table drives scroll pagination
-- **WHEN** a paginate block of kind `scroll` extracts tables `products` (item) and `questions` (item) and names `products` as its table
+- **WHEN** a paginate step of mode `scroll` extracts tables `products` (list-backed) and `questions` (list-backed) and names `products` as `driving`
 - **THEN** the runner counts `products` containers to detect that scrolling loaded more items
 
 #### Scenario: Second list empty on a page
-- **WHEN** `questions` matches no container on page 2 of a paginate block while `products` matches 8
+- **WHEN** `questions` matches no container on page 2 of a paginate step while `products` matches 8
 - **THEN** page 2 yields 8 `products` rows and 0 `questions` rows, and the run continues
 
+#### Scenario: Per-extract table accumulates rows across loop iterations
+- **WHEN** an `each $color` loop clicks 4 color options and calls `extract variants` on each iteration
+- **THEN** the `variants` table emits 4 rows in order with sequential `_index` values
+
 ### Requirement: Item scoped extraction
-When a table has an `item` block, the runner SHALL resolve the list parent from `item.within` when present and resolve containers inside it, else against the document; drop containers matching an `exclude` selector; and resolve each `item` scoped field relative to each remaining container. A field that resolves more than one element within a container SHALL use the first. Page scoped fields SHALL be resolved once against the document and repeated on every row of their table. When `within` is present and resolves nothing, the container SHALL count as unresolved and the run report SHALL name `within` as the missing target for that table.
+When a table has `list` or `item`, the runner SHALL resolve its optional static `within` parent, resolve item containers inside it (else against the document), drop containers matching `exclude`, and resolve `item`-scoped fields relative to each remaining container (using the first match). Named `list` resolutions and healed selectors SHALL be shared across every `each`, `if`, and `table` referencing that list in the run.
 
 #### Scenario: Mixed scopes
 - **WHEN** a table has 24 containers, an item field `title`, and a page field `category`
@@ -82,6 +86,10 @@ When a table has an `item` block, the runner SHALL resolve the list parent from 
 #### Scenario: Within missing
 - **WHEN** no `within` candidate resolves
 - **THEN** the run report marks the table's item container missing and names `within`
+
+#### Scenario: Named list healing is shared across loop and table
+- **WHEN** a named list `companies` heals its selector during `each $company in companies`
+- **THEN** subsequent references to `companies` in the same run reuse the settled selector
 
 ### Requirement: Missing fields
 A required field is missing on a row when it resolves no element for that row after the healing ladder has been exhausted for that field, or when the value read from its element converts to `null` or to an empty string once whitespace is collapsed. A missing required field SHALL mark the row's field status `missing` and the row SHALL be dropped: it SHALL NOT be emitted and SHALL NOT count toward the row count. Field resolution and healing SHALL happen on the first page where the field is needed and the resolved selector SHALL be reused on later pages. After the first page is processed, if any required field of any table was missing on every row of its table, or a table with an item block that matched containers has no row left after dropping, the run SHALL fail with exit 3 and name the table and the fields. A primary table whose item container matches nothing on the first page SHALL fail the run with exit 3; a non-primary item table that matches no container SHALL yield no rows and a warning. On later pages a required field missing on every row of its table SHALL fail the run with exit 3 after emitting the earlier pages; a later page with no row left after dropping SHALL NOT fail the run. When a required field is missing on some rows only, those rows SHALL be dropped, the run SHALL succeed, and a warning on stderr SHALL name the table, the field, the page, and the container indexes dropped. Optional fields SHALL always yield `null` when missing, including when their value is empty, and SHALL still go through the ladder once. A page scoped required field that resolves nothing or reads empty SHALL count as missing on every row of its table.
@@ -291,3 +299,17 @@ When `runRecipe` executes against a caller-supplied `existingSession`, it SHALL 
 #### Scenario: Repeated runs on a borrowed session do not accumulate listeners
 - **WHEN** `runRecipe` is called twice sequentially with the same `existingSession` on a recipe with network captures
 - **THEN** listeners from the first run are unsubscribed before the second run starts, the session remains open, and the second run processes each network request exactly once
+
+### Requirement: Cross-scope extraction and loop row accumulation
+When `extract` runs inside enclosing `each` loops, the extractor SHALL resolve fields using active loop bindings: `scope: "<loopVar>"` with `self: true` reads text or `attr` directly from `<loopVar>`; `scope: "<loopVar>"` with `selectors` resolves inside `<loopVar>`; `value` interpolates `vars` and loop `index` bindings and converts via the field `type`; `scope: "page"` resolves against the page or table `frame`.
+
+#### Scenario: Extract combines outer loop, inner loop self, index, and page fields
+- **WHEN** `extract variants` runs inside `each $color (index: ci)` where `variants` has `idx` (`type: "number"`, `value: "{ci}"`), `color` (`scope: "color"`, `self: true`), `subtitle` (`scope: "page"`), and `price` (`scope: "page"`, `type: "number"`)
+- **THEN** each emitted row contains `{ idx, color, subtitle, price }` with `idx` as a number, `color` read from `$color`, and `subtitle`/`price` read from the updated page
+
+### Requirement: Element state queries
+The browser `Session` port and its concrete adapters (Playwright browser adapter, test fake browser, and extension DOM session) SHALL provide `isEnabled(ref)` (true when not `[disabled]`, `aria-disabled="true"`, or inside a disabled fieldset) and `matches(ref, selector)` (true when the element matches the CSS selector).
+
+#### Scenario: Playwright session evaluates enabled and matches
+- **WHEN** a page contains `<button class="sku sold-out" disabled>Red</button>` and `<button class="sku">Blue</button>`
+- **THEN** `isEnabled` returns `false` for Red and `true` for Blue, and `matches(ref, ".sold-out")` returns `true` for Red and `false` for Blue
