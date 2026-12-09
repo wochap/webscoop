@@ -1,5 +1,5 @@
 import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { currentTable, defaultAttr, FIELD_TYPES, flowsBefore, type AvailableRecipe, type DraftField, type DraftItem, type FieldOptions, type FieldPatch, type FrameTarget } from '@webscoop/core/page';
+import { currentTable, defaultAttr, FIELD_TYPES, flowsBefore, tableEnclosingScope, tableMode, type AvailableRecipe, type DraftField, type DraftItem, type FieldOptions, type FieldPatch, type FrameTarget } from '@webscoop/core/page';
 import { selectorChain } from '../chain';
 import { useActions, useSnapshot } from './context';
 import { dropIndex, lineClass, rowHeader, useDragList, type DragRowState } from './drag';
@@ -80,9 +80,20 @@ export function ZeroMatchWarning({
   );
 }
 
-/** The form's values as a field patch: every option set, an empty attribute cleared. The scope follows the table, so it is not sent. */
+/** The form's values as a field patch: every option set, an empty attribute cleared. */
 export function formPatch(form: FieldOptions): FieldPatch {
-  return { name: form.name.trim(), type: form.type, attr: form.attr?.trim() || null, optional: form.optional, key: form.key, hover: form.hover ?? false };
+  const isLoopScope = form.scope !== 'item' && form.scope !== 'page';
+  return {
+    name: form.name.trim(),
+    type: form.type,
+    ...(isLoopScope ? { scope: form.scope } : {}),
+    ...(form.self ? { self: true } : {}),
+    ...(form.value !== undefined ? { value: form.value } : {}),
+    attr: form.attr?.trim() || null,
+    optional: form.optional,
+    key: form.key,
+    hover: form.hover ?? false,
+  };
 }
 
 /** Why the form's name cannot be saved, or null: empty, or taken by another field. */
@@ -92,8 +103,15 @@ export function nameProblem(name: string, taken: readonly string[]): string | nu
   return taken.includes(trimmed) ? `another field is already named ${trimmed}` : null;
 }
 
-/** Name, type, attribute, optional, hover, and dedup key of the field the selection becomes; the scope follows the table's mode. */
+/** Name, type, source (`Selector | Value / {var}`), scope (`page | item | $loopVar`), read (`Child | Self`), attr, optional, hover, and key (`J7`). */
 export function FieldOptionsForm({ value, onChange, nameError }: { value: FieldOptions; onChange: (next: FieldOptions) => void; nameError: string | null }) {
+  const { host } = useSnapshot();
+  const draft = host?.draft;
+  const active = draft ? currentTable(draft) : null;
+  const isListTable = active ? tableMode(active) === 'list' : false;
+  const loopScope = draft && active ? tableEnclosingScope(draft, active.name) : { elements: [], indices: [], inconsistent: false };
+  const isValueSource = value.value !== undefined;
+  const isLoopScope = value.scope !== 'item' && value.scope !== 'page';
   const set = (patch: Partial<FieldOptions>) => onChange({ ...value, ...patch });
   return (
     <section className="ws-col" data-ws="pick-form">
@@ -122,17 +140,138 @@ export function FieldOptionsForm({ value, onChange, nameError }: { value: FieldO
           {nameError}
         </span>
       )}
-      <div className="ws-row">
-        <span className="ws-meta">attr</span>
-        <input
-          className="ws-input ws-input-sm ws-mono-sm ws-spacer"
-          value={value.attr ?? ''}
-          placeholder="text content"
-          aria-label="Attribute to read"
-          data-ws="pick-form-attr"
-          onChange={(e) => set({ attr: e.target.value })}
-        />
+      <div className="ws-cf-row">
+        <span className="ws-meta">source</span>
+        <div className="ws-seg" role="group" aria-label="Field source">
+          <button
+            type="button"
+            className={`ws-seg-btn ${!isValueSource ? 'ws-seg-active' : ''}`}
+            data-ws="field-source-selector"
+            onClick={() => set({ value: undefined })}
+          >
+            Selector
+          </button>
+          <button
+            type="button"
+            className={`ws-seg-btn ${isValueSource ? 'ws-seg-active' : ''}`}
+            data-ws="field-source-value"
+            onClick={() => set({ value: value.value ?? (loopScope.indices[0] ? `{${loopScope.indices[0]}}` : ''), self: false })}
+          >
+            {'Value / {var}'}
+          </button>
+        </div>
       </div>
+      {isValueSource ? (
+        <div className="ws-col" style={{ gap: '4px' }}>
+          <input
+            className="ws-input ws-input-sm ws-mono-sm"
+            value={value.value ?? ''}
+            placeholder="{ci} or {var}"
+            aria-label="Field value template"
+            data-ws="pick-form-value"
+            onChange={(e) => set({ value: e.target.value })}
+          />
+          {(loopScope.indices.length > 0 || (draft?.vars.length ?? 0) > 0) && (
+            <div className="ws-row ws-wrap" style={{ gap: '4px' }}>
+              <span className="ws-meta">Insert:</span>
+              {loopScope.indices.map((idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  className="ws-pill ws-pill-idx"
+                  data-ws={`field-insert-index-${idx}`}
+                  onClick={() => set({ value: `${value.value ?? ''}{${idx}}` })}
+                >
+                  {`{${idx}}`}
+                </button>
+              ))}
+              {(draft?.vars ?? []).map((v) => (
+                <button
+                  key={v.name}
+                  type="button"
+                  className="ws-pill ws-pill-var"
+                  onClick={() => set({ value: `${value.value ?? ''}{${v.name}}` })}
+                >
+                  {`{${v.name}}`}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          {(isListTable || loopScope.elements.length > 0) && (
+            <div className="ws-cf-row">
+              <span className="ws-meta">scope</span>
+              <div className="ws-row ws-wrap" style={{ gap: '4px' }} data-ws="field-scope-pills">
+                <button
+                  type="button"
+                  className={`ws-pill ${value.scope === 'page' ? 'ws-pill-active' : 'ws-pill-muted'}`}
+                  data-ws="field-scope-page"
+                  onClick={() => set({ scope: 'page', self: false })}
+                >
+                  page
+                </button>
+                {isListTable && (
+                  <button
+                    type="button"
+                    className={`ws-pill ${value.scope === 'item' ? 'ws-pill-active' : 'ws-pill-muted'}`}
+                    data-ws="field-scope-item"
+                    onClick={() => set({ scope: 'item', self: false })}
+                  >
+                    item
+                  </button>
+                )}
+                {loopScope.elements.map((el) => (
+                  <button
+                    key={el}
+                    type="button"
+                    className={`ws-pill ${value.scope === el ? 'ws-pill-active' : 'ws-pill-var'}`}
+                    data-ws={`field-scope-${el}`}
+                    onClick={() => set({ scope: el })}
+                  >
+                    ${el}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {isLoopScope && (
+            <div className="ws-cf-row">
+              <span className="ws-meta">read</span>
+              <div className="ws-seg" role="group" aria-label="Loop field read mode">
+                <button
+                  type="button"
+                  className={`ws-seg-btn ${!value.self ? 'ws-seg-active' : ''}`}
+                  data-ws="field-read-child"
+                  onClick={() => set({ self: false })}
+                >
+                  Child selector
+                </button>
+                <button
+                  type="button"
+                  className={`ws-seg-btn ${value.self ? 'ws-seg-active' : ''}`}
+                  data-ws="field-read-self"
+                  onClick={() => set({ self: true })}
+                >
+                  Self (${value.scope})
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="ws-row">
+            <span className="ws-meta">attr</span>
+            <input
+              className="ws-input ws-input-sm ws-mono-sm ws-spacer"
+              value={value.attr ?? ''}
+              placeholder="text content"
+              aria-label="Attribute to read"
+              data-ws="pick-form-attr"
+              onChange={(e) => set({ attr: e.target.value })}
+            />
+          </div>
+        </>
+      )}
       <div className="ws-grid3">
         <span className="ws-row">
           <span className="ws-meta">optional</span>

@@ -15,6 +15,7 @@ export type Shortcut =
   | 'moveBlockDown'
   | 'switcher'
   | 'closeSwitcher'
+  | 'chooseMain'
   | 'chooseFlow1'
   | 'chooseFlow2'
   | 'chooseFlow3'
@@ -120,6 +121,7 @@ export function shortcutFor(e: KeyLike, ctx: ShortcutContext): Shortcut | null {
   if (ctx.typing) return null;
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !e.altKey && e.key.toLowerCase() === 's') return 'save';
+  if (ctx.switcher && !mod && !e.altKey && e.key === '0') return 'chooseMain';
   if (ctx.switcher && !mod && !e.altKey && /^[1-9]$/.test(e.key)) return `chooseFlow${e.key}` as Shortcut;
   if (e.key === 'Escape') {
     if (ctx.switcher) return 'closeSwitcher';

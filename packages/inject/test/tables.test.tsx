@@ -52,9 +52,9 @@ describe('table tab bar', () => {
       ['page', 'false', '1', 'rectangle'],
     ]);
     expect(p.qa('field').map((f) => f.dataset.name)).toEqual(['title', 'price']);
-    expect(p.q('table-kind')!.textContent).toBe('List · 24 rows');
+    expect(p.q('table-kind')!.textContent).toBe('From list · 24 rows');
     cleanup();
-    expect(renderPanel(baseState(twoTables(1))).q('table-kind')!.textContent).toBe('Page · 1 row');
+    expect(renderPanel(baseState(twoTables(1))).q('table-kind')!.textContent).toBe('Per extract · 1 row');
     cleanup();
     const empty = renderPanel(baseState(newDraft()));
     expect(empty.q('table-kind')!.textContent).toBe('No mode yet');

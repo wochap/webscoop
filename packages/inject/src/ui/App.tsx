@@ -19,7 +19,8 @@ import { Icon } from './icons';
 import { SelectionPanel } from './selection';
 import { PanelFooter, PanelHeader, PanelShell, ToastStack } from './shell';
 import { FlowsSection, StartDownloadNotice, switcherOrder } from './flows';
-import { SequenceSection, sequenceBlocker } from './sequence';
+import { ListsSection } from './lists';
+import { StepsSection, stepsBlocker } from './steps';
 import { TabBar, TableDescription, TableHeader } from './tables';
 import { CompactBar, PanelRail, PanelStrip } from './windows';
 import { flowsOnly } from './empty';
@@ -120,6 +121,10 @@ export function runShortcut(shortcut: Shortcut, snap: Snapshot, actions: Actions
     case 'closeSwitcher':
       actions.setUi({ switcher: false });
       return;
+    case 'chooseMain':
+      void actions.send({ kind: 'draft.selectRecordingTarget', target: 'main' });
+      actions.setUi({ switcher: false });
+      return;
     case 'chooseFlow1':
     case 'chooseFlow2':
     case 'chooseFlow3':
@@ -131,7 +136,7 @@ export function runShortcut(shortcut: Shortcut, snap: Snapshot, actions: Actions
     case 'chooseFlow9': {
       if (!host) return;
       const index = switcherOrder(host.draft)[Number(shortcut.slice(-1)) - 1];
-      if (index !== undefined) void actions.send({ kind: 'draft.selectFlow', index });
+      if (index !== undefined) void actions.send({ kind: 'draft.selectRecordingTarget', target: index });
       actions.setUi({ switcher: false });
       return;
     }
@@ -335,11 +340,11 @@ export function ScoopRoot() {
     if (ui.picking) actions.cancelPicking();
     void actions.send({ kind: 'draft.editField', index });
   };
-  const showSequence = () => {
-    if (collapsed.sequence) collapse('sequence')(false);
+  const showSteps = () => {
+    if (collapsed.steps) collapse('steps')(false);
     const body = panelRef.current?.closest('.ws-body');
-    const seq = body?.querySelector<HTMLElement>('[data-ws="section-sequence"]');
-    seq?.scrollIntoView?.({ block: 'start' });
+    const sec = body?.querySelector<HTMLElement>('[data-ws="section-steps"]');
+    sec?.scrollIntoView?.({ block: 'start' });
   };
   const pickAction =
     !ui.picking && !host.levelPick && !host.targetEdit ? (
@@ -400,8 +405,8 @@ export function ScoopRoot() {
             stepCount={stepCount}
             captureCount={draft.captures.length}
             unmatched={unmatchedCaptures(draft, network)}
-            canTest={fieldCount > 0 || stepCount > 0 || draft.captures.length > 0}
-            blocker={sequenceBlocker(draft)}
+            canTest={fieldCount > 0 || stepCount > 0 || (draft.steps?.length ?? 0) > 0 || draft.captures.length > 0}
+            blocker={stepsBlocker(draft)}
             savedName={host.saved?.name ?? null}
             testMode={ui.testMode}
             testMenuOpen={ui.testMenuOpen}
@@ -418,7 +423,7 @@ export function ScoopRoot() {
             }}
             onStop={() => void actions.send({ kind: 'run.stop' })}
             onSave={() => void actions.send({ kind: 'save.request' })}
-            onShowBlocker={showSequence}
+            onShowBlocker={showSteps}
           />
         }
       >
@@ -450,8 +455,9 @@ export function ScoopRoot() {
               onCollapse={collapse('recipe')}
             />
             <StartDownloadNotice host={host} />
+            <StepsSection draft={draft} collapsed={collapsed.steps} onCollapse={collapse('steps')} />
             {!(noTables && draft.flows.length === 0) && <FlowsSection draft={draft} collapsed={collapsed.flows} onCollapse={collapse('flows')} />}
-            <SequenceSection draft={draft} collapsed={collapsed.sequence} onCollapse={collapse('sequence')} />
+            {!noTables && <ListsSection draft={draft} collapsed={collapsed.lists} onCollapse={collapse('lists')} />}
             {noTables ? (
               <>
                 {draft.captures.length > 0 && <CapturesSection draft={draft} collapsed={collapsed.captures} onCollapse={collapse('captures')} />}

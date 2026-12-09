@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
-import { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, STEP_KINDS, popupClosedReason, templateVariables, type AgentSubmit, type Draft, type DraftFlow, type DraftStep, type LoadingSuggestion, type StepPatch, type VarValue } from '@webscoop/core/page';
+import { DEFAULT_MAX_RETRIES, DEFAULT_MAX_TURNS, STEP_KINDS, isDraftRefTarget, isDraftSelectorTarget, popupClosedReason, templateVariables, type AgentSubmit, type Draft, type DraftFlow, type DraftStep, type LoadingSuggestion, type StepPatch, type VarValue } from '@webscoop/core/page';
 import type { StepRef } from '../store';
 import { useActions, useSnapshot } from './context';
 import { Dropdown, type DropdownOption } from './dropdown';
@@ -128,6 +128,7 @@ export function KindSelect({ value, onChange }: { value: StepKind; onChange: (ki
 export function targetLabel(step: Pick<DraftStep, 'kind' | 'target'>): string | null {
   const target = step.target;
   if (!target) return step.kind === 'press' ? 'focused element' : step.kind === 'download' ? 'next download' : 'no target';
+  if (isDraftRefTarget(target)) return target.ref;
   const fp = target.fingerprint;
   if (fp?.role && fp.name) return `${fp.role} "${fp.name}"`;
   if (fp?.textSample) return `${fp.tag} "${fp.textSample.slice(0, 40)}"`;
@@ -136,7 +137,8 @@ export function targetLabel(step: Pick<DraftStep, 'kind' | 'target'>): string | 
 
 /** Short description of what a step acts on, as text: the label, else the primary selector as `strategy=value`. */
 export function targetSummary(step: Pick<DraftStep, 'kind' | 'target'>): string {
-  const primary = step.target?.selectors[0];
+  if (isDraftRefTarget(step.target)) return step.target.ref;
+  const primary = isDraftSelectorTarget(step.target) ? step.target.selectors[0] : undefined;
   return targetLabel(step) ?? (primary ? `${primary.strategy}=${primary.value}` : 'no target');
 }
 
@@ -145,8 +147,8 @@ export function flowsSummary(draft: Pick<Draft, 'flows' | 'activeFlow'>): string
   if (draft.flows.length === 0) return 'no flows';
   const active = draft.activeFlow !== null ? draft.flows[draft.activeFlow]?.name : undefined;
   const reactive = draft.flows.filter((f) => f.trigger).length;
-  const called = draft.flows.length - reactive;
-  return `${active ? `into ${active} · ` : ''}${called} called · ${reactive} reactive`;
+  const reusable = draft.flows.length - reactive;
+  return `${active ? `into ${active} · ` : ''}${reusable} reusable · ${reactive} reactive`;
 }
 
 type StepProvenance =
@@ -246,7 +248,7 @@ function StepMeta({
       </Tooltip>,
     );
   }
-  if (step.target?.frame) parts.push(<FrameBadge key="frame" frame={step.target.frame} />);
+  if (isDraftSelectorTarget(step.target) && step.target.frame) parts.push(<FrameBadge key="frame" frame={step.target.frame} />);
   if (step.timeoutMs !== undefined) {
     const formatted = formatTimeout(step.timeoutMs);
     parts.push(
@@ -546,7 +548,7 @@ function WaitSummary({ step }: { step: DraftStep }) {
     <span className="ws-row ws-ellipsis ws-spacer" data-ws="step-wait-summary">
       <span className="ws-wait-mode">{mode}</span>
       <span className="ws-faint">·</span>
-      {step.target ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : <span className="ws-meta">none yet</span>}
+      {isDraftSelectorTarget(step.target) ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : isDraftRefTarget(step.target) ? <span className="ws-pill ws-pill-var">{step.target.ref}</span> : <span className="ws-meta">none yet</span>}
     </span>
   );
 }
@@ -717,7 +719,7 @@ function StepEditor({
         <Segmented label="Window" testId="step-window" value={step.window} onChange={(window) => update({ window })} options={[{ value: 'same', label: 'same' }, { value: 'popup', label: 'popup' }]} />
         <span className="ws-meta">{step.window === 'popup' ? 'the newest popup opened by an earlier step' : 'where the flow started'}</span>
       </EditLine>
-      {step.target?.frame && (
+      {isDraftSelectorTarget(step.target) && step.target.frame && (
         <EditLine label="frame">
           <FrameBadge frame={step.target.frame} />
         </EditLine>
@@ -868,7 +870,7 @@ export function StepRow({
               <KeyCaps value={step.value ?? ''} size="sm" strike={step.disabled} />
               <Tooltip content={targetSummary(step)}>
                 <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
-                  {step.target ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : <span className="ws-step-focus-label">focused element</span>}
+                  {isDraftSelectorTarget(step.target) ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : isDraftRefTarget(step.target) ? <span className="ws-pill ws-pill-var">{step.target.ref}</span> : <span className="ws-step-focus-label">focused element</span>}
                 </span>
               </Tooltip>
             </>
@@ -876,7 +878,7 @@ export function StepRow({
         ) : (
           <Tooltip content={targetSummary(step)}>
             <span className={`ws-meta ws-ellipsis ws-spacer ws-row${step.disabled ? ' ws-step-strike' : ''}`} data-ws="step-target">
-              {targetLabel(step) ?? <SelectorChip candidate={step.target!.selectors[0]!} level="page" />}
+              {targetLabel(step) ?? (isDraftSelectorTarget(step.target) ? <SelectorChip candidate={step.target.selectors[0]!} level="page" /> : null)}
             </span>
           </Tooltip>
         )}
@@ -970,9 +972,9 @@ function TriggerEditor({ flow, index, picking }: { flow: DraftFlow; index: numbe
         <Segmented
           label="Flow kind"
           testId="flow-kind"
-          value={flow.trigger ? 'reactive' : 'called'}
-          onChange={(kind) => (kind === 'called' ? void actions.send({ kind: 'draft.updateFlow', index, patch: { trigger: null } }) : pick())}
-          options={[{ value: 'called', label: 'called' }, { value: 'reactive', label: 'reactive' }]}
+          value={flow.trigger ? 'reactive' : 'reusable'}
+          onChange={(kind) => (kind === 'reusable' ? void actions.send({ kind: 'draft.updateFlow', index, patch: { trigger: null } }) : pick())}
+          options={[{ value: 'reusable', label: 'reusable' }, { value: 'reactive', label: 'reactive' }]}
         />
       </div>
       <EditLine label="when">
@@ -1021,7 +1023,7 @@ function FlowMenu({ flow, index, onRename, onTrigger, onClose, menuRef }: { flow
     <div className="ws-menu ws-col" ref={menuRef} role="menu" data-ws="flow-menu">
       {item('Replay flow', 'flow-menu-replay', () => void actions.send({ kind: 'draft.replayFlow', index }), 'play')}
       {item('Rename', 'flow-menu-rename', onRename, 'pencil-simple')}
-      {flow.trigger ? item('Make called', 'flow-menu-called', () => void actions.send({ kind: 'draft.updateFlow', index, patch: { trigger: null } }), 'flow-arrow') : item('Make reactive…', 'flow-menu-reactive', onTrigger, 'lightning')}
+      {flow.trigger ? item('Make reusable', 'flow-menu-reusable', () => void actions.send({ kind: 'draft.updateFlow', index, patch: { trigger: null } }), 'flow-arrow') : item('Make reactive…', 'flow-menu-reactive', onTrigger, 'lightning')}
       {item('Duplicate', 'flow-menu-duplicate', () => void actions.send({ kind: 'draft.duplicateFlow', index }), 'rectangle')}
       {flow.trigger && (
         <div className="ws-col ws-menu-block" data-ws="flow-menu-retries">
@@ -1166,7 +1168,7 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
     actions.setUi({ openFlows: open ? ui.openFlows.filter((n) => n !== flow.name) : [...ui.openFlows, flow.name] });
   };
   return (
-    <div className={`ws-flow${active ? ' ws-flow-active' : ''}`} data-ws="flow" data-name={flow.name} data-kind={flow.trigger ? 'reactive' : 'called'} data-active={active || undefined}>
+    <div className={`ws-flow${active ? ' ws-flow-active' : ''}`} data-ws="flow" data-name={flow.name} data-kind={flow.trigger ? 'reactive' : 'reusable'} data-active={active || undefined}>
       <div className="ws-row ws-flow-head">
         <button type="button" className="ws-btn ws-btn-ghost ws-btn-sm" aria-label={`${open ? 'Collapse' : 'Expand'} ${flow.name}`} onClick={toggleOpen} data-ws="flow-toggle">
           <Icon name={open ? 'caret-down' : 'caret-right'} size={10} />
@@ -1190,7 +1192,7 @@ function FlowCard({ draft, flow, index }: { draft: Draft; flow: DraftFlow; index
             </span>
           </Tooltip>
         ) : (
-          <span className="ws-meta">called</span>
+          <span className="ws-meta">reusable</span>
         )}
         <span className="ws-spacer" />
         <Tooltip content={disabledCount > 0 ? `${activeCount} active · ${disabledCount} disabled` : `${flow.steps.length} steps`}>
@@ -1360,17 +1362,33 @@ function AddStepFooter({ flowIndex, stepCount }: { flowIndex: number; stepCount:
   );
 }
 
-/** The Alt+F switcher: every flow, under "called" then "reactive" labels, numbered 1 to 9, and a new flow to record into. */
+/** The Alt+F switcher: `Steps` (main tree, key `0`), then every flow under "reusable" and "reactive" labels (keys 1–9), plus a new flow. */
 export function FlowSwitcher({ draft, onClose, menuRef }: { draft: Draft; onClose: () => void; menuRef?: RefObject<HTMLDivElement | null> }) {
   const actions = useActions();
   const order = switcherOrder(draft);
+  const isMain = draft.recordingTarget === 'main';
   return (
     <div className="ws-menu ws-col ws-switcher" ref={menuRef} role="menu" data-ws="flow-switcher">
       <span className="ws-meta">Record into</span>
+      <button
+        type="button"
+        role="menuitem"
+        className="ws-menu-item"
+        onClick={() => {
+          void actions.send({ kind: 'draft.selectRecordingTarget', target: 'main' });
+          onClose();
+        }}
+        data-ws="flow-switcher-main"
+      >
+        <span className={`ws-active-dot${isMain ? ' ws-active-dot-on' : ''}`} />
+        <span className="ws-mono ws-spacer">Steps</span>
+        <span className="ws-meta">main tree</span>
+        <Kbd>0</Kbd>
+      </button>
       {order.map((index, n) => {
         const flow = draft.flows[index]!;
         const prev = n > 0 ? draft.flows[order[n - 1]!]! : null;
-        const label = prev === null || Boolean(prev.trigger) !== Boolean(flow.trigger) ? (flow.trigger ? 'reactive' : 'called') : null;
+        const label = prev === null || Boolean(prev.trigger) !== Boolean(flow.trigger) ? (flow.trigger ? 'reactive' : 'reusable') : null;
         return (
           <Fragment key={flow.name}>
             {label && (
@@ -1383,13 +1401,13 @@ export function FlowSwitcher({ draft, onClose, menuRef }: { draft: Draft; onClos
               role="menuitem"
               className="ws-menu-item"
               onClick={() => {
-                void actions.send({ kind: 'draft.selectFlow', index });
+                void actions.send({ kind: 'draft.selectRecordingTarget', target: index });
                 onClose();
               }}
               data-ws="flow-switcher-item"
               data-name={flow.name}
             >
-              <span className={`ws-active-dot${draft.activeFlow === index ? ' ws-active-dot-on' : ''}`} />
+              <span className={`ws-active-dot${!isMain && draft.activeFlow === index ? ' ws-active-dot-on' : ''}`} />
               <span className="ws-mono ws-spacer">{flow.name}</span>
               {flow.trigger && <Icon name="lightning" size={11} />}
               {n < 9 && <Kbd>{String(n + 1)}</Kbd>}
@@ -1507,8 +1525,8 @@ export function FlowsSection({ draft, collapsed, onCollapse }: { draft: Draft; c
           </div>
         )}
         {called.length > 0 && (
-          <span className="ws-group-label" data-ws="flows-called">
-            Called <span className="ws-faint">· via Sequence</span>
+          <span className="ws-group-label" data-ws="flows-reusable">
+            Reusable <span className="ws-faint">· via call step</span>
           </span>
         )}
         {called.map(({ f, i }) => (

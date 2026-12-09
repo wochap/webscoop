@@ -228,7 +228,7 @@ describe('editing the confirmed item container in the panel', () => {
     const panel = renderPanel(t.controller.state);
     expect(panel.q('rows-edit')).not.toBeNull();
     expect(panel.q('rows-remove')).toBeNull();
-    expect(panel.q('table-kind')!.textContent).toBe('List · 24 rows');
+    expect(panel.q('table-kind')!.textContent).toBe('From list · 24 rows');
   });
 
   it('opens the edit variant of the list setup and locks the field Edit buttons (05d)', async () => {

@@ -1,4 +1,4 @@
-import { frameLabel, type FrameTarget, type RecorderState } from '@webscoop/core/page';
+import { frameLabel, isDraftSelectorTarget, type FrameTarget, type RecorderState } from '@webscoop/core/page';
 import { SelectorCandidateList } from './candidates';
 import { useActions, usePending } from './context';
 import { Icon } from './icons';
@@ -15,7 +15,7 @@ function framesOf(host: RecorderState): FrameTarget[] {
   return [
     host.selected?.selection.frame,
     ...host.draft.tables.map((t) => t.frame),
-    ...host.draft.flows.flatMap((f) => [f.trigger?.frame, ...f.steps.map((s) => s.target?.frame)]),
+    ...host.draft.flows.flatMap((f) => [f.trigger?.frame, ...f.steps.map((s) => (isDraftSelectorTarget(s.target) ? s.target.frame : undefined))]),
     host.draft.pagination?.target?.frame,
   ].filter((f): f is FrameTarget => !!f);
 }

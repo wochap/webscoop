@@ -35,7 +35,7 @@ function capturesOnly(): Draft {
   return withCaptures([{ name: 'videos', match: '/playlist\\.m3u8(\\?|$)' }]);
 }
 
-const open = (draft: Draft) => ({ ...baseState(draft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: false } } });
+const open = (draft: Draft) => ({ ...baseState(draft), panel: { collapsed: { recipe: false, steps: false, flows: false, lists: true, captures: false } } });
 
 describe('Captures section', () => {
   it('starts collapsed with its hint and Pick from network when empty', () => {
@@ -49,7 +49,7 @@ describe('Captures section', () => {
 
   it('comes after the table content', () => {
     const p = renderPanel(open(withCaptures([{ name: 'videos', match: 'm3u8' }])), { showTables: true });
-    const order = ['section-recipe', 'section-sequence', 'table-content', 'section-captures'].map((ws) => p.q(ws)!);
+    const order = ['section-recipe', 'section-steps', 'table-content', 'section-captures'].map((ws) => p.q(ws)!);
     for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -88,20 +88,13 @@ describe('Captures section', () => {
 });
 
 describe('Captures only', () => {
-  it('shows the Recipe, Sequence, and Captures sections, the empty state naming the capture, and the footer counts', () => {
+  it('shows the Recipe, Steps, and Captures sections, the empty state naming the capture, and the footer counts', () => {
     const p = renderPanel(open(capturesOnly()));
     expect(p.q('section-flows')).toBeNull();
-    expect(p.q('section-sequence')).not.toBeNull();
+    expect(p.q('section-steps')).not.toBeNull();
     expect(p.q('captures-only-text')!.textContent).toContain('videos');
     expect(p.q('flows-only')!.textContent).toContain('Captures only');
     expect(p.q('footer-count')!.textContent).toBe('0 tables · 1 capture');
-    expect(p.q('sequence-open-url')).not.toBeNull();
-    expect(p.q('sequence-capture-wait')!.textContent).toBe('wait for captures');
-  });
-
-  it('ends the collapsed sequence summary with the wait', () => {
-    const p = renderPanel({ ...baseState(capturesOnly()) });
-    expect(p.q('sequence-summary')!.textContent).toContain('open URL · wait for captures');
   });
 });
 

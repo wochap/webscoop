@@ -6,10 +6,14 @@ import type { FieldScope } from '../recipe/schema';
 import {
   AGENT_SCOPES,
   AGENT_SUBMIT,
+  ATTR_CONDITION_OPS,
+  CONDITION_KINDS,
+  COUNT_CONDITION_OPS,
   FIELD_SCOPES,
   FIELD_TYPES,
   GUARD_KINDS,
   PAGINATE_KINDS,
+  PAGINATE_MODES,
   PAGINATION_KINDS,
   STABILITIES,
   STEP_KINDS,
@@ -17,6 +21,7 @@ import {
   STEP_WINDOWS,
   STOP_RULES,
   STRATEGIES,
+  STRING_CONDITION_OPS,
 } from '../recipe/constants';
 
 /** Key of a description edit target, as used in `descriptionError`. */
@@ -259,8 +264,13 @@ export const AvailableRecipeSchema = z.object({
 export const DraftFieldSchema = z.object({
   name: z.string(),
   type: z.enum(FIELD_TYPES),
-  scope: z.enum(FIELD_SCOPES),
+  /** `"item"`, `"page"`, or an enclosing loop variable name without `$` (e.g. `"opt"`). */
+  scope: z.string(),
   selectors: z.array(CandidateSchema),
+  /** Read directly from the bound loop variable element (valid only when `scope` is a loop variable). */
+  self: z.optional(z.boolean()),
+  /** Template string referencing declared `vars` or enclosing loop `index` variables (e.g. `"{ci}"`). */
+  value: z.optional(z.string()),
   attr: z.optional(z.string()),
   optional: z.boolean(),
   key: z.boolean(),
@@ -304,11 +314,62 @@ export const DraftItemSchema = z.object({
   total: z.nullable(count()),
 });
 
-const TargetSchema = z.object({
+export const DraftSelectorTargetSchema = z.object({
   selectors: z.array(CandidateSchema).check(z.minLength(1)),
   fingerprint: z.optional(ProtocolFingerprintSchema),
   frame: z.optional(FrameTargetSchema),
+  /** Enclosing loop variable with `$` prefix (e.g. `"$company"`). */
+  within: z.optional(z.string()),
 });
+const TargetSchema = DraftSelectorTargetSchema;
+
+export const DraftRefTargetSchema = z.object({
+  /** Direct loop element reference with `$` prefix (e.g. `"$opt"`). */
+  ref: z.string(),
+});
+
+export const DraftStepTargetSchema = z.union([DraftSelectorTargetSchema, DraftRefTargetSchema]);
+
+export const DraftListSchema = z.object({
+  name: z.string(),
+  selectors: z.array(CandidateSchema),
+  within: z.optional(z.array(CandidateSchema).check(z.minLength(1))),
+  withinFingerprint: z.optional(ProtocolFingerprintSchema),
+  withinCount: z.optional(z.nullable(count())),
+  exclude: z.array(CandidateSchema),
+  frame: z.optional(FrameTargetSchema),
+  fingerprint: z.optional(ProtocolFingerprintSchema),
+  count: z.nullable(count()),
+  total: z.nullable(count()),
+  error: z.optional(z.string()),
+});
+
+export type DraftCondition =
+  | { kind: 'exists'; target?: z.infer<typeof DraftSelectorTargetSchema>; list?: string; ref?: string; within?: string }
+  | { kind: 'visible'; target?: z.infer<typeof DraftSelectorTargetSchema>; ref?: string; within?: string }
+  | { kind: 'enabled'; target?: z.infer<typeof DraftSelectorTargetSchema>; ref?: string; within?: string }
+  | { kind: 'disabled'; target?: z.infer<typeof DraftSelectorTargetSchema>; ref?: string; within?: string }
+  | { kind: 'matches'; target?: z.infer<typeof DraftSelectorTargetSchema>; ref?: string; within?: string; selector: string }
+  | { kind: 'text'; target?: z.infer<typeof DraftSelectorTargetSchema>; ref?: string; within?: string; op: (typeof STRING_CONDITION_OPS)[number]; value: string }
+  | { kind: 'attr'; target?: z.infer<typeof DraftSelectorTargetSchema>; ref?: string; within?: string; name: string; op: (typeof ATTR_CONDITION_OPS)[number]; value?: string }
+  | { kind: 'count'; list?: string; target?: z.infer<typeof DraftSelectorTargetSchema>; within?: string; op: (typeof COUNT_CONDITION_OPS)[number]; value: number }
+  | { kind: 'and'; conditions: DraftCondition[] }
+  | { kind: 'or'; conditions: DraftCondition[] }
+  | { kind: 'not'; condition: DraftCondition };
+
+export const DraftConditionSchema: z.ZodMiniType<DraftCondition> = z.custom<DraftCondition>(
+  (val) => typeof val === 'object' && val !== null && typeof (val as { kind?: unknown }).kind === 'string',
+  'expected a condition object',
+);
+
+export type StepBranch = 'do' | 'then' | 'else';
+export type StepPathSegment = number | StepBranch;
+export type StepPath = StepPathSegment[];
+export type StepOwner = 'main' | number;
+
+export const StepPathSegmentSchema = z.union([index(), z.enum(['do', 'then', 'else'])]);
+export const StepPathSchema = z.array(StepPathSegmentSchema).check(z.minLength(1));
+export const StepOwnerSchema = z.union([z.literal('main'), index()]);
 
 const LimitSchema = z.union([z.int().check(z.positive()), z.literal('all')]);
 const ParamSchema = z.object({ name: z.string(), start: z.int(), step: z.int() });
@@ -328,33 +389,64 @@ export const DraftPaginationSchema = z.object({
   table: z.optional(z.string()),
 });
 
-export const DraftStepSchema = z.object({
-  kind: z.enum(STEP_KINDS),
-  target: z.optional(TargetSchema),
-  value: z.optional(z.string()),
-  until: z.optional(z.enum(STEP_UNTILS)),
-  timeoutMs: z.optional(z.int().check(z.positive())),
-  /** For `agent`: what the model is to achieve. */
-  goal: z.optional(z.string()),
-  /** For `agent`: the LLM entry name. */
-  llm: z.optional(z.string()),
-  /** For `agent`: the turn cap. */
-  maxTurns: z.optional(z.int().check(z.positive())),
-  /** For `agent`: how far the model may navigate; absent means `page`. */
-  scope: z.optional(z.enum(AGENT_SCOPES)),
-  /** For `agent`: what the step does before a submit; absent means `ask`. */
-  submit: z.optional(z.enum(AGENT_SUBMIT)),
-  window: z._default(z.enum(STEP_WINDOWS), 'same'),
-  optional: z.boolean(),
-  id: z.optional(z.string()),
-  pickOption: z.optional(z.boolean()),
-  disabled: z.optional(z.boolean()),
-  generatedBy: z.optional(z.string()),
-  label: z.optional(z.string()),
+export interface DraftStep {
+  kind: (typeof STEP_KINDS)[number];
+  target?: z.infer<typeof DraftStepTargetSchema>;
+  value?: string;
+  until?: (typeof STEP_UNTILS)[number];
+  timeoutMs?: number;
+  goal?: string;
+  llm?: string;
+  maxTurns?: number;
+  scope?: (typeof AGENT_SCOPES)[number];
+  submit?: (typeof AGENT_SUBMIT)[number];
+  window: (typeof STEP_WINDOWS)[number];
+  optional: boolean;
+  id?: string;
+  pickOption?: boolean;
+  disabled?: boolean;
+  generatedBy?: string;
+  label?: string;
+  /** For `extract`: target table name. */
+  table?: string;
+  /** For `call`: target reusable flow name. */
+  flow?: string;
+  /** For `each`: named list reference. */
+  list?: string;
+  /** For `each`: inline list item definition. */
+  item?: z.infer<typeof DraftItemSchema>;
+  /** For `each`: parent loop variable with `$` prefix (e.g. `"$company"`). */
+  within?: string;
+  /** For `each`: loop element variable identifier without `$` (e.g. `"opt"`). */
+  as?: string;
+  /** For `each`: 0-based loop index identifier (e.g. `"ci"`). */
+  index?: string;
+  /** For `each` and `paginate`: nested child steps. */
+  do?: DraftStep[];
+  /** For `if`: condition tree. */
+  condition?: DraftCondition;
+  /** For `if`: true branch steps. */
+  then?: DraftStep[];
+  /** For `if`: optional false branch steps. */
+  else?: DraftStep[];
+  /** For `paginate`: mode, param, limit, stopRules, delayMs, driving list/table. */
+  mode?: (typeof PAGINATE_MODES)[number];
+  param?: z.infer<typeof ParamSchema>;
+  limit?: number | 'all';
+  stopRules?: (typeof STOP_RULES)[number][];
+  delayMs?: number;
+  driving?: string;
   /** Matches of the target's primary selector on the current page, null until counted or without a target. */
-  count: z.nullable(count()),
-  error: z.optional(z.string()),
-});
+  count: number | null;
+  /** Scoped match readout when target has `within: "$var"`: `{ matched, total }`. */
+  scopedCount?: { matched: number; total: number } | null;
+  error?: string;
+}
+
+export const DraftStepSchema: z.ZodMiniType<DraftStep> = z.custom<DraftStep>(
+  (val) => typeof val === 'object' && val !== null && typeof (val as { kind?: unknown }).kind === 'string',
+  'expected a draft step',
+);
 
 export const DraftFlowSchema = z.object({
   name: z.string(),
@@ -407,6 +499,8 @@ export const DraftTableSchema = z.object({
   optional: z.optional(z.boolean()),
   /** The iframe the table reads from, set by its first field or item container picked inside one. */
   frame: z.optional(FrameTargetSchema),
+  /** Named top-level list reference from `draft.lists` (mutually exclusive with inline `item`). */
+  list: z.optional(z.string()),
   item: z.nullable(DraftItemSchema),
   fields: z.array(DraftFieldSchema),
   /** Why the table does not validate as a whole, such as an invalid name or no fields. */
@@ -453,6 +547,14 @@ export const DraftSchema = z.object({
   tags: z._default(z.array(z.string()), []),
   url: z.string(),
   vars: z.array(VarValueSchema),
+  /** Named reusable structural lists declared at top level. */
+  lists: z._default(z.array(DraftListSchema), []),
+  /** Unified main step tree (`schemaVersion: 3`). */
+  steps: z._default(z.array(DraftStepSchema), []),
+  /** True once the user edits `steps` directly; while false, `steps` tracks the default `call`/`extract`/`paginate` tree. */
+  stepsCustom: z._default(z.boolean(), false),
+  /** Active browse-recording target: `'main'` for the main `Steps` tree, or `'flow'` for `flows[activeFlow]`. */
+  recordingTarget: z._default(z.enum(['main', 'flow']), 'flow'),
   /** Every table, in strip order; there is always at least one. */
   tables: z.array(DraftTableSchema).check(z.minLength(1)),
   /** Index in `tables` of the table that receives picks, inference, and field edits. */
@@ -486,7 +588,7 @@ export const DraftSchema = z.object({
 });
 
 /** Panel sections that collapse. */
-export const PANEL_SECTIONS = ['recipe', 'flows', 'sequence', 'captures'] as const;
+export const PANEL_SECTIONS = ['recipe', 'steps', 'flows', 'lists', 'captures'] as const;
 export type PanelSection = (typeof PANEL_SECTIONS)[number];
 
 export const SelectedSchema = z.object({
@@ -520,7 +622,9 @@ export const SelectedSchema = z.object({
 export const FieldOptionsSchema = z.object({
   name: z.string(),
   type: z.enum(FIELD_TYPES),
-  scope: z.enum(FIELD_SCOPES),
+  scope: z.string(),
+  self: z.optional(z.boolean()),
+  value: z.optional(z.string()),
   attr: z.optional(z.string()),
   optional: z.boolean(),
   key: z.boolean(),
@@ -665,7 +769,7 @@ export const RepickContextSchema = z.object({
 
 /** The target a target edit replaces: a step's, a reactive flow's trigger, or the paginate block's. */
 export const TargetRefSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('step'), flow: index(), index: index() }),
+  z.object({ kind: z.literal('step'), flow: z.optional(index()), index: z.optional(index()), owner: z.optional(StepOwnerSchema), path: z.optional(StepPathSchema) }),
   z.object({ kind: z.literal('trigger'), flow: index() }),
   z.object({ kind: z.literal('pagination') }),
 ]);
@@ -797,13 +901,15 @@ export const RecorderStateSchema = z.object({
   /** Available stored recipes for `type: "recipe"` sub-recipe target pickers. */
   availableRecipes: z.optional(z.array(AvailableRecipeSchema)),
   /** Panel state kept for the session, across navigations; never saved in the recipe. */
-  panel: z._default(z.object({ collapsed: z.record(z.enum(PANEL_SECTIONS), z.boolean()) }), { collapsed: { recipe: false, flows: false, sequence: true, captures: true } }),
+  panel: z._default(z.object({ collapsed: z.record(z.enum(PANEL_SECTIONS), z.boolean()) }), { collapsed: { recipe: false, steps: false, flows: false, lists: true, captures: true } }),
 });
 
 const FieldPatchSchema = z.object({
   name: z.optional(z.string()),
   type: z.optional(z.enum(FIELD_TYPES)),
-  scope: z.optional(z.enum(FIELD_SCOPES)),
+  scope: z.optional(z.string()),
+  self: z.optional(z.boolean()),
+  value: z.optional(z.nullable(z.string())),
   attr: z.optional(z.nullable(z.string())),
   optional: z.optional(z.boolean()),
   key: z.optional(z.boolean()),
@@ -820,7 +926,7 @@ const FieldPatchSchema = z.object({
 
 const StepPatchSchema = z.object({
   kind: z.optional(z.enum(STEP_KINDS)),
-  target: z.optional(z.null()),
+  target: z.optional(z.nullable(DraftStepTargetSchema)),
   value: z.optional(z.nullable(z.string())),
   until: z.optional(z.nullable(z.enum(STEP_UNTILS))),
   timeoutMs: z.optional(z.nullable(z.int().check(z.positive()))),
@@ -834,6 +940,23 @@ const StepPatchSchema = z.object({
   pickOption: z.optional(z.boolean()),
   disabled: z.optional(z.boolean()),
   label: z.optional(z.nullable(z.string())),
+  /** Control-flow & data step patches. */
+  table: z.optional(z.string()),
+  flow: z.optional(z.string()),
+  list: z.optional(z.nullable(z.string())),
+  item: z.optional(z.nullable(DraftItemSchema)),
+  within: z.optional(z.nullable(z.string())),
+  as: z.optional(z.string()),
+  index: z.optional(z.nullable(z.string())),
+  condition: z.optional(DraftConditionSchema),
+  /** Toggle `else` branch presence on an `if` step: `true` initializes `[]`, `false` deletes `else`. */
+  hasElse: z.optional(z.boolean()),
+  mode: z.optional(z.enum(PAGINATE_MODES)),
+  param: z.optional(z.nullable(ParamSchema)),
+  limit: z.optional(LimitSchema),
+  stopRules: z.optional(StopRulesSchema),
+  delayMs: z.optional(z.int().check(z.nonnegative())),
+  driving: z.optional(z.nullable(z.string())),
 });
 
 /** A step recorded on the page: its kind and value; the target comes from the selection, or from the picked element when absent. */
@@ -961,6 +1084,55 @@ export const PageMessageSchema = z.discriminatedUnion('kind', [
   msg('draft.removeStep', { flow: z.optional(index()), index: index() }),
   msg('draft.moveStep', { flow: z.optional(index()), from: index(), to: index() }),
   msg('draft.replayStep', { flow: z.optional(index()), index: index() }),
+  /** Unified step-tree path-addressed mutations across main `steps` and `flows[].steps`. */
+  msg('step.insert', {
+    owner: StepOwnerSchema,
+    parentPath: z.optional(z.array(StepPathSegmentSchema)),
+    branch: z.optional(z.enum(['do', 'then', 'else'])),
+    at: z.optional(index()),
+    stepKind: z.enum(STEP_KINDS),
+  }),
+  msg('step.update', { owner: StepOwnerSchema, path: StepPathSchema, patch: StepPatchSchema }),
+  msg('step.remove', { owner: StepOwnerSchema, path: StepPathSchema }),
+  msg('step.move', {
+    owner: StepOwnerSchema,
+    from: StepPathSchema,
+    toParentPath: z.optional(z.array(StepPathSegmentSchema)),
+    toBranch: z.optional(z.enum(['do', 'then', 'else'])),
+    toIndex: index(),
+  }),
+  msg('step.toggleDisabled', { owner: StepOwnerSchema, path: StepPathSchema }),
+  msg('step.setTarget', { owner: StepOwnerSchema, path: StepPathSchema, target: z.nullable(DraftStepTargetSchema) }),
+  msg('step.countScoped', { owner: StepOwnerSchema, path: StepPathSchema, within: z.string(), selector: z.string() }),
+  /** Named reusable lists CRUD, promotion, and picker integration. */
+  msg('list.add', { name: z.optional(z.string()), selectors: z.optional(z.array(CandidateSchema)), within: z.optional(z.array(CandidateSchema)), exclude: z.optional(z.array(CandidateSchema)) }),
+  msg('list.update', {
+    index: index(),
+    patch: z.object({
+      name: z.optional(z.string()),
+      selectors: z.optional(z.array(CandidateSchema)),
+      within: z.optional(z.nullable(z.array(CandidateSchema))),
+      exclude: z.optional(z.array(CandidateSchema)),
+      frame: z.optional(z.nullable(FrameTargetSchema)),
+    }),
+  }),
+  msg('list.remove', { index: index() }),
+  msg('list.promote', {
+    source: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('each'), owner: StepOwnerSchema, path: StepPathSchema }),
+      z.object({ kind: z.literal('table'), table: index() }),
+    ]),
+    name: z.optional(z.string()),
+  }),
+  msg('list.editPicker', { index: index(), snapshot: z.optional(SnapshotSchema) }),
+  /** Table row-source mode switch: `Per extract` vs `From list` (named list or inline). */
+  msg('table.setRowSource', {
+    table: z.optional(index()),
+    mode: z.enum(['per-extract', 'named-list', 'inline-list']),
+    list: z.optional(z.string()),
+  }),
+  /** Select the active browse-recording target: `'main'` (`Steps` tree, key `0`) or flow index (`1..9`). */
+  msg('draft.selectRecordingTarget', { target: StepOwnerSchema }),
   /** Add a called flow and make it active; without a name the host picks one. */
   msg('draft.addFlow', { name: z.optional(z.string()) }),
   msg('draft.updateFlow', { index: index(), patch: FlowPatchSchema }),
@@ -1075,6 +1247,7 @@ export const HostMessageSchema = z.discriminatedUnion('kind', [
     error: z.optional(z.string()),
     evaluated: z.optional(z.string()),
     warning: z.optional(z.string()),
+    scoped: z.optional(z.object({ matched: count(), total: count() })),
   }),
   msg('test.results', { results: TestResultsSchema, state: RecorderStateSchema }),
   msg('run.progress', { progress: RunProgressSchema }),
@@ -1122,10 +1295,13 @@ export type DescriptionTarget = z.infer<typeof DescriptionTargetSchema>;
 export type DraftField = z.infer<typeof DraftFieldSchema>;
 export type AvailableRecipe = z.infer<typeof AvailableRecipeSchema>;
 export type DraftItem = z.infer<typeof DraftItemSchema>;
+export type DraftList = z.infer<typeof DraftListSchema>;
+export type DraftSelectorTarget = z.infer<typeof DraftSelectorTargetSchema>;
+export type DraftRefTarget = z.infer<typeof DraftRefTargetSchema>;
+export type DraftStepTarget = z.infer<typeof DraftStepTargetSchema>;
 export type DraftTable = z.infer<typeof DraftTableSchema>;
 export type DraftForm = (typeof DRAFT_FORMS)[number];
 export type DraftPagination = z.infer<typeof DraftPaginationSchema>;
-export type DraftStep = z.infer<typeof DraftStepSchema>;
 export type DraftFlow = z.infer<typeof DraftFlowSchema>;
 export type DraftCapture = z.infer<typeof DraftCaptureSchema>;
 export type NetworkEntry = z.infer<typeof NetworkEntrySchema>;
@@ -1188,14 +1364,14 @@ export function currentTable(draft: Pick<Draft, 'tables' | 'activeTable'>): Draf
 
 export type TableMode = 'list' | 'page' | 'none';
 
-/** A list has an item container, a page table has fields and none, else the table has no mode yet. */
-export function tableMode(table: Pick<DraftTable, 'item' | 'fields'>): TableMode {
-  if (table.item !== null) return 'list';
+/** A list has an item container or named list reference, a page table has fields and none, else the table has no mode yet. */
+export function tableMode(table: Pick<DraftTable, 'item' | 'list' | 'fields'>): TableMode {
+  if (table.item !== null || Boolean(table.list)) return 'list';
   return table.fields.length > 0 ? 'page' : 'none';
 }
 
 /** The scope of a field added to a table: `item` in a list, else `page`. */
-export function scopeForTable(table: Pick<DraftTable, 'item' | 'fields'>): 'item' | 'page' {
+export function scopeForTable(table: Pick<DraftTable, 'item' | 'list' | 'fields'>): 'item' | 'page' {
   return tableMode(table) === 'list' ? 'item' : 'page';
 }
 

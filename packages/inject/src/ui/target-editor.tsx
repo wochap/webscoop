@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Crumb, DraftStep, TargetEdit, TargetRef } from '@webscoop/core/page';
+import { isDraftRefTarget, isDraftSelectorTarget, type Crumb, type DraftStep, type EnclosingScope, type TargetEdit, type TargetRef } from '@webscoop/core/page';
 import { SelectorCandidateList } from './candidates';
 import { useActions, useSnapshot } from './context';
 import { FrameCard } from './frame';
@@ -31,6 +31,8 @@ export function TargetEditor({
   edit,
   disabled = null,
   onClear,
+  enclosingScope,
+  onBindRef,
   testId = 'step-target-edit',
 }: {
   targetRef: TargetRef;
@@ -41,24 +43,62 @@ export function TargetEditor({
   disabled?: string | null;
   /** When provided and `target` is set, renders a subtle Clear button to remove the target. */
   onClear?: () => void;
+  /** Enclosing `each` loop scope (`$var` elements + `{idx}` indices) for `I7`, `U1`, `W1`. */
+  enclosingScope?: Pick<EnclosingScope, 'elements' | 'indices'>;
+  /** Quick-bind callback for `Use $var` (`W1`). */
+  onBindRef?: (ref: string) => void;
   testId?: string;
 }) {
   const actions = useActions();
   const own = edit && sameRef(edit.ref, targetRef) ? edit : null;
   const start = (mode: 'pick' | 'type') => void actions.send({ kind: 'target.edit.start', ref: targetRef, mode });
-  const n = target?.selectors.length ?? 0;
-  const parameterized = Boolean(target?.selectors.some((c) => hasVarToken(c.value)));
+  const selTarget = isDraftSelectorTarget(target) ? target : undefined;
+  const refTarget = isDraftRefTarget(target) ? target : undefined;
+  const n = selTarget?.selectors.length ?? 0;
+  const parameterized = Boolean(selTarget?.selectors.some((c) => hasVarToken(c.value)));
+  const loopElements = enclosingScope?.elements ?? [];
+  const loopIndices = enclosingScope?.indices ?? [];
   return (
     <div className="ws-col ws-spacer" data-ws={testId}>
       <div className="ws-row ws-wrap">
         <span className="ws-row" data-ws={`${testId}-chip`}>
-          {target ? <SelectorChip candidate={target.selectors[0]!} level="page" /> : <span className="ws-target-empty">none yet</span>}
+          {refTarget ? (
+            <span className="ws-pill ws-pill-var" data-ws={`${testId}-ref-chip`}>
+              {refTarget.ref}
+            </span>
+          ) : selTarget ? (
+            <>
+              <SelectorChip candidate={selTarget.selectors[0]!} level="page" />
+              {selTarget.within && (
+                <span className="ws-pill ws-pill-muted" data-ws={`${testId}-within-chip`}>
+                  within {selTarget.within}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="ws-target-empty">none yet</span>
+          )}
           {parameterized && (
             <span className="ws-badge ws-badge-recipe" data-ws={`${testId}-var-badge`}>
               {'{var}'}
             </span>
           )}
         </span>
+        {!target && loopElements.length > 0 && onBindRef && (
+          <span className="ws-row" style={{ gap: '4px' }}>
+            {loopElements.map((el) => (
+              <button
+                key={el}
+                type="button"
+                className="ws-btn ws-btn-sm ws-btn-outline"
+                data-ws={`${testId}-use-$${el}`}
+                onClick={() => onBindRef(`$${el}`)}
+              >
+                Use ${el}
+              </button>
+            ))}
+          </span>
+        )}
         {own && own.phase !== 'typing' ? (
           <span className="ws-meta" data-ws={`${testId}-repicking`}>
             re-picking…
@@ -102,7 +142,7 @@ export function TargetEditor({
           </>
         )}
       </div>
-      {target && (
+      {selTarget && (
         <span className="ws-meta ws-row" data-ws={`${testId}-candidates`}>
           <Icon name="stack" size={11} />
           {n} candidate{n === 1 ? '' : 's'}, first used
@@ -113,7 +153,9 @@ export function TargetEditor({
           {disabled}
         </span>
       )}
-      {own?.phase === 'typing' && <TypedTarget targetRef={targetRef} initial={target ? textOf(target.selectors[0]!) : ''} testId={testId} />}
+      {own?.phase === 'typing' && (
+        <TypedTarget targetRef={targetRef} initial={selTarget ? textOf(selTarget.selectors[0]!) : ''} loopIndices={loopIndices} testId={testId} />
+      )}
     </div>
   );
 }
@@ -135,7 +177,19 @@ function typedStatus(result: LiveCountResult): { text: string; tone: 'ok' | 'war
  * evaluated preview, a warning for 0 matches or unset test values, an error
  * for invalid text or secret vars, and Use, which puts it first.
  */
-export function TypedTarget({ targetRef, initial, testId, cancel = true }: { targetRef: TargetRef; initial: string; testId: string; cancel?: boolean }) {
+export function TypedTarget({
+  targetRef,
+  initial,
+  testId,
+  cancel = true,
+  loopIndices = [],
+}: {
+  targetRef: TargetRef;
+  initial: string;
+  testId: string;
+  cancel?: boolean;
+  loopIndices?: readonly string[];
+}) {
   const actions = useActions();
   const vars = useSnapshot().host?.draft.vars ?? [];
   const [seed, setSeed] = useState(initial);
@@ -177,7 +231,7 @@ export function TypedTarget({ targetRef, initial, testId, cancel = true }: { tar
         onSubmit={apply}
         onEscape={cancel ? close : undefined}
       />
-      {isStep && vars.length > 0 && (
+      {isStep && (vars.length > 0 || loopIndices.length > 0) && (
         <div className="ws-row ws-wrap" data-ws={`${testId}-var-chips`}>
           <span className="ws-meta">Insert:</span>
           {vars.map((v) =>
@@ -201,6 +255,18 @@ export function TypedTarget({ targetRef, initial, testId, cancel = true }: { tar
               </button>
             ),
           )}
+          {loopIndices.map((idx) => (
+            <button
+              key={`idx-${idx}`}
+              type="button"
+              className="ws-var-chip ws-pill-idx"
+              onClick={() => insertVar(idx)}
+              data-ws="index-chip"
+              data-index={idx}
+            >
+              {`{${idx}}`}
+            </button>
+          ))}
         </div>
       )}
       {live.result?.evaluated && !live.result.error && (
@@ -295,9 +361,9 @@ export function TargetPickPanel({ edit, trail, onBack }: { edit: TargetEdit; tra
 /** The back link of the Pick section: open the edited step, trigger, or paginate settings again. */
 export function targetBack(edit: TargetEdit, host: { draft: { flows: { name: string }[] } }, actions: Pick<Actions, 'setUi'>): void {
   const ref = edit.ref;
-  if (ref.kind === 'step') actions.setUi({ editingStep: { flow: ref.flow, index: ref.index }, focusedStep: { flow: ref.flow, index: ref.index } });
+  if (ref.kind === 'step' && ref.flow !== undefined && ref.index !== undefined) actions.setUi({ editingStep: { flow: ref.flow, index: ref.index }, focusedStep: { flow: ref.flow, index: ref.index } });
   else if (ref.kind === 'pagination') actions.setUi({ paginateOpen: true });
-  else {
+  else if (ref.kind === 'trigger') {
     const name = host.draft.flows[ref.flow]?.name;
     if (name) actions.setUi({ openFlows: [name] });
   }

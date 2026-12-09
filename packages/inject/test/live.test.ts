@@ -260,7 +260,8 @@ describe.skipIf(!hasDisplay)('injected recorder (live browser)', () => {
     await expect.poll(() => controller.draft.flows[0]?.steps.length ?? 0).toBe(1);
     const [step] = controller.draft.flows[0]!.steps;
     expect(step!.kind).toBe('click');
-    expect(step!.target!.fingerprint!.textSample).toBe('Accept all');
+    const target = step!.target!;
+    expect('fingerprint' in target && target.fingerprint!.textSample).toBe('Accept all');
     // Panel clicks are not steps.
     await hook(page, (h) => h.click('[data-ws="flow-add-steps"]'));
     expect(await hook(page, (h) => h.state().mode)).not.toBe('browsing');

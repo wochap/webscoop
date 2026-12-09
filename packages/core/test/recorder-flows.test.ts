@@ -102,7 +102,8 @@ describe('draft reducer flows and steps', () => {
     });
     d2 = reduceDraft(d2, { type: 'updateStep', flow: 0, index: 0, patch: { kind: 'click' } });
     expect(steps(d2)[0]!.until).toBeUndefined();
-    expect(steps(d2)[0]!.target?.selectors).toEqual([accept]);
+    const t0 = steps(d2)[0]!.target;
+    expect(t0 && 'selectors' in t0 ? t0.selectors : undefined).toEqual([accept]);
     expect(steps(d2)[0]!.timeoutMs).toBe(5000);
     expect(steps(d2)[0]!.error).toBeUndefined();
 
@@ -287,8 +288,9 @@ describe('RecorderController flows', () => {
     await t.send({ kind: 'draft.addStep', step: { kind: 'click' } });
     const [step] = steps(t.controller.draft);
     expect(step).toMatchObject({ kind: 'click', window: 'same', optional: false });
-    expect(step!.target!.selectors[0]!.count).toBeGreaterThan(0);
-    expect(step!.target!.fingerprint?.tag).toBe('a');
+    const st = step!.target!;
+    expect('selectors' in st && st.selectors[0]!.count).toBeGreaterThan(0);
+    expect('fingerprint' in st && st.fingerprint?.tag).toBe('a');
     expect(t.session.dispatched.filter((m) => (m as { kind: string }).kind === 'click')).toEqual([]);
     expect(t.events.find((e) => e.name === 'recorder.stepAdded')?.payload).toMatchObject({ flow: 'setup', index: 0, kind: 'click' });
   });
@@ -348,9 +350,10 @@ describe('RecorderController flows', () => {
     await t.send({ kind: 'target.edit.apply', ref, by: 'selection' });
     expect(t.controller.state.targetEdit).toBeNull();
     const step = steps(t.controller.draft)[0]!;
-    expect(step.target!.selectors[0]).toMatchObject({ strategy: highlighted.strategy, value: highlighted.value });
+    const st = step.target!;
+    expect('selectors' in st && st.selectors[0]).toMatchObject({ strategy: highlighted.strategy, value: highlighted.value });
     expect(step.count).toBe(1);
-    expect(step.target!.fingerprint?.tag).toBe('button');
+    expect('fingerprint' in st && st.fingerprint?.tag).toBe('button');
   });
 
   it('keeps the previous target when the pick is cancelled', async () => {
@@ -378,7 +381,8 @@ describe('RecorderController flows', () => {
   it('counts typed selector text and puts the typed selector first', async () => {
     const t = await harness(searchPage(), emptyDraft({ name: 'search', url: SEARCH, vars: [] }), SEARCH);
     await t.send({ kind: 'draft.addStep', step: { kind: 'click' }, selection: selectionOf(descendantsOf(t.page).find((n) => n.tag === 'button')!) });
-    const previous = steps(t.controller.draft)[0]!.target!.selectors;
+    const prevTarget = steps(t.controller.draft)[0]!.target!;
+    const previous = 'selectors' in prevTarget ? prevTarget.selectors : [];
     const ref = { kind: 'step', flow: 0, index: 0 } as const;
     await t.send({ kind: 'target.edit.start', ref, mode: 'type' });
     expect(t.controller.state.targetEdit).toMatchObject({ phase: 'typing' });
@@ -387,7 +391,8 @@ describe('RecorderController flows', () => {
     expect(await t.send({ kind: 'target.edit.count', ref, selector: 'css=form *' })).toEqual({ kind: 'inspect.countResult', count: 2 });
     expect(await t.send({ kind: 'target.edit.count', ref, selector: 'css=[[[' })).toMatchObject({ kind: 'inspect.countResult', count: 0, error: expect.stringContaining('invalid selector') });
     await t.send({ kind: 'target.edit.apply', ref, by: 'selector', selector: 'css=form button' });
-    const selectors = steps(t.controller.draft)[0]!.target!.selectors;
+    const nextTarget = steps(t.controller.draft)[0]!.target!;
+    const selectors = 'selectors' in nextTarget ? nextTarget.selectors : [];
     expect(selectors[0]).toEqual({ strategy: 'css', value: 'form button', stability: 'medium', count: 1 });
     expect(selectors.slice(1).map((c) => c.value)).toEqual(previous.filter((c) => c.value !== 'form button').map((c) => c.value));
     expect(t.controller.state.targetEdit).toBeNull();
@@ -399,7 +404,8 @@ describe('RecorderController flows', () => {
     const ref = { kind: 'step', flow: 0, index: 0 } as const;
     await t.send({ kind: 'target.edit.start', ref, mode: 'type' });
     await t.send({ kind: 'target.edit.apply', ref, by: 'selector', selector: '.later' });
-    expect(steps(t.controller.draft)[0]!.target!.selectors[0]).toMatchObject({ value: '.later', count: 0 });
+    const lt = steps(t.controller.draft)[0]!.target!;
+    expect('selectors' in lt && lt.selectors[0]).toMatchObject({ value: '.later', count: 0 });
     expect(steps(t.controller.draft)[0]!.count).toBe(0);
   });
 
@@ -475,7 +481,7 @@ describe('RecorderController flows', () => {
     await t.send({ kind: 'draft.markPagination' });
     expect(t.controller.draft.pagination).toMatchObject({ kind: 'next', table: 'items' });
     expect(t.controller.draft.sequence.blocks).toEqual([{ paginate: { do: [{ extract: 'items' }] } }]);
-    expect(t.controller.state.panel.collapsed.sequence).toBe(false);
+    expect(t.controller.state.panel.collapsed.steps).toBe(false);
   });
 
   it('moves blocks, customizes, and resets the sequence through messages', async () => {
@@ -497,7 +503,8 @@ describe('RecorderController downloads', () => {
     await t.send({ kind: 'draft.addStep', step: { kind: 'click' }, selection: { ...selectionOf(button), candidates: [{ strategy: 'css', value: 'button', stability: 'medium', count: 1 }] } });
     t.session.startDownload('http://127.0.0.1:4777/report.csv', { name: 'report.csv', bytes: 4 });
     await expect.poll(() => steps(t.controller.draft)[0]!.kind).toBe('download');
-    expect(steps(t.controller.draft)[0]!.target!.selectors[0]!.value).toBe('button');
+    const pt = steps(t.controller.draft)[0]!.target!;
+    expect('selectors' in pt && pt.selectors[0]!.value).toBe('button');
     expect(t.events.find((e) => e.name === 'recorder.download')?.payload).toEqual({ file: '/downloads/report.csv', name: 'report.csv', url: 'http://127.0.0.1:4777/report.csv', bytes: 4 });
     expect(t.session.dispatchedOf('download.saved')).toEqual([{ kind: 'download.saved', name: 'report.csv', file: '/downloads/report.csv' }]);
   });

@@ -531,7 +531,7 @@ function SelectionBody({
             )}
           <TypedSelector
             host={host}
-            scope={editing ? scope : scopeForTable(target)}
+            scope={editing ? ((scope === 'item' ? 'item' : 'page') as 'item' | 'page') : scopeForTable(target)}
           />
           <FieldOptionsForm
             value={form}

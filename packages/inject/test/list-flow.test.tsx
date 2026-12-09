@@ -56,7 +56,7 @@ describe('list suggestion (04a)', () => {
     await t.send({ kind: 'draft.addField', patch: {} });
     await t.pick(byClass(t.page, 'product-title', 0));
     const p = renderPanel(t.controller.state);
-    expect(p.q('table-kind')!.textContent).toBe('Page · 1 row');
+    expect(p.q('table-kind')!.textContent).toBe('Per extract · 1 row');
     expect(p.q('pick-cta')).toBeNull();
     expect(p.q('pick-repeat')!.textContent).toContain('Repeats 24× —');
     expect(p.q('pick-add-hint')!.textContent).toBe('Reads the first match on the page.');

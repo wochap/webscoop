@@ -40,16 +40,21 @@ export function ModeIcon({ table }: { table: Pick<DraftTable, 'item' | 'fields'>
   );
 }
 
-/** The table header's mode line: "List · N rows", "Page · 1 row", or "No mode yet". */
-export function modeLabel(table: DraftTable): string {
+/** The table header's mode line: "From list · N rows", "Per extract · 1 row", or "No mode yet". */
+export function modeLabel(table: DraftTable, lists?: Draft['lists']): string {
   const mode: TableMode = tableMode(table);
-  if (mode === 'list') return `List · ${table.item!.count ?? '…'} rows`;
-  return mode === 'page' ? 'Page · 1 row' : 'No mode yet';
+  if (mode === 'list') {
+    const named = table.list ? lists?.find((l) => l.name === table.list) : undefined;
+    const count = table.item ? table.item.count : (named?.count ?? null);
+    return `From list · ${count ?? '…'} rows`;
+  }
+  return mode === 'page' ? 'Per extract · 1 row' : 'No mode yet';
 }
 
 /** Rows the table yields on this page, when known: its container count, or one row for a table without containers. */
-export function tableRowCount(table: DraftTable): number | null {
+export function tableRowCount(table: DraftTable, lists?: Draft['lists']): number | null {
   if (table.item) return table.item.count;
+  if (table.list) return lists?.find((l) => l.name === table.list)?.count ?? null;
   return table.fields.length > 0 ? 1 : null;
 }
 
@@ -422,9 +427,13 @@ export function TableMenu({ draft, locked }: { draft: Draft; locked: boolean }) 
   );
 }
 
-/** The active table's name, its mode (a list with its row count, a page table, or no mode yet), and its menu, with its validation error. */
+/** The active table's name, its mode (`From list` / `Per extract`), row-source switcher (`J7b`), and its menu. */
 export function TableHeader({ draft, locked }: { draft: Draft; locked: boolean }) {
+  const actions = useActions();
   const table = draft.tables[draft.activeTable]!;
+  const lists = draft.lists ?? [];
+  const isFromList = Boolean(table.list || table.item);
+
   return (
     <div className="ws-col" data-ws="table-header">
       <div className="ws-table-head">
@@ -433,7 +442,7 @@ export function TableHeader({ draft, locked }: { draft: Draft; locked: boolean }
         </span>
         <span className="ws-table-kind ws-kind-pill" data-ws="table-kind" data-kind={tableMode(table)}>
           <ModeIcon table={table} />
-          {modeLabel(table)}
+          {modeLabel(table, lists)}
         </span>
         {table.optional && (
           <Tooltip content="Allow this table to be absent or empty">
@@ -451,6 +460,70 @@ export function TableHeader({ draft, locked }: { draft: Draft; locked: boolean }
         )}
         <span className="ws-spacer" />
         <TableMenu draft={draft} locked={locked} />
+      </div>
+      <div className="ws-row ws-table-row-source" data-ws="table-row-source">
+        <span className="ws-meta">Row source</span>
+        <div className="ws-seg" role="group" aria-label="Table row source">
+          <button
+            type="button"
+            className={`ws-seg-btn ${isFromList ? 'ws-seg-active' : ''}`}
+            disabled={locked}
+            data-ws="table-source-list"
+            onClick={() =>
+              void actions.send({
+                kind: 'table.setRowSource',
+                table: draft.activeTable,
+                mode: lists.length > 0 ? 'named-list' : 'inline-list',
+                ...(lists[0] ? { list: lists[0].name } : {}),
+              })
+            }
+          >
+            From list
+          </button>
+          <button
+            type="button"
+            className={`ws-seg-btn ${!isFromList ? 'ws-seg-active' : ''}`}
+            disabled={locked}
+            data-ws="table-source-extract"
+            onClick={() => void actions.send({ kind: 'table.setRowSource', table: draft.activeTable, mode: 'per-extract' })}
+          >
+            Per extract
+          </button>
+        </div>
+        {isFromList && lists.length > 0 && (
+          <select
+            className="ws-input ws-cf-mini"
+            value={table.list ?? '__inline__'}
+            disabled={locked}
+            data-ws="table-list-select"
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === '__inline__') {
+                void actions.send({ kind: 'table.setRowSource', table: draft.activeTable, mode: 'inline-list' });
+              } else {
+                void actions.send({ kind: 'table.setRowSource', table: draft.activeTable, mode: 'named-list', list: val });
+              }
+            }}
+          >
+            <option value="__inline__">Inline list</option>
+            {lists.map((l) => (
+              <option key={l.name} value={l.name}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {table.item && !table.list && (
+          <button
+            type="button"
+            className="ws-btn ws-btn-sm ws-btn-quiet"
+            disabled={locked}
+            data-ws="table-promote-list"
+            onClick={() => void actions.send({ kind: 'list.promote', source: { kind: 'table', table: draft.activeTable } })}
+          >
+            Promote
+          </button>
+        )}
       </div>
       {table.error && table.fields.length > 0 && (
         <span className="ws-error" data-ws="table-error">

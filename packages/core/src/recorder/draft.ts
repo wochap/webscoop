@@ -1,6 +1,6 @@
 import { parseNumber } from '../convert';
 import { inlineVariable, renameVariable, templateProblem, templateVariables, VARIABLE_NAME } from '../template';
-import type { ActionStep, FieldScope, FieldType, Recipe, RecipeInput, SelectorCandidate, Step, StepKind } from '../recipe/schema';
+import type { FieldScope, FieldType, Recipe, RecipeInput, SelectorCandidate, Step, StepKind } from '../recipe/schema';
 import { defaultSteps, paginateOf } from '../recipe/sequence';
 import { SHORTHAND_TABLE, tablesOf } from '../recipe/tables';
 import { validateRecipe } from '../recipe/validate';
@@ -14,8 +14,11 @@ import type {
   DraftFlow,
   DraftInnerBlock,
   DraftItem,
+  DraftList,
   DraftPagination,
+  DraftSelectorTarget,
   DraftStep,
+  DraftStepTarget,
   DraftTable,
   FieldPatch,
   FlowPatch,
@@ -23,10 +26,46 @@ import type {
   PaginationPatch,
   ProtocolCandidate,
   SequenceError,
+  StepBranch,
+  StepOwner,
   StepPatch,
+  StepPath,
+  StepPathSegment,
   VarValue,
 } from './protocol';
 import { currentTable, tableMode } from './protocol';
+import {
+  defaultStepForKind,
+  draftListToRecipeList,
+  draftStepToRecipeStep,
+  enclosingScopeAt,
+  insertStepAt,
+  isDraftRefTarget,
+  isDraftSelectorTarget,
+  listUsageCount,
+  mapSteps,
+  moveStepAt,
+  parseStepErrorPath,
+  recipeListToDraftList,
+  recipeStepToDraftStep,
+  removeStepAt,
+  rewriteListRefsInSteps,
+  stepAtPath,
+  stepScopeErrors,
+  tableEnclosingScope,
+  updateStepAt,
+} from './step-tree';
+
+export {
+  defaultStepForKind,
+  enclosingScopeAt,
+  isDraftRefTarget,
+  isDraftSelectorTarget,
+  listUsageCount,
+  stepAtPath,
+  stepScopeErrors,
+  tableEnclosingScope,
+};
 
 /** Strip host-only data (match counts) from a candidate. */
 export function bare(candidate: ProtocolCandidate): SelectorCandidate {
@@ -85,17 +124,30 @@ export function fieldDefaults(el: PickedElement, taken: readonly string[]): Fiel
   return { name, type: 'text' };
 }
 
-/** Variables the draft uses: those of the URL template, then those of `fill` step values, in order of first use. */
-export function draftVariables(draft: { url: string; flows: readonly Pick<DraftFlow, 'steps'>[] }): string[] {
+/** Variables the draft uses: those of the URL template, then those of step values/goals across `steps` and `flows`. */
+export function draftVariables(draft: { url: string; steps?: readonly DraftStep[]; flows: readonly Pick<DraftFlow, 'steps'>[] }): string[] {
   const names = templateVariables(draft.url);
-  for (const flow of draft.flows) {
-    for (const step of flow.steps) {
+  const walk = (steps: readonly DraftStep[], indices: readonly string[]) => {
+    for (const step of steps) {
       for (const text of step.kind === 'fill' ? [step.value] : step.kind === 'agent' ? [step.goal, step.value] : []) {
         if (!text) continue;
-        for (const name of templateVariables(text)) if (!names.includes(name)) names.push(name);
+        for (const name of templateVariables(text)) {
+          if (!indices.includes(name) && !names.includes(name)) names.push(name);
+        }
+      }
+      if (step.kind === 'each' && step.do) {
+        const nextIndices = step.index ? [...indices, step.index] : indices;
+        walk(step.do, nextIndices);
+      } else if (step.kind === 'if') {
+        if (step.then) walk(step.then, indices);
+        if (step.else) walk(step.else, indices);
+      } else if (step.kind === 'paginate' && step.do) {
+        walk(step.do, indices);
       }
     }
-  }
+  };
+  if (draft.steps) walk(draft.steps, []);
+  for (const flow of draft.flows) walk(flow.steps, []);
   return names;
 }
 
@@ -119,6 +171,10 @@ export function emptyDraft(opts: { name: string; url: string; vars: VarValue[] }
     tags: [],
     url: opts.url,
     vars: opts.vars,
+    lists: [],
+    steps: [],
+    stepsCustom: false,
+    recordingTarget: 'flow',
     tables: [{ name: SHORTHAND_TABLE, item: null, fields: [], defaultName: true }],
     activeTable: 0,
     form: 'shorthand',
@@ -303,9 +359,11 @@ function recipeField(f: DraftField) {
   return {
     name: f.name,
     type: f.type,
-    scope: (f.scope === 'item' || f.scope === 'page' ? f.scope : 'page') as 'item' | 'page',
-    ...(f.selectors.length > 0 ? { selectors: f.selectors.map(bare) } : {}),
-    ...(f.attr ? { attr: f.attr } : {}),
+    scope: f.scope,
+    ...(f.self ? { self: true } : {}),
+    ...(f.value !== undefined ? { value: f.value } : {}),
+    ...(f.selectors.length > 0 && !f.self && f.value === undefined ? { selectors: f.selectors.map(bare) } : {}),
+    ...(f.attr && f.value === undefined ? { attr: f.attr } : {}),
     optional: f.optional,
     ...(f.fallback ? { fallback: true } : {}),
     ...(f.hover ? { hover: true } : {}),
@@ -319,10 +377,38 @@ function recipeField(f: DraftField) {
   };
 }
 
+/** Build the default `DraftStep[]` from reusable flows, tables, and pagination when `stepsCustom` is false. */
+export function defaultDraftSteps(draft: Pick<Draft, 'tables' | 'flows' | 'pagination' | 'sequence'> & { captures?: readonly unknown[] }): DraftStep[] {
+  const p = draft.pagination;
+  return draftSequence(draft).map((b): DraftStep => {
+    if ('flow' in b) return { kind: 'call', flow: b.flow, window: 'same', optional: false, count: null };
+    if ('extract' in b) return { kind: 'extract', table: b.extract, window: 'same', optional: false, count: null };
+    return {
+      kind: 'paginate',
+      mode: p?.kind ?? 'next',
+      ...(p?.target ? { target: p.target } : {}),
+      ...(p?.param ? { param: p.param } : {}),
+      limit: p?.limit ?? 1,
+      stopRules: p?.stopRules ?? [],
+      delayMs: p?.delayMs ?? 0,
+      ...(p?.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
+      ...(p?.table ? { driving: p.table } : {}),
+      do: b.paginate.do.map((inner): DraftStep =>
+        'flow' in inner
+          ? { kind: 'call', flow: inner.flow, window: 'same', optional: false, count: null }
+          : { kind: 'extract', table: inner.extract, window: 'same', optional: false, count: null },
+      ),
+      window: 'same',
+      optional: false,
+      count: null,
+    };
+  });
+}
+
 /** Build the recipe document the draft describes, before validation. */
 export function draftToRecipe(draft: Draft): RecipeInput {
   const declared = draftVariables(draft);
-  const shorthand = isShorthand(draft);
+  const shorthand = isShorthand(draft) && !(draft.tables[0]?.list);
   const first = draft.tables[0]!;
   const none = flowsOnly(draft);
   const recipe: RecipeInput = {
@@ -342,6 +428,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
         ...(v.secret ? {} : v.origin ? (v.savedDefault !== undefined ? { default: v.savedDefault } : {}) : v.value !== '' ? { default: v.value } : {}),
         ...(v.description ? { description: v.description } : {}),
       })),
+    ...(draft.lists && draft.lists.length > 0 ? { lists: draft.lists.map(draftListToRecipeList) } : {}),
     ...(none
       ? {}
       : shorthand
@@ -352,7 +439,7 @@ export function draftToRecipe(draft: Draft): RecipeInput {
             ...(t.description ? { description: t.description } : {}),
             ...(t.optional ? { optional: true } : {}),
             ...(t.frame ? { frame: recipeFrame(t.frame) } : {}),
-            ...(t.item ? { item: recipeItem(t.item) } : {}),
+            ...(t.list ? { list: t.list } : t.item ? { item: recipeItem(t.item) } : {}),
             fields: t.fields.map(recipeField),
           })),
         }),
@@ -365,45 +452,31 @@ export function draftToRecipe(draft: Draft): RecipeInput {
       ...(f.trigger ? { trigger: { appears: recipeTarget(f.trigger) } } : {}),
       ...(f.trigger && f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
       ...(f.trigger && f.recover !== undefined ? { recover: f.recover } : {}),
-      steps: f.steps.map((s) => ({
-        kind: s.kind,
-        ...(s.target ? { target: recipeTarget(s.target) } : {}),
-        ...(s.value !== undefined ? { value: s.value } : {}),
-        ...(s.until ? { until: s.until } : {}),
-        ...(s.timeoutMs !== undefined ? { timeoutMs: s.timeoutMs } : {}),
-        ...(s.goal !== undefined ? { goal: s.goal } : {}),
-        ...(s.llm ? { llm: s.llm } : {}),
-        ...(s.maxTurns !== undefined ? { maxTurns: s.maxTurns } : {}),
-        ...(s.kind === 'agent' && s.scope === 'site' ? { scope: s.scope } : {}),
-        ...(s.kind === 'agent' && s.submit && s.submit !== 'ask' ? { submit: s.submit } : {}),
-        ...(s.window === 'popup' ? { window: s.window } : {}),
-        ...(s.optional ? { optional: true } : {}),
-        ...(s.id ? { id: s.id } : {}),
-        ...(s.kind === 'fill' && s.pickOption ? { pickOption: true } : {}),
-        ...(s.disabled ? { disabled: true } : {}),
-        ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
-        ...(s.label ? { label: s.label } : {}),
-      }) as Step),
+      steps: f.steps.map(draftStepToRecipeStep),
     }));
   }
   if (!none && shorthand && first.item) recipe.item = recipeItem(first.item);
   if (!none && shorthand && first.frame) recipe.frame = recipeFrame(first.frame);
-  const p = draft.pagination;
-  recipe.steps = draftSequence(draft).map((b): Step => {
-    if (!('paginate' in b)) return draftInnerBlockToStep(b);
-    return {
-      kind: 'paginate',
-      mode: p?.kind ?? 'next',
-      ...(p?.target ? { target: recipeTarget(p.target) } : {}),
-      ...(p?.param ? { param: p.param } : {}),
-      limit: p?.limit ?? 1,
-      stopRules: p?.stopRules ?? [],
-      delayMs: p?.delayMs ?? 0,
-      ...(p?.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
-      ...(p?.table ? { driving: p.table } : {}),
-      do: b.paginate.do.map(draftInnerBlockToStep),
-    };
-  });
+  if (draft.stepsCustom) {
+    recipe.steps = (draft.steps ?? []).map(draftStepToRecipeStep);
+  } else {
+    const p = draft.pagination;
+    recipe.steps = draftSequence(draft).map((b): Step => {
+      if (!('paginate' in b)) return draftInnerBlockToStep(b);
+      return {
+        kind: 'paginate',
+        mode: p?.kind ?? 'next',
+        ...(p?.target ? { target: recipeTarget(p.target) } : {}),
+        ...(p?.param ? { param: p.param } : {}),
+        limit: p?.limit ?? 1,
+        stopRules: p?.stopRules ?? [],
+        delayMs: p?.delayMs ?? 0,
+        ...(p?.timeoutMs !== undefined ? { timeoutMs: p.timeoutMs } : {}),
+        ...(p?.table ? { driving: p.table } : {}),
+        do: b.paginate.do.map(draftInnerBlockToStep),
+      };
+    });
+  }
   if (draft.captures.length > 0) {
     recipe.captures = draft.captures.map((c) => ({
       name: c.name,
@@ -442,12 +515,14 @@ export function sequenceErrorPath(path: string): BlockPath | null | undefined {
   return path === '$.steps' ? null : undefined;
 }
 
-/** Recompute per-field, per-table, per-flow, per-step, sequence, name, and global validation errors. */
+/** Recompute per-field, per-table, per-list, per-flow, per-step, sequence, name, and global validation errors. */
 export function validateDraft(draft: Draft): Draft {
   const result = validateRecipe(draftToRecipe(draft));
   const fieldErrors = new Map<string, string>();
   const tableErrors = new Map<number, string>();
-  const stepErrors = new Map<string, string>();
+  const listErrors = new Map<number, string>();
+  const mainStepErrors = new Map<string, string>();
+  const flowStepErrors = new Map<string, string>();
   const flowErrors = new Map<number, string>();
   const captureErrors = new Map<number, string>();
   const sequenceErrors: SequenceError[] = [];
@@ -455,21 +530,28 @@ export function validateDraft(draft: Draft): Draft {
   const errors: Draft['errors'] = [];
   for (const error of result.errors) {
     const target = errorTarget(error.path);
-    const step = /^\$\.flows\[(\d+)\]\.steps\[(\d+)\]/.exec(error.path);
+    const listMatch = /^\$\.lists\[(\d+)\]/.exec(error.path);
+    const stepTarget = parseStepErrorPath(error.path);
     const flow = /^\$\.flows\[(\d+)\]/.exec(error.path);
-    const block = sequenceErrorPath(error.path);
+    const block = !draft.stepsCustom ? sequenceErrorPath(error.path) : undefined;
     const capture = /^\$\.captures\[(\d+)\]/.exec(error.path);
     if (capture) {
       const index = Number(capture[1]);
       if (!captureErrors.has(index)) captureErrors.set(index, error.message);
+    } else if (listMatch) {
+      const index = Number(listMatch[1]);
+      if (!listErrors.has(index)) listErrors.set(index, error.message);
     } else if (target?.index !== undefined) {
       const key = `${target.table}:${target.index}`;
       if (!fieldErrors.has(key)) fieldErrors.set(key, error.message);
     } else if (target) {
       if (!tableErrors.has(target.table)) tableErrors.set(target.table, error.message);
-    } else if (step) {
-      const key = `${step[1]}:${step[2]}`;
-      if (!stepErrors.has(key)) stepErrors.set(key, error.message);
+    } else if (stepTarget && stepTarget.owner !== 'main') {
+      const key = `${stepTarget.owner}:${stepTarget.path.join('.')}`;
+      if (!flowStepErrors.has(key)) flowStepErrors.set(key, error.message);
+    } else if (stepTarget && stepTarget.owner === 'main' && draft.stepsCustom) {
+      const key = stepTarget.path.join('.');
+      if (!mainStepErrors.has(key)) mainStepErrors.set(key, error.message);
     } else if (flow) {
       const index = Number(flow[1]);
       if (!flowErrors.has(index)) flowErrors.set(index, error.message);
@@ -488,15 +570,30 @@ export function validateDraft(draft: Draft): Draft {
     const error = tableErrors.get(t);
     return { ...restTable, fields, ...(error ? { error } : {}) };
   });
+  const lists = (draft.lists ?? []).map((list, i) => {
+    const { error: _old, ...restList } = list;
+    const error = listErrors.get(i);
+    return error ? { ...restList, error } : restList;
+  });
+  const baseSteps = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+  const mainScopeErrors = stepScopeErrors(baseSteps);
+  const steps = mapSteps(baseSteps, (s, path) => {
+    const { error: _old, ...rest } = s;
+    const key = path.join('.');
+    const error = mainScopeErrors.get(key) ?? mainStepErrors.get(key);
+    return error ? { ...rest, error } : rest;
+  });
   const flows = draft.flows.map((f, fi) => {
     const { error: _old, ...restFlow } = f;
-    const steps = f.steps.map((s, i) => {
+    const fScopeErrors = stepScopeErrors(f.steps);
+    const fSteps = mapSteps(f.steps, (s, path) => {
       const { error: _old, ...rest } = s;
-      const error = stepErrors.get(`${fi}:${i}`);
+      const key = path.join('.');
+      const error = fScopeErrors.get(key) ?? flowStepErrors.get(`${fi}:${key}`);
       return error ? { ...rest, error } : rest;
     });
     const error = flowErrors.get(fi);
-    return { ...restFlow, steps, ...(error ? { error } : {}) };
+    return { ...restFlow, steps: fSteps, ...(error ? { error } : {}) };
   });
   const captures = (draft.captures ?? []).map((c, i) => {
     const { error: _old, ...restCapture } = c;
@@ -505,7 +602,7 @@ export function validateDraft(draft: Draft): Draft {
   });
   const { nameError: _oldName, ...rest } = draft;
   const sequence = draft.sequence.custom ? draft.sequence : { custom: false, blocks: defaultDraftSequence(draft) };
-  return { ...rest, ...(nameError ? { nameError } : {}), tables, flows, sequence, sequenceErrors, captures, errors };
+  return { ...rest, ...(nameError ? { nameError } : {}), lists, steps, tables, flows, sequence, sequenceErrors, captures, errors };
 }
 
 /** A draft for editing an existing recipe; counts are unknown until the page is counted. */
@@ -514,36 +611,17 @@ export function draftFromRecipe(
   values: Readonly<Record<string, string>> = {},
   origins: Readonly<Record<string, 'config' | 'cli'>> = {},
 ): Draft {
+  const lists: DraftList[] = (recipe.lists ?? []).map(recipeListToDraftList);
   const flows: DraftFlow[] = recipe.flows.map((f) => ({
     name: f.name,
     ...(f.description ? { description: f.description } : {}),
     ...(f.trigger ? { trigger: draftTarget(f.trigger.appears) } : {}),
     ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
     ...(f.recover !== undefined ? { recover: f.recover } : {}),
-    steps: f.steps
-      .filter((s): s is ActionStep => !['extract', 'each', 'if', 'paginate', 'call'].includes(s.kind))
-      .map((s) => ({
-        kind: s.kind,
-        ...(s.target && 'selectors' in s.target ? { target: draftTarget(s.target) } : {}),
-        ...(s.value !== undefined ? { value: s.value } : {}),
-        ...(s.until ? { until: s.until } : {}),
-        ...(s.timeoutMs !== undefined ? { timeoutMs: s.timeoutMs } : {}),
-        ...(s.goal !== undefined ? { goal: s.goal } : {}),
-        ...(s.llm ? { llm: s.llm } : {}),
-        ...(s.maxTurns !== undefined ? { maxTurns: s.maxTurns } : {}),
-        ...(s.scope === 'site' ? { scope: s.scope } : {}),
-        ...(s.submit && s.submit !== 'ask' ? { submit: s.submit } : {}),
-        window: s.window,
-        optional: s.optional,
-        ...(s.id ? { id: s.id } : {}),
-        ...(s.pickOption ? { pickOption: true } : {}),
-        disabled: s.disabled,
-        ...(s.generatedBy ? { generatedBy: s.generatedBy } : {}),
-        ...(s.label ? { label: s.label } : {}),
-        count: null,
-      })),
+    steps: f.steps.map(recipeStepToDraftStep),
   }));
-  const vars = draftVariables({ url: recipe.url, flows }).map((name) => {
+  const steps: DraftStep[] = recipe.steps.map(recipeStepToDraftStep);
+  const vars = draftVariables({ url: recipe.url, steps, flows }).map((name) => {
     const declared = recipe.vars.find((v) => v.name === name);
     return {
       name,
@@ -560,6 +638,7 @@ export function draftFromRecipe(
     ...(table.description ? { description: table.description } : {}),
     ...(table.optional ? { optional: true } : {}),
     ...(table.frame ? { frame: draftFrame(table.frame) } : {}),
+    ...(table.list ? { list: table.list } : {}),
     item: table.item
       ? {
           selectors: table.item.selectors.map(bare),
@@ -575,8 +654,10 @@ export function draftFromRecipe(
       (f): DraftField => ({
         name: f.name,
         type: f.type,
-        scope: (f.scope === 'item' || f.scope === 'page' ? f.scope : 'page') as 'item' | 'page',
+        scope: f.scope,
         selectors: (f.selectors ?? []).map(bare),
+        ...(f.self ? { self: true } : {}),
+        ...(f.value !== undefined ? { value: f.value } : {}),
         ...(f.attr ? { attr: f.attr } : {}),
         optional: f.optional,
         key: f.key ?? false,
@@ -617,19 +698,25 @@ export function draftFromRecipe(
   if (tables.length === 0) tables.push({ name: SHORTHAND_TABLE, item: null, fields: [], defaultName: true });
   const blocks: DraftBlock[] = recipe.steps.map(stepToDraftBlock).filter((b): b is DraftBlock => b !== null);
   const shape = (list: readonly DraftBlock[]) => JSON.stringify(list);
+  const hasRichSteps = recipe.steps.some((s) => s.kind !== 'call' && s.kind !== 'extract' && !(s.kind === 'paginate' && s.do.every((d) => d.kind === 'call' || d.kind === 'extract')));
+  const customSeq = shape(blocks) !== shape(defaultDraftSequence({ tables, flows, pagination, captures }));
   return validateDraft({
     name: recipe.name,
     ...(recipe.description ? { description: recipe.description } : {}),
     tags: recipe.tags ? [...recipe.tags] : [],
     url: recipe.url,
     vars,
+    lists,
+    steps,
+    stepsCustom: hasRichSteps || customSeq,
+    recordingTarget: flows.length > 0 ? 'flow' : 'main',
     tables,
     activeTable: 0,
     form: recipe.tables ? 'tables' : 'shorthand',
     flows,
     activeFlow: flows.length > 0 ? 0 : null,
     pagination,
-    sequence: { custom: shape(blocks) !== shape(defaultDraftSequence({ tables, flows, pagination, captures })), blocks },
+    sequence: { custom: customSeq, blocks },
     sequenceErrors: [],
     captures,
     guards: recipe.guards,
@@ -658,16 +745,37 @@ export function varNameError(draft: Pick<Draft, 'vars'>, name: string, except?: 
   return null;
 }
 
-/** The draft's flows with `rewrite` applied to every `fill` and `download` step value. */
+/** The draft's flows with `rewrite` applied to every `fill`, `download`, and `agent` step value/goal recursively. */
+function rewriteStepTree(steps: readonly DraftStep[], rewrite: (value: string) => string): DraftStep[] {
+  return mapSteps(steps, (s) => {
+    const value = (s.kind === 'fill' || s.kind === 'download' || s.kind === 'agent') && s.value ? { value: rewrite(s.value) } : {};
+    const goal = s.kind === 'agent' && s.goal ? { goal: rewrite(s.goal) } : {};
+    return { ...s, ...value, ...goal };
+  });
+}
+
 function rewriteSteps(flows: readonly DraftFlow[], rewrite: (value: string) => string): DraftFlow[] {
-  return flows.map((f) => ({
-    ...f,
-    steps: f.steps.map((s) => {
-      const value = (s.kind === 'fill' || s.kind === 'download' || s.kind === 'agent') && s.value ? { value: rewrite(s.value) } : {};
-      const goal = s.kind === 'agent' && s.goal ? { goal: rewrite(s.goal) } : {};
-      return { ...s, ...value, ...goal };
-    }),
-  }));
+  return flows.map((f) => ({ ...f, steps: rewriteStepTree(f.steps, rewrite) }));
+}
+
+const LIST_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Why a named list name cannot be used, or null: must be kebab-case and unique among lists. */
+export function listNameError(draft: Pick<Draft, 'lists'>, name: string, except?: number): string | null {
+  if (!LIST_NAME.test(name)) return 'list names must be kebab-case';
+  if ((draft.lists ?? []).some((l, i) => i !== except && l.name === name)) return `a list named "${name}" already exists`;
+  return null;
+}
+
+/** Generate a unique kebab-case name for a new or promoted list. */
+export function defaultListName(draft: Pick<Draft, 'lists'>, base = 'list'): string {
+  const clean = base
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'list';
+  const taken = (draft.lists ?? []).map((l) => l.name);
+  if (!taken.includes(clean)) return clean;
+  for (let n = 2; ; n++) if (!taken.includes(`${clean}-${n}`)) return `${clean}-${n}`;
 }
 
 const FLOW_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -711,6 +819,8 @@ export interface NewField {
   type: FieldType;
   scope: FieldScope;
   selectors: ProtocolCandidate[];
+  self?: boolean;
+  value?: string;
   attr?: string;
   optional?: boolean;
   key?: boolean;
@@ -745,7 +855,7 @@ export interface NewDraftStep {
   count?: number | null;
 }
 
-type DraftTarget = NonNullable<DraftStep['target']>;
+type DraftTarget = DraftSelectorTarget;
 
 /** Field and item actions act on the active table; count actions may name another. */
 export type DraftAction =
@@ -841,6 +951,36 @@ export type DraftAction =
   | { type: 'addCapture'; capture: Pick<DraftCapture, 'name' | 'match'> & Partial<Pick<DraftCapture, 'count' | 'optional' | 'description'>> }
   | { type: 'updateCapture'; index: number; patch: Partial<Pick<DraftCapture, 'name' | 'match' | 'count' | 'optional' | 'description'>> }
   | { type: 'removeCapture'; index: number }
+  /** Unified step-tree path-addressed actions across main `steps` and `flows[].steps`. */
+  | { type: 'insertStepAt'; owner: StepOwner; parentPath?: StepPathSegment[]; branch?: StepBranch; at?: number; step: DraftStep }
+  | { type: 'updateStepAt'; owner: StepOwner; path: StepPath; patch: StepPatch }
+  | { type: 'removeStepAt'; owner: StepOwner; path: StepPath }
+  | { type: 'moveStepAt'; owner: StepOwner; from: StepPath; toParentPath?: StepPathSegment[]; toBranch?: StepBranch; toIndex: number }
+  | { type: 'toggleStepDisabledAt'; owner: StepOwner; path: StepPath }
+  | { type: 'setStepTargetAt'; owner: StepOwner; path: StepPath; target: DraftStepTarget | null; count?: number | null; scopedCount?: { matched: number; total: number } | null }
+  | { type: 'setScopedCountAt'; owner: StepOwner; path: StepPath; scopedCount: { matched: number; total: number } | null }
+  /** Top-level reusable named lists actions. */
+  | { type: 'addList'; list: Omit<DraftList, 'count' | 'total' | 'error'> & Partial<Pick<DraftList, 'count' | 'total'>> }
+  | {
+      type: 'updateList';
+      index: number;
+      patch: {
+        name?: string;
+        selectors?: ProtocolCandidate[];
+        within?: ProtocolCandidate[] | null;
+        withinFingerprint?: DraftList['withinFingerprint'];
+        exclude?: ProtocolCandidate[];
+        frame?: FrameTarget | null;
+        fingerprint?: DraftList['fingerprint'];
+      };
+    }
+  | { type: 'removeList'; index: number }
+  | { type: 'promoteInlineList'; source: { kind: 'each'; owner: StepOwner; path: StepPath } | { kind: 'table'; table: number }; name?: string }
+  | { type: 'setListCounts'; counts: { count: number | null; total: number | null; withinCount?: number | null }[] }
+  /** Switch a table's row source between `per-extract`, `named-list`, and `inline-list`. */
+  | { type: 'setTableRowSource'; table?: number; mode: 'per-extract' | 'named-list' | 'inline-list'; list?: string }
+  /** Select the active browse-recording target: `'main'` (Steps tree) or flow index. */
+  | { type: 'selectRecordingTarget'; target: StepOwner }
   | { type: 'markSaved' };
 
 /** The object with its `description` set to `text`, or removed when `text` is empty. */
@@ -850,11 +990,22 @@ function withDescription<T extends { description?: string }>(value: T, text: str
 }
 
 /** Actions that only refresh live data and do not make the draft dirty. */
-const CLEAN_ACTIONS = new Set<DraftAction['type']>(['setItemCounts', 'setFieldCounts', 'setStepCounts', 'markSaved', 'selectTable', 'selectFlow']);
+const CLEAN_ACTIONS = new Set<DraftAction['type']>([
+  'setItemCounts',
+  'setFieldCounts',
+  'setStepCounts',
+  'setListCounts',
+  'setScopedCountAt',
+  'markSaved',
+  'selectTable',
+  'selectFlow',
+  'selectRecordingTarget',
+]);
 
 /** Primary selector as a key, to tell whether two steps act on the same element. */
-const targetKey = (step: { target?: { selectors: ProtocolCandidate[] } }) => {
-  const primary = step.target?.selectors[0];
+const targetKey = (step: { target?: DraftStepTarget }) => {
+  if (!isDraftSelectorTarget(step.target)) return null;
+  const primary = step.target.selectors[0];
   return primary ? `${primary.strategy}=${primary.value}` : null;
 };
 
@@ -874,6 +1025,11 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   if (patch.target === null) {
     delete next.target;
     next.count = null;
+    delete next.scopedCount;
+  } else if (patch.target !== undefined) {
+    next.target = patch.target;
+    next.count = null;
+    delete next.scopedCount;
   }
   if (patch.scope === 'page') delete next.scope;
   else if (patch.scope !== undefined) next.scope = patch.scope;
@@ -890,6 +1046,35 @@ function applyStepPatch(step: DraftStep, patch: StepPatch): DraftStep {
   else if (patch.maxTurns !== undefined) next.maxTurns = patch.maxTurns;
   if (patch.label === null || patch.label === '') delete next.label;
   else if (patch.label !== undefined) next.label = patch.label;
+  // Control-flow & data step patches
+  if (patch.table !== undefined) next.table = patch.table;
+  if (patch.flow !== undefined) next.flow = patch.flow;
+  if (patch.list === null) delete next.list;
+  else if (patch.list !== undefined) {
+    next.list = patch.list;
+    delete next.item;
+  }
+  if (patch.item === null) delete next.item;
+  else if (patch.item !== undefined) {
+    next.item = patch.item;
+    delete next.list;
+  }
+  if (patch.within === null || patch.within === '') delete next.within;
+  else if (patch.within !== undefined) next.within = patch.within;
+  if (patch.as !== undefined) next.as = patch.as;
+  if (patch.index === null || patch.index === '') delete next.index;
+  else if (patch.index !== undefined) next.index = patch.index;
+  if (patch.condition !== undefined) next.condition = patch.condition;
+  if (patch.hasElse === true && next.else === undefined) next.else = [];
+  else if (patch.hasElse === false) delete next.else;
+  if (patch.mode !== undefined) next.mode = patch.mode;
+  if (patch.param === null) delete next.param;
+  else if (patch.param !== undefined) next.param = patch.param;
+  if (patch.limit !== undefined) next.limit = patch.limit;
+  if (patch.stopRules !== undefined) next.stopRules = patch.stopRules;
+  if (patch.delayMs !== undefined) next.delayMs = patch.delayMs;
+  if (patch.driving === null || patch.driving === '') delete next.driving;
+  else if (patch.driving !== undefined) next.driving = patch.driving;
 
   if (kindChanged) {
     if (next.kind !== 'fill') delete next.pickOption;
@@ -990,7 +1175,26 @@ function applyFieldPatch(field: DraftField, patch: FieldPatch): DraftField {
   const next: DraftField = { ...field };
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.type !== undefined) next.type = patch.type;
-  if (patch.scope !== undefined) next.scope = patch.scope;
+  if (patch.scope !== undefined) {
+    next.scope = patch.scope;
+    if (patch.scope === 'item' || patch.scope === 'page') delete next.self;
+  }
+  if (patch.self !== undefined) {
+    if (patch.self) {
+      next.self = true;
+      next.selectors = [];
+      delete next.value;
+    } else {
+      delete next.self;
+    }
+  }
+  if (patch.value === null) delete next.value;
+  else if (patch.value !== undefined) {
+    next.value = patch.value;
+    next.selectors = [];
+    delete next.self;
+    delete next.attr;
+  }
   if (patch.optional !== undefined) next.optional = patch.optional;
   if (patch.key !== undefined) next.key = patch.key;
   if (patch.fallback !== undefined) next.fallback = patch.fallback;
@@ -1014,9 +1218,11 @@ function toDraftField(f: NewField): DraftField {
   return {
     name: f.name,
     type: f.type,
-    scope: (f.scope === 'item' || f.scope === 'page' ? f.scope : 'page') as 'item' | 'page',
-    selectors: f.selectors,
-    ...(f.attr ? { attr: f.attr } : {}),
+    scope: f.scope,
+    selectors: f.self || f.value !== undefined ? [] : f.selectors,
+    ...(f.self ? { self: true } : {}),
+    ...(f.value !== undefined ? { value: f.value } : {}),
+    ...(f.attr && f.value === undefined ? { attr: f.attr } : {}),
     optional: f.optional ?? false,
     key: f.key ?? false,
     ...(f.fallback ? { fallback: true } : {}),
@@ -1054,10 +1260,35 @@ function withFlowSteps(draft: Draft, index: number, steps: DraftStep[]): Draft {
   return { ...draft, flows: draft.flows.map((f, i) => (i === index ? { ...f, steps } : f)) };
 }
 
-/** In a custom sequence, rename (or drop, with null) the blocks naming a flow or table. */
+/** In a custom sequence or step tree, rename (or drop, with null) the blocks/steps naming a flow or table. */
 function withSequenceNames(draft: Draft, kind: 'flow' | 'extract', from: string, to: string | null): Draft {
-  if (!draft.sequence.custom) return draft;
-  return { ...draft, sequence: { custom: true, blocks: mapBlocks(draft.sequence.blocks, kind, (name) => (name === from ? to : name)) } };
+  const rewriteTree = (steps: readonly DraftStep[]): DraftStep[] => {
+    const out: DraftStep[] = [];
+    for (const s of steps) {
+      if (kind === 'flow' && s.kind === 'call' && s.flow === from) {
+        if (to !== null) out.push({ ...s, flow: to });
+        continue;
+      }
+      if (kind === 'extract' && s.kind === 'extract' && s.table === from) {
+        if (to !== null) out.push({ ...s, table: to });
+        continue;
+      }
+      if (s.kind === 'each' && s.do) out.push({ ...s, do: rewriteTree(s.do) });
+      else if (s.kind === 'if') out.push({ ...s, ...(s.then ? { then: rewriteTree(s.then) } : {}), ...(s.else ? { else: rewriteTree(s.else) } : {}) });
+      else if (s.kind === 'paginate' && s.do) out.push({ ...s, do: rewriteTree(s.do) });
+      else out.push(s);
+    }
+    return out;
+  };
+  let next = draft;
+  if (next.sequence.custom) {
+    next = { ...next, sequence: { custom: true, blocks: mapBlocks(next.sequence.blocks, kind, (name) => (name === from ? to : name)) } };
+  }
+  if (next.stepsCustom) {
+    next = { ...next, steps: rewriteTree(next.steps ?? []) };
+  }
+  next = { ...next, flows: next.flows.map((f) => ({ ...f, steps: rewriteTree(f.steps) })) };
+  return next;
 }
 
 /** The draft with table `index` replaced. */
@@ -1105,13 +1336,17 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         return primary && `${primary.strategy}=${primary.value}` === action.key ? { ...owner, frame: action.frame } : owner;
       };
       const pagination = draft.pagination;
+      const swapStepFrames = (steps: readonly DraftStep[]): DraftStep[] =>
+        mapSteps(steps, (st) => (isDraftSelectorTarget(st.target) ? { ...st, target: swap(st.target) } : st));
       next = {
         ...draft,
+        lists: (draft.lists ?? []).map(swap),
+        steps: swapStepFrames(draft.steps ?? []),
         tables: draft.tables.map(swap),
         flows: draft.flows.map((f) => ({
           ...f,
           ...(f.trigger ? { trigger: swap(f.trigger) } : {}),
-          steps: f.steps.map((st) => (st.target ? { ...st, target: swap(st.target) } : st)),
+          steps: swapStepFrames(f.steps),
         })),
         pagination: pagination?.target ? { ...pagination, target: swap(pagination.target) } : pagination,
       };
@@ -1168,7 +1403,11 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       let fields = [...table.fields, field];
       if (field.key) fields = fields.map((other, i) => (i === fields.length - 1 ? other : { ...other, key: false }));
       const others = draft.tables.filter((_, i) => i !== at);
-      next = withTable(draft, at, followMode({ ...table, fields }, others));
+      const updatedTable = followMode({ ...table, fields }, others);
+      next = withTable(draft, at, updatedTable);
+      if (updatedTable.name !== table.name) {
+        next = withSequenceNames(next, 'extract', table.name, updatedTable.name);
+      }
       break;
     }
     case 'replaceField': {
@@ -1534,6 +1773,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       next = {
         ...draft,
         url: renameVariable(draft.url, from, to),
+        steps: rewriteStepTree(draft.steps ?? [], (value) => renameVariable(value, from, to)),
         flows: rewriteSteps(draft.flows, (value) => renameVariable(value, from, to)),
         vars: draft.vars.map((v) => (v.name === from ? { ...v, name: to } : v)),
       };
@@ -1546,6 +1786,7 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
         ...draft,
         // A secret's value never lands in the recipe.
         url: inlineVariable(draft.url, variable.name, variable.secret ? '' : variable.value, !variable.raw),
+        steps: rewriteStepTree(draft.steps ?? [], (value) => inlineVariable(value, variable.name, variable.secret ? '' : variable.value, false)),
         flows: rewriteSteps(draft.flows, (value) => inlineVariable(value, variable.name, variable.secret ? '' : variable.value, false)),
         vars: draft.vars.filter((v) => v !== variable),
       };
@@ -1576,6 +1817,265 @@ export function reduceDraft(draft: Draft, action: DraftAction): Draft {
       if (!draft.captures[action.index]) return draft;
       next = { ...draft, captures: draft.captures.filter((_, i) => i !== action.index) };
       break;
+    case 'insertStepAt': {
+      const updateOwner = (steps: readonly DraftStep[]) =>
+        insertStepAt(steps, action.parentPath ?? [], action.branch, action.at, action.step);
+      if (action.owner === 'main') {
+        const base = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+        next = { ...draft, stepsCustom: true, steps: updateOwner(base) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, updateOwner(flow.steps));
+      }
+      break;
+    }
+    case 'updateStepAt': {
+      if (action.owner === 'main') {
+        const base = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+        next = { ...draft, stepsCustom: true, steps: updateStepAt(base, action.path, (s) => applyStepPatch(s, action.patch)) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, updateStepAt(flow.steps, action.path, (s) => applyStepPatch(s, action.patch)));
+      }
+      break;
+    }
+    case 'removeStepAt': {
+      if (action.owner === 'main') {
+        const base = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+        next = { ...draft, stepsCustom: true, steps: removeStepAt(base, action.path) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, removeStepAt(flow.steps, action.path));
+      }
+      break;
+    }
+    case 'moveStepAt': {
+      if (action.owner === 'main') {
+        const base = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+        next = { ...draft, stepsCustom: true, steps: moveStepAt(base, action.from, action.toParentPath ?? [], action.toBranch, action.toIndex) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, moveStepAt(flow.steps, action.from, action.toParentPath ?? [], action.toBranch, action.toIndex));
+      }
+      break;
+    }
+    case 'toggleStepDisabledAt': {
+      const toggle = (s: DraftStep): DraftStep => ({ ...s, disabled: !s.disabled });
+      if (action.owner === 'main') {
+        const base = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+        next = { ...draft, stepsCustom: true, steps: updateStepAt(base, action.path, toggle) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, updateStepAt(flow.steps, action.path, toggle));
+      }
+      break;
+    }
+    case 'setStepTargetAt': {
+      const applyTarget = (s: DraftStep): DraftStep => {
+        const { target: _t, scopedCount: _sc, ...rest } = s;
+        return {
+          ...rest,
+          ...(action.target ? { target: action.target } : {}),
+          count: action.count !== undefined ? action.count : null,
+          ...(action.scopedCount !== undefined ? { scopedCount: action.scopedCount } : {}),
+        };
+      };
+      if (action.owner === 'main') {
+        const base = draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft);
+        next = { ...draft, stepsCustom: true, steps: updateStepAt(base, action.path, applyTarget) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, updateStepAt(flow.steps, action.path, applyTarget));
+      }
+      break;
+    }
+    case 'setScopedCountAt': {
+      const applyCount = (s: DraftStep): DraftStep => ({ ...s, scopedCount: action.scopedCount });
+      if (action.owner === 'main') {
+        next = { ...draft, steps: updateStepAt(draft.steps ?? [], action.path, applyCount) };
+      } else {
+        const flow = draft.flows[action.owner];
+        if (!flow) return draft;
+        next = withFlowSteps(draft, action.owner, updateStepAt(flow.steps, action.path, applyCount));
+      }
+      break;
+    }
+    case 'addList': {
+      const name = listNameError(draft, action.list.name) ? defaultListName(draft, action.list.name) : action.list.name;
+      const list: DraftList = {
+        ...action.list,
+        name,
+        count: action.list.count ?? null,
+        total: action.list.total ?? null,
+      };
+      next = { ...draft, lists: [...(draft.lists ?? []), list] };
+      break;
+    }
+    case 'updateList': {
+      const lists = draft.lists ?? [];
+      const current = lists[action.index];
+      if (!current) return draft;
+      const { patch } = action;
+      let updated: DraftList = { ...current };
+      let renamedFrom: string | null = null;
+      if (patch.name !== undefined && patch.name !== current.name) {
+        if (listNameError(draft, patch.name, action.index)) return draft;
+        renamedFrom = current.name;
+        updated.name = patch.name;
+      }
+      if (patch.selectors !== undefined) updated.selectors = patch.selectors;
+      if (patch.within === null) {
+        const { within: _w, withinFingerprint: _wf, withinCount: _wc, ...rest } = updated;
+        updated = rest;
+      } else if (patch.within !== undefined) {
+        updated.within = patch.within;
+        if (patch.withinFingerprint) updated.withinFingerprint = patch.withinFingerprint;
+      }
+      if (patch.exclude !== undefined) updated.exclude = patch.exclude;
+      if (patch.frame === null) {
+        const { frame: _f, ...rest } = updated;
+        updated = rest;
+      } else if (patch.frame !== undefined) {
+        updated.frame = patch.frame;
+      }
+      if (patch.fingerprint !== undefined) updated.fingerprint = patch.fingerprint;
+      next = { ...draft, lists: lists.map((l, i) => (i === action.index ? updated : l)) };
+      if (renamedFrom) {
+        next = {
+          ...next,
+          steps: rewriteListRefsInSteps(next.steps ?? [], renamedFrom, updated.name),
+          flows: next.flows.map((f) => ({ ...f, steps: rewriteListRefsInSteps(f.steps, renamedFrom!, updated.name) })),
+          tables: next.tables.map((t) => (t.list === renamedFrom ? { ...t, list: updated.name } : t)),
+        };
+      }
+      break;
+    }
+    case 'removeList': {
+      const lists = draft.lists ?? [];
+      const removed = lists[action.index];
+      if (!removed) return draft;
+      next = {
+        ...draft,
+        lists: lists.filter((_, i) => i !== action.index),
+        steps: rewriteListRefsInSteps(draft.steps ?? [], removed.name, null),
+        flows: draft.flows.map((f) => ({ ...f, steps: rewriteListRefsInSteps(f.steps, removed.name, null) })),
+        tables: draft.tables.map((t) => {
+          if (t.list !== removed.name) return t;
+          const { list: _l, ...rest } = t;
+          return rest;
+        }),
+      };
+      break;
+    }
+    case 'promoteInlineList': {
+      if (action.source.kind === 'each') {
+        const sourceSteps = action.source.owner === 'main' ? (draft.stepsCustom ? (draft.steps ?? []) : defaultDraftSteps(draft)) : draft.flows[action.source.owner]?.steps;
+        const step = sourceSteps ? stepAtPath(sourceSteps, action.source.path) : undefined;
+        if (!step || step.kind !== 'each' || !step.item) return draft;
+        const name = defaultListName(draft, action.name ?? (step.as ? `${step.as}s` : 'list'));
+        const newList: DraftList = {
+          name,
+          selectors: step.item.selectors,
+          ...(step.item.within ? { within: step.item.within, withinCount: step.item.withinCount ?? null } : {}),
+          ...(step.item.withinFingerprint ? { withinFingerprint: step.item.withinFingerprint } : {}),
+          exclude: step.item.exclude,
+          ...(step.item.fingerprint ? { fingerprint: step.item.fingerprint } : {}),
+          count: step.item.count,
+          total: step.item.total,
+        };
+        const updatedSteps = updateStepAt(sourceSteps!, action.source.path, (s) => {
+          const { item: _i, ...rest } = s;
+          return { ...rest, list: name };
+        });
+        next =
+          action.source.owner === 'main'
+            ? { ...draft, lists: [...(draft.lists ?? []), newList], stepsCustom: true, steps: updatedSteps }
+            : { ...withFlowSteps(draft, action.source.owner, updatedSteps), lists: [...(draft.lists ?? []), newList] };
+      } else {
+        const targetTable = draft.tables[action.source.table];
+        if (!targetTable || !targetTable.item) return draft;
+        const name = defaultListName(draft, action.name ?? `${targetTable.name}-items`);
+        const newList: DraftList = {
+          name,
+          selectors: targetTable.item.selectors,
+          ...(targetTable.item.within ? { within: targetTable.item.within, withinCount: targetTable.item.withinCount ?? null } : {}),
+          ...(targetTable.item.withinFingerprint ? { withinFingerprint: targetTable.item.withinFingerprint } : {}),
+          exclude: targetTable.item.exclude,
+          ...(targetTable.frame ? { frame: targetTable.frame } : {}),
+          ...(targetTable.item.fingerprint ? { fingerprint: targetTable.item.fingerprint } : {}),
+          count: targetTable.item.count,
+          total: targetTable.item.total,
+        };
+        next = {
+          ...withTable(draft, action.source.table, { ...targetTable, item: null, list: name }),
+          lists: [...(draft.lists ?? []), newList],
+        };
+      }
+      break;
+    }
+    case 'setListCounts': {
+      next = {
+        ...draft,
+        lists: (draft.lists ?? []).map((l, i) =>
+          action.counts[i]
+            ? {
+                ...l,
+                count: action.counts[i]!.count,
+                total: action.counts[i]!.total,
+                ...(action.counts[i]!.withinCount !== undefined && l.within ? { withinCount: action.counts[i]!.withinCount } : {}),
+              }
+            : l,
+        ),
+      };
+      break;
+    }
+    case 'setTableRowSource': {
+      const tIdx = action.table ?? at;
+      const targetTable = draft.tables[tIdx];
+      if (!targetTable) return draft;
+      if (action.mode === 'per-extract') {
+        const { list: _l, ...rest } = targetTable;
+        next = withTable(draft, tIdx, {
+          ...rest,
+          item: null,
+          fields: targetTable.fields.map((f) => (f.scope === 'item' ? { ...f, scope: 'page' } : f)),
+        });
+      } else if (action.mode === 'named-list') {
+        const listName = action.list ?? draft.lists?.[0]?.name;
+        if (!listName) return draft;
+        next = withTable(draft, tIdx, { ...targetTable, item: null, list: listName });
+      } else {
+        const { list: _l, ...rest } = targetTable;
+        const fromNamed = targetTable.list ? (draft.lists ?? []).find((l) => l.name === targetTable.list) : undefined;
+        const item: DraftItem =
+          targetTable.item ??
+          (fromNamed
+            ? {
+                selectors: fromNamed.selectors,
+                ...(fromNamed.within ? { within: fromNamed.within, withinCount: fromNamed.withinCount ?? null } : {}),
+                exclude: fromNamed.exclude,
+                count: fromNamed.count,
+                total: fromNamed.total,
+              }
+            : { selectors: [{ strategy: 'css', value: '.item', stability: 'fragile' }], exclude: [], count: null, total: null });
+        next = withTable(draft, tIdx, { ...rest, item });
+      }
+      break;
+    }
+    case 'selectRecordingTarget': {
+      if (action.target === 'main') {
+        next = { ...draft, recordingTarget: 'main' };
+      } else if (draft.flows[action.target]) {
+        next = { ...draft, recordingTarget: 'flow', activeFlow: action.target };
+      }
+      break;
+    }
     case 'markSaved':
       next = { ...draft, dirty: false };
       break;

@@ -42,7 +42,7 @@ const sampleState: RecorderState = {
   saved: null,
   busy: null,
   error: null,
-  panel: { collapsed: { recipe: false, flows: false, sequence: true, captures: true } },
+  panel: { collapsed: { recipe: false, steps: false, flows: false, lists: true, captures: true } },
 };
 
 const selection = {
@@ -182,6 +182,20 @@ describe('protocol', () => {
     { kind: 'repick.skip' },
     { kind: 'repick.abort' },
     { kind: 'guard.continue' },
+    { kind: 'step.insert', owner: 'main', stepKind: 'each' },
+    { kind: 'step.update', owner: 'main', path: [0], patch: { as: 'opt', index: 'oi' } },
+    { kind: 'step.remove', owner: 'main', path: [0] },
+    { kind: 'step.move', owner: 'main', from: [0], toIndex: 0 },
+    { kind: 'step.toggleDisabled', owner: 'main', path: [0] },
+    { kind: 'step.setTarget', owner: 'main', path: [0], target: { ref: '$opt' } },
+    { kind: 'step.countScoped', owner: 'main', path: [0, 'do', 0], within: '$opt', selector: '.price' },
+    { kind: 'list.add', name: 'options' },
+    { kind: 'list.update', index: 0, patch: { name: 'sku-options' } },
+    { kind: 'list.remove', index: 0 },
+    { kind: 'list.promote', source: { kind: 'each', owner: 'main', path: [0] } },
+    { kind: 'list.editPicker', index: 0 },
+    { kind: 'table.setRowSource', mode: 'per-extract' },
+    { kind: 'draft.selectRecordingTarget', target: 'main' },
     { kind: 'guard.abort' },
   ];
   const host: HostMessage[] = [

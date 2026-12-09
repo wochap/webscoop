@@ -182,7 +182,9 @@ describe('target editor', () => {
     expect(p.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'trigger', flow: 0 }, mode: 'pick' });
     p.unmount();
     const draft = withFlows([{ name: 'setup', steps: [step('click')] }], { pagination: { kind: 'next', target: tab, limit: 'all', stopRules: [], delayMs: 0 } });
-    const q = renderPanel({ ...baseState(draft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: true } } }, { paginateOpen: true });
+    const q = renderPanel({ ...baseState(draft), panel: { collapsed: { recipe: false, steps: false, flows: false, lists: true, captures: true } } });
+    // Expand the paginate step (`steps[1]`, after `call setup`) in StepsSection
+    fireEvent.click(q.q('step-toggle-1')!);
     fireEvent.click(q.q('paginate-target-edit-type')!);
     expect(q.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'pagination' }, mode: 'type' });
     expect(q.q('paginate-target-edit-clear')).toBeNull();
@@ -190,21 +192,56 @@ describe('target editor', () => {
 
   it('renders optional TargetEditor with Clear on scroll pagination and window fallback hint when empty', () => {
     const filledDraft = withFlows([], { pagination: { kind: 'scroll', target: tab, limit: 'all', stopRules: [], delayMs: 0 } });
-    const p = renderPanel({ ...baseState(filledDraft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: true } } }, { paginateOpen: true });
+    const p = renderPanel({ ...baseState(filledDraft), panel: { collapsed: { recipe: false, steps: false, flows: false, lists: true, captures: true } } });
+    fireEvent.click(p.q('step-toggle-0')!);
     const clear = p.q('paginate-target-edit-clear')!;
     expect(clear).not.toBeNull();
     fireEvent.click(clear);
-    expect(p.sent.at(-1)).toEqual({ kind: 'paginate.update', patch: { target: null } });
+    expect(p.sent.at(-1)).toEqual({ kind: 'step.update', owner: 'main', path: [0], patch: { target: null } });
     p.unmount();
 
     const emptyDraft = withFlows([], { pagination: { kind: 'scroll', limit: 'all', stopRules: [], delayMs: 0 } });
-    const q = renderPanel({ ...baseState(emptyDraft), panel: { collapsed: { recipe: false, flows: false, sequence: false, captures: true } } }, { paginateOpen: true });
+    const q = renderPanel({ ...baseState(emptyDraft), panel: { collapsed: { recipe: false, steps: false, flows: false, lists: true, captures: true } } });
+    fireEvent.click(q.q('step-toggle-0')!);
     expect(q.q('paginate-target-edit-chip')!.textContent).toBe('none yet');
     expect(q.q('paginate-target-edit-repick')!.textContent).toContain('Pick');
     expect(q.q('paginate-target-edit-clear')).toBeNull();
     expect(q.q('paginate-target')!.textContent).toContain('scrolls window by default');
     fireEvent.click(q.q('paginate-target-edit-repick')!);
     expect(q.sent.at(-1)).toEqual({ kind: 'target.edit.start', ref: { kind: 'pagination' }, mode: 'pick' });
+  });
+
+  it('supports Loop element ($opt), Scoped selector (within $company), quick Use $opt, and {ci} index pills inside each loops (I7/U1/W1)', () => {
+    const draft = {
+      ...newDraft(),
+      lists: [{ name: 'companies', selectors: [{ strategy: 'css' as const, value: '.company', stability: 'medium' as const }], exclude: [], count: 24, total: 24 }],
+      stepsCustom: true,
+      steps: [
+        {
+          kind: 'each' as const,
+          list: 'companies',
+          as: 'company',
+          index: 'ci',
+          optional: false,
+          window: 'same' as const,
+          count: null,
+          do: [
+            { kind: 'click' as const, window: 'same' as const, optional: false, count: null },
+            { kind: 'fill' as const, value: '', window: 'same' as const, optional: false, count: null },
+          ],
+        },
+      ],
+    };
+    const p = renderPanel(baseState(draft));
+    // W1: empty click target inside each $company offers quick Use $company
+    fireEvent.click(p.q('step-toggle-0.do.0')!);
+    fireEvent.click(p.q('quick-use-$company')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'step.setTarget', owner: 'main', path: [0, 'do', 0], target: { ref: '$company' } });
+
+    // U1: fill step inside each $company (ci) offers {ci} index pill in Insert: bar
+    fireEvent.click(p.q('step-toggle-0.do.1')!);
+    fireEvent.click(p.q('insert-index-ci')!);
+    expect(p.sent.at(-1)).toEqual({ kind: 'step.update', owner: 'main', path: [0, 'do', 1], patch: { value: '{ci}' } });
   });
 
   it('renders empty TargetEditor (none yet + Pick + Edit selector) on targetless wait and click steps', () => {

@@ -60,13 +60,13 @@ describe('flows section', () => {
     fireEvent.dragEnd(rows[3]!);
   });
 
-  it('groups called and reactive flows, marks the active one, and counts flows and steps in the footer', () => {
+  it('groups reusable and reactive flows, marks the active one, and counts flows and steps in the footer', () => {
     const p = renderPanel(baseState(withFlows([setup([step('click'), step('fill', { value: 'mouse', target: { selectors: [{ strategy: 'css', value: 'input', stability: 'medium' }] } })]), loginWall])));
     expect(p.qa('flow').map((f) => [f.dataset.name, f.dataset.kind, f.dataset.active ?? ''])).toEqual([
-      ['setup', 'called', 'true'],
+      ['setup', 'reusable', 'true'],
       ['login-wall', 'reactive', ''],
     ]);
-    expect(p.q('flows-called')).not.toBeNull();
+    expect(p.q('flows-reusable')).not.toBeNull();
     expect(p.q('flows-reactive')).not.toBeNull();
     expect(p.q('flow-trigger')).not.toBeNull();
     expect(p.q('flows-into')!.textContent).toContain('setup');
@@ -78,9 +78,9 @@ describe('flows section', () => {
 
   it('collapses to the active flow and the counts of each kind', () => {
     const draft = withFlows([setup(), loginWall]);
-    expect(flowsSummary(draft)).toBe('into setup · 1 called · 1 reactive');
-    const p = renderPanel({ ...baseState(draft), panel: { collapsed: { recipe: false, flows: true, sequence: true, captures: true } } });
-    expect(p.q('flows-summary')!.textContent).toBe('into setup · 1 called · 1 reactive');
+    expect(flowsSummary(draft)).toBe('into setup · 1 reusable · 1 reactive');
+    const p = renderPanel({ ...baseState(draft), panel: { collapsed: { recipe: false, steps: true, flows: true, lists: true, captures: true } } });
+    expect(p.q('flows-summary')!.textContent).toBe('into setup · 1 reusable · 1 reactive');
     fireEvent.click(p.q('section-flows')!.querySelector('[data-ws="section-toggle"]')!);
     expect(p.sent).toEqual([{ kind: 'panel.setCollapsed', section: 'flows', collapsed: false }]);
   });
@@ -479,7 +479,7 @@ describe('flows section', () => {
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateFlow', index: 1, patch: { maxRetries: 3 } });
     fireEvent.click(p.q('flow-recover')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateFlow', index: 1, patch: { recover: true } });
-    fireEvent.click(p.q('flow-menu-called')!);
+    fireEvent.click(p.q('flow-menu-reusable')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.updateFlow', index: 1, patch: { trigger: null } });
     fireEvent.click(p.qa('flow-menu-toggle')[0]!);
     expect(p.q('flow-menu-retries')).toBeNull();
@@ -508,10 +508,10 @@ describe('flows section', () => {
     const p = renderPanel(baseState(withFlows([setup(), loginWall])), { switcher: true });
     const menu = p.q('flow-switcher')!;
     const order = [...menu.querySelectorAll('[data-ws="flow-switcher-group"], [data-ws="flow-switcher-item"]')].map((e) => (e as HTMLElement).dataset.name ?? e.textContent);
-    expect(order).toEqual(['called', 'setup', 'reactive', 'login-wall']);
+    expect(order).toEqual(['reusable', 'setup', 'reactive', 'login-wall']);
     p.unmount();
     const q = renderPanel(baseState(withFlows([setup()])), { switcher: true });
-    expect(q.qa('flow-switcher-group').map((g) => g.textContent)).toEqual(['called']);
+    expect(q.qa('flow-switcher-group').map((g) => g.textContent)).toEqual(['reusable']);
   });
 
   it('switches the active flow with Alt+F and a digit, and creates one from the switcher', () => {
@@ -523,10 +523,13 @@ describe('flows section', () => {
     };
     expect(key('f', true)).toBe(true);
     expect(p.qa('flow-switcher-item').map((i) => i.dataset.name)).toEqual(['setup', 'search', 'login-wall']);
-    expect(p.qa('flow-switcher-group').map((g) => g.textContent)).toEqual(['called', 'reactive']);
+    expect(p.qa('flow-switcher-group').map((g) => g.textContent)).toEqual(['reusable', 'reactive']);
     expect(key('2')).toBe(true);
-    expect(p.sent.at(-1)).toEqual({ kind: 'draft.selectFlow', index: 1 });
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.selectRecordingTarget', target: 1 });
     expect(p.q('flow-switcher')).toBeNull();
+    key('f', true);
+    expect(key('0')).toBe(true);
+    expect(p.sent.at(-1)).toEqual({ kind: 'draft.selectRecordingTarget', target: 'main' });
     key('f', true);
     fireEvent.click(p.q('flow-switcher-new')!);
     expect(p.sent.at(-1)).toEqual({ kind: 'draft.addFlow' });

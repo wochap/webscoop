@@ -36,7 +36,7 @@ describe('Recipe section delete control (Sections Q1-Q3)', () => {
     const view = renderPanel({
       ...baseState(),
       saved: { name: 'acme-monthly-report', path: '/recipes/acme-monthly-report.json', at: '' },
-      panel: { collapsed: { recipe: true, flows: false, sequence: true, captures: true } },
+      panel: { collapsed: { recipe: true, steps: true, flows: false, lists: true, captures: true } },
     });
 
     const delBtn = view.container.querySelector('[data-ws="recipe-delete"]') as HTMLButtonElement;

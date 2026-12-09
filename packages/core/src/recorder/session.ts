@@ -44,14 +44,20 @@ import { fillTemplate, interpolateSelector, retemplateUrl, templateProblem, temp
 import {
   bare,
   defaultFlowName,
+  defaultListName,
+  defaultStepForKind,
   detectPagination,
   draftSequence,
+  enclosingScopeAt,
   flowNameError,
+  isDraftSelectorTarget,
+  listNameError,
   newPagination,
   draftErrors,
   draftToRecipe,
   defaultTableName,
   fieldDefaults,
+  stepAtPath,
   tableNameError,
   reduceDraft,
   varNameError,
@@ -457,7 +463,7 @@ export class RecorderController {
       busy: null,
       error: null,
       availableRecipes: [],
-      panel: { collapsed: { recipe: false, flows: false, sequence: true, captures: (draft.captures ?? []).length === 0 } },
+      panel: { collapsed: { recipe: false, steps: false, flows: false, lists: (draft.lists ?? []).length === 0, captures: (draft.captures ?? []).length === 0 } },
     };
     this.closedPromise = new Promise((resolve) => (this.closedResolve = resolve));
     this.repickPromise = new Promise((resolve) => (this.repickResolve = resolve));
@@ -1252,6 +1258,85 @@ export class RecorderController {
         return;
       case 'draft.replayStep':
         return this.replay(this.flowIndex(msg.flow), msg.index);
+      case 'step.insert': {
+        const step = defaultStepForKind(msg.stepKind, this.draft);
+        this.apply({ type: 'insertStepAt', owner: msg.owner, parentPath: msg.parentPath, branch: msg.branch, at: msg.at, step });
+        return;
+      }
+      case 'step.update':
+        this.apply({ type: 'updateStepAt', owner: msg.owner, path: msg.path, patch: msg.patch });
+        return;
+      case 'step.remove':
+        this.apply({ type: 'removeStepAt', owner: msg.owner, path: msg.path });
+        return;
+      case 'step.move':
+        this.apply({ type: 'moveStepAt', owner: msg.owner, from: msg.from, toParentPath: msg.toParentPath, toBranch: msg.toBranch, toIndex: msg.toIndex });
+        return;
+      case 'step.toggleDisabled':
+        this.apply({ type: 'toggleStepDisabledAt', owner: msg.owner, path: msg.path });
+        return;
+      case 'step.setTarget':
+        this.apply({ type: 'setStepTargetAt', owner: msg.owner, path: msg.path, target: msg.target });
+        await this.recount();
+        return;
+      case 'step.countScoped':
+        return this.countScoped(msg.owner, msg.path, msg.within, msg.selector);
+      case 'list.add': {
+        const typed = msg.name?.trim();
+        const name = typed || defaultListName(this.draft);
+        const error = listNameError(this.draft, name);
+        if (error) throw new Error(error);
+        this.apply({
+          type: 'addList',
+          list: {
+            name,
+            selectors: msg.selectors && msg.selectors.length > 0 ? msg.selectors : [{ strategy: 'css', value: '.item', stability: 'fragile' }],
+            ...(msg.within && msg.within.length > 0 ? { within: msg.within } : {}),
+            exclude: msg.exclude ?? [],
+          },
+        });
+        this.current = { ...this.current, panel: { collapsed: { ...this.current.panel.collapsed, lists: false } } };
+        await this.recount();
+        return;
+      }
+      case 'list.update': {
+        const existing = (this.draft.lists ?? [])[msg.index];
+        if (!existing) throw new Error(`no list at index ${msg.index}`);
+        if (msg.patch.name !== undefined) {
+          const error = listNameError(this.draft, msg.patch.name.trim(), msg.index);
+          if (error) throw new Error(error);
+        }
+        this.apply({
+          type: 'updateList',
+          index: msg.index,
+          patch: { ...msg.patch, ...(msg.patch.name !== undefined ? { name: msg.patch.name.trim() } : {}) },
+        });
+        await this.recount();
+        return;
+      }
+      case 'list.remove':
+        if (!(this.draft.lists ?? [])[msg.index]) throw new Error(`no list at index ${msg.index}`);
+        this.apply({ type: 'removeList', index: msg.index });
+        return;
+      case 'list.promote':
+        this.apply({ type: 'promoteInlineList', source: msg.source, name: msg.name });
+        this.current = { ...this.current, panel: { collapsed: { ...this.current.panel.collapsed, lists: false } } };
+        await this.recount();
+        return;
+      case 'list.editPicker': {
+        const list = (this.draft.lists ?? [])[msg.index];
+        if (!list) throw new Error(`no list at index ${msg.index}`);
+        // Open the existing list-setup picker pre-populated with this named list.
+        await this.openList('manual');
+        return;
+      }
+      case 'table.setRowSource':
+        this.apply({ type: 'setTableRowSource', table: msg.table, mode: msg.mode, list: msg.list });
+        await this.recount();
+        return;
+      case 'draft.selectRecordingTarget':
+        this.apply({ type: 'selectRecordingTarget', target: msg.target });
+        return;
       case 'draft.addFlow': {
         const typed = msg.name?.trim();
         const name = typed || defaultFlowName(this.draft);
@@ -1295,8 +1380,8 @@ export class RecorderController {
       case 'draft.markPagination':
         this.notEditing();
         await this.markPagination();
-        // The collapsed Sequence section opens on the paginate block just set.
-        if (this.draft.pagination) this.current = { ...this.current, panel: { collapsed: { ...this.current.panel.collapsed, sequence: false } } };
+        // The collapsed Steps section opens on the paginate step just set.
+        if (this.draft.pagination) this.current = { ...this.current, panel: { collapsed: { ...this.current.panel.collapsed, steps: false } } };
         return;
       case 'paginate.update':
         if (!this.draft.pagination) throw new Error('mark a pagination target first');
@@ -1745,20 +1830,72 @@ export class RecorderController {
     }
   }
 
-  /** Refresh every table's item and field counts, and the step counts, on the current page. */
+  /** Refresh every table's item and field counts, named list counts, and step counts on the current page. */
   async recount(): Promise<void> {
     for (let t = 0; t < this.draft.tables.length; t++) await this.inFrame(this.draft.tables[t]!.frame ?? null, () => this.recountTable(t));
+    if ((this.draft.lists ?? []).length > 0) {
+      const listCounts: { count: number | null; total: number | null; withinCount?: number | null }[] = [];
+      for (const list of this.draft.lists ?? []) {
+        const counts = await this.inFrame(list.frame ?? null, async () => {
+          const parent = await listParent(this.session, list.within?.map(bare));
+          const resolved = parent === null ? null : await resolveFirst(this.session, list.selectors.map(bare), parent);
+          const total = resolved?.refs.length ?? 0;
+          const kept = resolved ? await excludeContainers(this.session, resolved.refs, list.exclude.map(bare)) : [];
+          const withinCount = list.within?.[0] ? await this.countPage(list.within[0]) : undefined;
+          return { count: kept.length, total, ...(withinCount !== undefined ? { withinCount } : {}) };
+        });
+        listCounts.push(counts);
+      }
+      this.apply({ type: 'setListCounts', counts: listCounts });
+    }
     const stepCounts: (number | null)[][] = [];
     for (const flow of this.draft.flows) {
       const counts: (number | null)[] = [];
       for (const step of flow.steps) {
         const target = step.target;
-        counts.push(target ? await this.inFrame(target.frame ?? null, () => this.countPage(target.selectors[0]!)) : null);
+        counts.push(isDraftSelectorTarget(target) ? await this.inFrame(target.frame ?? null, () => this.countPage(target.selectors[0]!)) : null);
       }
       stepCounts.push(counts);
     }
     this.apply({ type: 'setStepCounts', counts: stepCounts });
     await this.refreshOtherLists();
+  }
+
+  /** Count how many parent items of an enclosing `each` loop match `selector` (`Matches in X of Y $var items`). */
+  async countScoped(owner: 'main' | number, path: (number | 'do' | 'then' | 'else')[], within: string, selector: string): Promise<HostMessage> {
+    const bareVar = within.startsWith('$') ? within.slice(1) : within;
+    const steps = owner === 'main' ? (this.draft.steps ?? []) : (this.draft.flows[owner]?.steps ?? []);
+    const scope = enclosingScopeAt(steps, path);
+    const loop = scope.loops.find((l) => l.as === bareVar);
+    if (!loop) {
+      return { kind: 'inspect.countResult', count: 0, error: `Loop variable ${within} is not in scope here` };
+    }
+    const namedList = loop.list ? (this.draft.lists ?? []).find((l) => l.name === loop.list) : undefined;
+    const selectors = namedList?.selectors ?? loop.item?.selectors;
+    const withinParent = namedList?.within ?? loop.item?.within;
+    const exclude = namedList?.exclude ?? loop.item?.exclude ?? [];
+    if (!selectors || selectors.length === 0) {
+      return { kind: 'inspect.countResult', count: 0, scoped: { matched: 0, total: 0 } };
+    }
+    let candidate: SelectorCandidate;
+    try {
+      candidate = bare(parseSelector(selector));
+    } catch (error) {
+      return { kind: 'inspect.countResult', count: 0, error: (error as Error).message };
+    }
+    const parent = await listParent(this.session, withinParent?.map(bare));
+    const resolved = parent === null ? null : await resolveFirst(this.session, selectors.map(bare), parent);
+    const containers = resolved ? await excludeContainers(this.session, resolved.refs, exclude.map(bare)) : [];
+    let matched = 0;
+    for (const container of containers) {
+      const refs = await this.session.resolve(candidate, container);
+      if (refs.length > 0) matched++;
+    }
+    const total = containers.length;
+    if (stepAtPath(steps, path)) {
+      this.apply({ type: 'setScopedCountAt', owner, path, scopedCount: { matched, total } });
+    }
+    return { kind: 'inspect.countResult', count: matched, scoped: { matched, total } };
   }
 
   /** A flow index from a message: the given one, else the active flow; throws when there is none. */
@@ -1880,7 +2017,7 @@ export class RecorderController {
     } else if (seed && editing) {
       // Opening an edit: the saved candidates first, the saved primary on top, then fresh ones.
       candidates = editing.options.scope === scope ? dedupe([...seed, ...candidates]) : seed;
-      scope = editing.options.scope;
+      scope = (editing.options.scope === 'item' || editing.options.scope === 'page' ? editing.options.scope : 'page') as 'item' | 'page';
     }
 
     // The pick stays with the active table; a pick outside its list is flagged, never moved.
@@ -3342,7 +3479,8 @@ export class RecorderController {
       const secret = step.variable.secret === true && !path;
       // A fill of the same target right before reuses its variable, so typing a password again does not add one.
       const last = this.draft.flows[into0 ?? -1]?.steps.at(-1);
-      const reused = last?.kind === 'fill' && keyOf(last.target) !== null && keyOf(last.target) === keyOf(target) ? /^\{(\w+)\}$/.exec(last.value ?? '')?.[1] : undefined;
+      const lastTarget = isDraftSelectorTarget(last?.target) ? last.target : undefined;
+      const reused = last?.kind === 'fill' && keyOf(lastTarget) !== null && keyOf(lastTarget) === keyOf(target) ? /^\{(\w+)\}$/.exec(last.value ?? '')?.[1] : undefined;
       const existing = reused ? this.draft.vars.find((v) => v.name === reused && (v.type === 'path') === path && (v.secret === true) === secret && !v.origin) : undefined;
       const name = existing?.name ?? uniqueVarName(this.draft, step.variable.name, path ? 'file' : secret ? 'password' : 'value');
       const initial = path ? '' : (step.value ?? '');
@@ -3382,9 +3520,20 @@ export class RecorderController {
 
   // Target edits -----------------------------------------------------------
 
+  /** Look up a step by either `(owner, path)` or legacy `(flow, index)`. */
+  private stepByRef(ref: Extract<TargetRef, { kind: 'step' }>) {
+    if (ref.owner !== undefined && ref.path !== undefined) {
+      const list = ref.owner === 'main' ? (this.draft.steps ?? []) : (this.draft.flows[ref.owner]?.steps ?? []);
+      const step = stepAtPath(list, ref.path);
+      if (!step) throw new Error(`no step at path ${ref.path.join('.')}`);
+      return step;
+    }
+    return this.stepOf(ref.flow ?? 0, ref.index ?? 0);
+  }
+
   /** The target a target edit replaces; undefined for a trigger not set yet. Throws for a missing step, flow, or paginate block. */
   private targetOf(ref: TargetRef): DraftStep['target'] {
-    if (ref.kind === 'step') return this.stepOf(ref.flow, ref.index).target;
+    if (ref.kind === 'step') return this.stepByRef(ref).target;
     if (ref.kind === 'trigger') {
       const flow = this.draft.flows[ref.flow];
       if (!flow) throw new Error(`no flow at index ${ref.flow}`);
@@ -3407,9 +3556,9 @@ export class RecorderController {
    */
   private async startTargetEdit(ref: TargetRef, mode: 'pick' | 'type'): Promise<void> {
     const target = this.targetOf(ref);
-    if (ref.kind === 'step' && this.stepOf(ref.flow, ref.index).window === 'popup') {
+    if (ref.kind === 'step' && this.stepByRef(ref).window === 'popup') {
       const popup = this.newestPopup();
-      if (popup === null) throw new Error(popupClosedReason(ref.index));
+      if (popup === null) throw new Error(popupClosedReason(ref.index ?? 0));
       await this.setOwner(popup);
     } else if (ref.kind !== 'trigger' && this.ownerIsPopup()) {
       await this.setOwner(MAIN_WINDOW);
@@ -3418,9 +3567,12 @@ export class RecorderController {
     let strip: string;
     let use: string;
     if (ref.kind === 'step') {
-      const name = this.draft.flows[ref.flow]!.name;
-      title = `Target for ${name} · step ${ref.index + 1}`;
-      strip = `Picking target for ${name} · step ${ref.index + 1}`;
+      const label =
+        ref.owner === 'main'
+          ? `Steps · ${(ref.path ?? []).filter((s) => typeof s === 'number').map((n) => Number(n) + 1).join('.')}`
+          : `${this.draft.flows[ref.owner ?? ref.flow ?? 0]!.name} · step ${(ref.index ?? (typeof ref.path?.[0] === 'number' ? ref.path[0] : 0)) + 1}`;
+      title = `Target for ${label}`;
+      strip = `Picking target for ${label}`;
       use = 'Use for step';
     } else if (ref.kind === 'trigger') {
       const name = this.draft.flows[ref.flow]!.name;
@@ -3432,7 +3584,7 @@ export class RecorderController {
       strip = 'Picking pagination target';
       use = 'Use for pagination';
     }
-    const edit: TargetEdit = { ref, phase: mode === 'pick' ? 'picking' : 'typing', title, strip, use, frame: target?.frame ?? null, selection: null, primary: 0 };
+    const edit: TargetEdit = { ref, phase: mode === 'pick' ? 'picking' : 'typing', title, strip, use, frame: isDraftSelectorTarget(target) ? (target.frame ?? null) : null, selection: null, primary: 0 };
     this.current = { ...this.current, targetEdit: edit, repick: null, pickTrigger: null };
   }
 
@@ -3529,11 +3681,12 @@ export class RecorderController {
       } catch (error) {
         throw new Error(`invalid selector "${text}": ${(error as Error).message.split('\n')[0]}`, { cause: error });
       }
-      const rest = (previous?.selectors ?? []).filter((c) => !sameSelector(c, candidate));
+      const prevSelector = isDraftSelectorTarget(previous) ? previous : undefined;
+      const rest = (prevSelector?.selectors ?? []).filter((c) => !sameSelector(c, candidate));
       next = {
         selectors: [{ ...candidate, count }, ...rest],
-        ...(previous?.fingerprint ? { fingerprint: previous.fingerprint } : {}),
-        ...(previous?.frame ? { frame: previous.frame } : {}),
+        ...(prevSelector?.fingerprint ? { fingerprint: prevSelector.fingerprint } : {}),
+        ...(prevSelector?.frame ? { frame: prevSelector.frame } : {}),
       };
     } else {
       const selection = edit.selection;
@@ -3543,15 +3696,31 @@ export class RecorderController {
       next = { selectors, fingerprint: selection.fingerprint, ...(edit.frame ? { frame: edit.frame } : {}) };
     }
     if (ref.kind === 'step') {
-      this.apply({
-        type: 'replaceStepTarget',
-        flow: ref.flow,
-        index: ref.index,
-        selectors: next.selectors,
-        ...(next.fingerprint ? { fingerprint: next.fingerprint } : {}),
-        ...(next.frame ? { frame: next.frame } : {}),
-        count: next.selectors[0]?.count ?? null,
-      });
+      if (ref.owner !== undefined && ref.path !== undefined) {
+        const prevSelector = isDraftSelectorTarget(previous) ? previous : undefined;
+        this.apply({
+          type: 'setStepTargetAt',
+          owner: ref.owner,
+          path: ref.path,
+          target: {
+            selectors: next.selectors,
+            ...(next.fingerprint ? { fingerprint: next.fingerprint } : {}),
+            ...(next.frame ? { frame: next.frame } : {}),
+            ...(prevSelector?.within ? { within: prevSelector.within } : {}),
+          },
+          count: next.selectors[0]?.count ?? null,
+        });
+      } else {
+        this.apply({
+          type: 'replaceStepTarget',
+          flow: ref.flow ?? 0,
+          index: ref.index ?? 0,
+          selectors: next.selectors,
+          ...(next.fingerprint ? { fingerprint: next.fingerprint } : {}),
+          ...(next.frame ? { frame: next.frame } : {}),
+          count: next.selectors[0]?.count ?? null,
+        });
+      }
     } else if (ref.kind === 'trigger') {
       this.apply({ type: 'setTrigger', index: ref.flow, trigger: next });
     } else {
@@ -3795,7 +3964,7 @@ export class RecorderController {
     const selected = this.current.selected;
     const owned = [
       ...this.draft.tables.map((t) => t.frame),
-      ...this.draft.flows.flatMap((f) => [f.trigger?.frame, ...f.steps.map((s) => s.target?.frame)]),
+      ...this.draft.flows.flatMap((f) => [f.trigger?.frame, ...f.steps.map((s) => (isDraftSelectorTarget(s.target) ? s.target.frame : undefined))]),
       this.draft.pagination?.target?.frame,
       selected?.selection.frame,
     ];

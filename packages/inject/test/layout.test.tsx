@@ -54,7 +54,7 @@ describe('sections', () => {
       form: 'tables',
     });
     const p = renderPanel(baseState(draft));
-    const order = ['panel-mode', 'section-recipe', 'section-flows', 'section-sequence', 'tabs', 'table-header', 'section-rows', 'section-pick', 'section-fields', 'footer-save'];
+    const order = ['panel-mode', 'section-recipe', 'section-steps', 'section-flows', 'section-lists', 'tabs', 'table-header', 'section-rows', 'section-pick', 'section-fields', 'footer-save'];
     const nodes = order.map((ws) => p.q(ws)!);
     for (const [i, node] of nodes.entries()) expect(node, order[i]).not.toBeNull();
     for (let i = 1; i < nodes.length; i++) expect(nodes[i - 1]!.compareDocumentPosition(nodes[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, `${order[i - 1]} before ${order[i]}`).toBeTruthy();
@@ -62,7 +62,7 @@ describe('sections', () => {
     // Header and footer sit outside the scrolling body.
     expect(p.q('panel-body')!.contains(p.q('panel-mode'))).toBe(false);
     expect(p.q('panel-body')!.contains(p.q('footer-save'))).toBe(false);
-    expect(p.q('section-sequence')!.dataset.collapsed).toBe('true');
+    expect(p.q('section-lists')!.dataset.collapsed).toBe('true');
     expect(p.q('section-recipe')!.dataset.collapsed).toBeUndefined();
     expect(p.q('section-flows')!.dataset.collapsed).toBeUndefined();
     expect(p.q('table-pages-badge')).not.toBeNull();
