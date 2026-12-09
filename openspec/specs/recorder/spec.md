@@ -30,37 +30,11 @@ Starting a recording session SHALL open the target URL in a headed persistent br
 - **THEN** the recorder UI re-mounts cleanly without leaving a stale detached panel state
 
 ### Requirement: Panel layout and sections
-The panel SHALL be laid out, top to bottom, as:
-- a fixed header with the logo, the mode pill, and the end session control
-- a Recipe section
-- a Flows section
-- a Sequence section
-- the table tab bar
-- the content of the active table
-- a Captures section
-- a fixed footer with the test run control, the counts (tables, fields, flows, steps, and captures when there are any), the save status, and the save control
-
-The header and footer SHALL stay in place while the content between them scrolls. The Recipe, Flows, Sequence, and Captures sections SHALL apply to the whole recipe.
-
-The content of the active table SHALL hold, in order:
-- a table header with the table's name, its mode ("List · N rows" for a list with its row count, "Page · 1 row" for a page table, "No mode yet" for a table with neither fields nor item container), a pages badge when the table drives the paginate block, and a "…" menu
-- a Rows section showing the item container when one is set
-- a Pick section
-- a Fields section
-
-A recipe with no tables SHALL show, in place of the tab bar and table content, an empty state saying the recipe only runs flows, with an action to add a table. When the recipe has no tables and at least one capture, the empty state SHALL say "Captures only" and that the run opens the URL, waits for every required capture, and outputs one table per capture, naming them; its action to add a table SHALL remain. Sections with nothing in them SHALL drop out as they do for a recipe with no tables (frame N8).
-
-Sections SHALL be separated by a divider, and each section SHALL have a header with its title, a count when it lists things, and its actions on the right. The Recipe, Flows, Sequence, and Captures sections SHALL be collapsible with a chevron in their header. When collapsed:
-- the Recipe section SHALL show a one-line summary with the recipe name and the URL template with its variables as chips holding their values
-- the Flows section SHALL show the active flow and the number of called and reactive flows
-- the Sequence section SHALL show its blocks in short form, with an error marker when it has errors
-- the Captures section SHALL show the hint "URLs from network requests" and the "Pick from network" action when empty, else its count
-
-The Recipe and Flows sections SHALL start expanded. The Captures section SHALL start collapsed when empty and expanded otherwise. Collapse state SHALL last for the session, including across navigations, and SHALL NOT be saved in the recipe.
+The panel SHALL be laid out, top to bottom, as: fixed header, collapsible Recipe, Steps (main step tree), Flows (reusable + reactive), Lists, Tables (tab bar + active table), Captures, and fixed footer. Header and footer SHALL stay fixed while content scrolls. Collapsed headers SHALL show one-line summaries (Recipe name/URL/vars, Steps summary/errors, Flows active/counts, Lists names/counts, Captures hint/count). Collapse state SHALL persist across navigations within a session and SHALL NOT be saved in the recipe.
 
 #### Scenario: Sections in order
-- **WHEN** the panel shows a draft with two flows, a paginate block, tables `results` and `page`, and a capture `videos`
-- **THEN** the panel shows, in order, the header, the Recipe, Flows, and Sequence sections, the tab bar with `results` and `page`, the active table's header, Rows, Pick, and Fields sections, the Captures section, and the footer
+- **WHEN** the panel shows a draft with steps, two flows, a named list, tables `results` and `page`, and a capture `videos`
+- **THEN** the panel shows, in order, the header, Recipe, Steps, Flows, Lists, Tables (`results` and `page`), Captures, and the footer
 
 #### Scenario: Collapsed recipe summary
 - **WHEN** the recipe is `google-com-search` with URL `https://www.google.com/search?q={query}` and `query` is `top llms`, and the user collapses the Recipe section
@@ -76,11 +50,11 @@ The Recipe and Flows sections SHALL start expanded. The Captures section SHALL s
 
 #### Scenario: Header shows the mode
 - **WHEN** the active table `results` is a list with 11 containers
-- **THEN** the table header reads `results` and "List · 11 rows"
+- **THEN** the table header reads `results` and "From list · 11 rows"
 
 #### Scenario: Captures-only draft
 - **WHEN** the draft has no flows, no tables, and a capture `videos`
-- **THEN** the panel shows the Recipe, Sequence, and Captures sections, the "Captures only" empty state naming `videos`, and a footer reading "0 tables · 1 capture"
+- **THEN** the panel shows the Recipe, Steps, and Captures sections, the "Captures only" empty state naming `videos`, and a footer reading "0 tables · 1 capture"
 
 ### Requirement: URL template and variables
 The session SHALL accept a URL template with `{name}` variables. Before opening, it SHALL prompt for a value for each variable that has no default, then open the substituted URL. Values SHALL be substituted as the runner does: fully URL-encoded, or unchanged for a raw variable (as defined in the recipe-format capability).
@@ -1467,38 +1441,19 @@ A table SHALL take its frame from its first field or item container: picked insi
 - **THEN** "Add field" is disabled with a reason saying the table reads from `iframe#app`
 
 ### Requirement: Flows section
-The Flows section SHALL list called flows, then reactive flows, in two labeled groups, each flow with its name, step count, and, for a reactive flow, its trigger target. One flow SHALL be active, shown as active in the list and in the section header ("into <flow>"). Browse recording and "Add to flow" SHALL go into the active flow.
-- **Switcher:** Alt+F SHALL open a switcher listing every flow, grouped as called and reactive. Keys 1 to 9 SHALL choose a flow, and an entry SHALL create a new flow and make it active.
-- **Flow menu:** each flow's "…" menu SHALL offer replay, rename, make reactive or make called, duplicate, delete, and, for a reactive flow, `maxRetries` (default 2, "times this flow may fire between two successful extractions; more fails the run with flow-loop") and `recover`.
-- **Trigger editor:** making a flow reactive SHALL open the trigger editor, where the user picks the element whose appearance fires the flow. The editor SHALL explain that the trigger is checked in any window after a page settles, before each step, before extraction, and every second while waiting, and that the flow does not re-fire while its own steps run.
-- **Replay:** replaying a flow SHALL run its steps on the live page in order and report each step's outcome.
+The Flows section SHALL list reusable flows and reactive flows in two labeled groups, each using the unified step-tree editor. The active recording target SHALL be selectable between `Steps` (main tree, shortcut `0`) and any flow via `Alt+F` (keys `1`–`9` for flows, plus creating a new flow). Each flow's menu SHALL offer replay, rename, make reactive/reusable, duplicate, delete, and reactive `maxRetries`/`recover` settings.
 
 #### Scenario: Switch the active flow
 - **WHEN** the user presses Alt+F and then 2
 - **THEN** the second flow in the switcher becomes active and the next browse click is recorded into it
 
+#### Scenario: Switch recording target to main Steps tree
+- **WHEN** the user presses Alt+F and then 0
+- **THEN** the main `Steps` tree becomes the active recording target
+
 #### Scenario: Make a flow reactive
 - **WHEN** the user chooses "make reactive" on `login-wall` and picks the "Log in" button
-- **THEN** `login-wall` moves to the reactive group with that trigger, and its block is removed from the sequence
-
-### Requirement: Sequence section
-The Sequence section SHALL show the sequence as an ordered list of numbered blocks: flow blocks, extract blocks, and a paginate block whose `do` blocks are nested under it.
-- **Default sequence:** while the user has not edited the sequence, the recorder SHALL keep it as the default (called flows in list order, then each table once, with the paginate block if one was marked) and show it as default. Editing any block SHALL make it custom, and "Reset to default" SHALL return to the default. The saved recipe SHALL always contain the sequence as shown.
-- **Editing:** blocks SHALL be reorderable by drag or Alt+Up and Alt+Down. A block dragged into the paginate block runs on every page.
-- **Paginate settings:** the paginate block's row SHALL show a summary of its kind and limit, such as "next · 5 pages", "url · 1 page", or "scroll · all pages", and SHALL expand to its settings: kind, target, limit, stop rules, and driving table.
-- **Errors:** sequence validation errors SHALL be shown on the offending blocks: a table extracted twice (shown on every block that extracts it), a reactive flow in the sequence, a paginate block inside another, an unused table or called flow. While any error exists, Save and Test run SHALL be disabled with the reason "Fix N sequence errors to save".
-
-#### Scenario: Default follows the draft
-- **WHEN** the sequence is default and the user adds a table `details`
-- **THEN** the sequence gains `extract details` at the end
-
-#### Scenario: Errors block saving
-- **WHEN** the user drags `extract summary` into the paginate block while it is also extracted before it
-- **THEN** both blocks show the duplicate error, and Save and Test run are disabled
-
-#### Scenario: Paginate summary
-- **WHEN** the paginate block has kind `next` and limit 5
-- **THEN** its row reads "next · 5 pages" while collapsed
+- **THEN** `login-wall` moves to the reactive group with that trigger
 
 ### Requirement: Recording across windows
 The recorder SHALL run its panel in every window of the session, including popups opened by the page, but exactly one window SHALL own the panel at a time:
@@ -2109,3 +2064,61 @@ When editing a `fill` step in the Flows section, the step editor SHALL include a
 #### Scenario: Toggle pickOption on a fill step
 - **WHEN** the user expands a `fill` step in the Flows section and turns on the `pick option` toggle
 - **THEN** the recorder sends `draft.updateStep` with `{ pickOption: true }` for that step
+
+### Requirement: Steps section and control-flow tree
+The `Steps` section SHALL render the recipe's main step tree with nested collapsible control-flow containers (`each`, `if`/`else`, `paginate`), dotted numbering (`1.1.2`), vertical guide lines, inline `+ Add step` triggers inside every container body, drag-and-drop reordering, and inline scope validation errors when a step references an out-of-scope `$var`.
+
+#### Scenario: Nested control-flow tree renders within 400px width
+- **WHEN** `Steps` contains `paginate` → `each $company` → `if` → `each $job` → `extract jobs-out`
+- **THEN** each level indents with dotted numbering and a vertical guide line without horizontal overflow
+
+#### Scenario: Out-of-scope loop variable shows inline error
+- **WHEN** a step using `within $company` is dragged outside its enclosing `each $company` loop
+- **THEN** the step displays an inline error badge naming `$company` and the required enclosing loop
+
+### Requirement: Grouped Add step menu
+Opening the `Add step` menu (in `Steps`, a `Flow`, or any nested container body) SHALL present step kinds grouped under **Actions** (`click`, `fill`, `press`, `wait`, `await-user`, `download`, `agent`), **Data** (`extract`), and **Control flow** (`each`, `if`, `paginate`, `call`).
+
+#### Scenario: Insert control-flow step inside a loop body
+- **WHEN** the user opens `+ Add step` inside an `each` loop and chooses `if` under Control flow
+- **THEN** a new `if` step is inserted into that `each` loop's `do` body
+
+### Requirement: Control-flow step editors
+Expanding a control-flow step SHALL open its inline editor:
+- `each`: `Named list | Inline` source, list picker + `Edit`, `within` parent `$var`, `$as`, `{index}`, `optional`, and `+ Promote to named List`.
+- `if`: `all (and) | any (or)`, `not`, 8 predicates (`exists`/`visible`/`enabled`/`disabled`/`matches`/`text`/`attr`/`count`), `$var`/list/selector subjects, and `else branch` toggle.
+- `call`: reusable flow picker + `Open`.
+- `paginate`: `driving` list or table picker.
+
+#### Scenario: Edit each loop and promote inline list
+- **WHEN** the user switches an `each` step to `Inline`, picks a selector, and clicks `+ Promote to named List`
+- **THEN** a named list is created in `Lists` and the `each` step switches to referencing it
+
+#### Scenario: Configure compound if condition with else branch
+- **WHEN** the user adds two predicates (`not matches $color ".sold-out"` and `enabled $color`) under `all (and)` and enables `else branch`
+- **THEN** the `if` step updates its condition tree and reveals an editable `else` body
+
+### Requirement: Loop variable targets and index interpolation
+Inside one or more enclosing `each` loops, the step target editor SHALL offer `Loop element` (`$var`) and `Scoped selector` (`within $var` + selector with per-parent match count, e.g. `Matches in 9 of 24 $company items`), the empty target editor SHALL offer a quick `Use $var` bind button, and parameterized selector / value editors SHALL include active loop `{index}` pills in their `Insert:` bar.
+
+#### Scenario: Target loop element directly
+- **WHEN** the user edits a `click` step inside `each $opt` and selects `Loop element` → `$opt`
+- **THEN** the step saves `target: { ref: "$opt" }` and displays the `$opt` chip
+
+#### Scenario: Scope selector within enclosing loop variable
+- **WHEN** the user edits a `click` step inside `each $company`, selects `Scoped selector`, picks `within $company`, and picks `"See all jobs"`
+- **THEN** the step saves `target: { selectors: [...], within: "$company" }` and shows how many `$company` items match
+
+### Requirement: Lists section and named list editor
+The collapsible `Lists` section SHALL display all named top-level lists with live match count badges, `used in N` reference counts, and a `relative` pill for lists without a root parent selector. Expanding a list SHALL edit only its structural properties (`name`, `parent` + `item` selectors with `Open picker` into list setup `K1`, `exclude`, and `frame`) without binding to a loop variable name.
+
+#### Scenario: Create and reuse a named list
+- **WHEN** the user creates a named list `jobs` with item selector `.job-row` and exclude `.archived`
+- **THEN** `jobs` appears in `Lists` with its live count and becomes selectable in `each`, `if`, `paginate`, and `Tables`
+
+### Requirement: Table row sources and cross-scope field editor
+Each table SHALL expose a `row source` mode of `From list` (linking a named `List` or inline list) or `Per extract` (`1 row / call`). The field editor SHALL support `source: Selector | Value / {var}`, `scope` choices for `page`, `item` (when list-backed), or any enclosing `$loopVar`, `read: Child selector | Self ($var)` when scoped to a `$loopVar`, and field flags `optional`, `key`, `fallback`, and `hover`.
+
+#### Scenario: Configure self-read and index fields on a Per-extract table
+- **WHEN** a `Per extract` table `offers` adds field `company_idx` (`Value / {var}` = `"{ci}"`) and field `opt_label` (`scope: $opt`, `read: Self ($opt)`)
+- **THEN** both fields validate and save without requiring child selectors
